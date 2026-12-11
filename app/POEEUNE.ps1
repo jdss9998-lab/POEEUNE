@@ -1,0 +1,3420 @@
+﻿# POEEUNE - POE2 게임 도우미 패널 (보조 모니터용)
+# 게임 로그를 읽어 현재 레벨/지역을 자동으로 따라가며 [액트 가이드] / [빌드 가이드]를 보여줍니다.
+# 게임 파일은 읽기만 하고, 게임 조작은 하지 않습니다.
+param(
+    [switch]$Test,          # GUI 없이 HTML만 만들어 확인
+    [string]$Target,
+    [string]$TestOut,
+    [int]$TestLevel,
+    [string]$TestTargetsDir,
+    [string]$SelfTestLog,
+    [switch]$ChatTest,
+    [string]$TestLog,
+    [string]$TestImport,
+    [string]$TestImportUrl,
+    [string]$TestDownloads,
+    [string]$TestPlannerDir,
+    [switch]$TestBuildFile,
+    [string]$TestMap,
+    [switch]$TestTree,
+    [string]$TestMyPob,
+    [string]$TestPrice
+)
+
+$ErrorActionPreference = 'Stop'
+$PanelDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$DataDir = $PanelDir
+. (Join-Path $PanelDir 'build-compare.ps1') -LibOnly
+
+$TargetsDir   = Join-Path $PanelDir '목표빌드'
+if ($TestTargetsDir) { $TargetsDir = $TestTargetsDir }
+$SettingsFile = Join-Path $PanelDir 'panel-settings.json'
+$AreaFile     = Join-Path $PanelDir '지역이름.txt'
+$AppName = 'POEEUNE'
+$AppVersion = ''
+try { $AppVersion = [string](Get-Content -LiteralPath (Join-Path $PanelDir 'version.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch {}
+$UpdateBase = ''
+try { $UpdateBase = (Get-Content -LiteralPath (Join-Path $PanelDir 'update-url.txt') -Raw -Encoding UTF8).Trim().TrimEnd('/') } catch {}
+if (-not (Test-Path $TargetsDir)) { New-Item -ItemType Directory -Path $TargetsDir | Out-Null }
+
+# ================================================================ 설정
+$script:Cfg = @{ LogPath = ''; Target = ''; Tab = 'act'; TopMost = $true; Checks = @(); X = $null; Y = $null; W = 520; H = 0 }
+try {
+    if (Test-Path $SettingsFile) {
+        $j = Get-Content $SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($p in $j.PSObject.Properties) { $script:Cfg[$p.Name] = $p.Value }
+    }
+} catch {}
+$script:Cfg.Checks = @($script:Cfg.Checks)
+# 캐릭터별로 따로 기억하는 것: 따라하는 빌드, 영구 보상 체크
+$pc = @{}
+if ($script:Cfg.PerChar) { foreach ($p in $script:Cfg.PerChar.PSObject.Properties) { $pc[$p.Name] = @{ Target = [string]$p.Value.Target; Checks = @($p.Value.Checks | Where-Object { $_ }) } } }
+$script:Cfg.PerChar = $pc
+if ($null -eq $script:Cfg.Char) { $script:Cfg.Char = '' }
+# 내 캐릭터 구분 (로그에는 파티원 레벨업도 똑같이 찍힘)
+#  - 직접 고른 캐릭터(MyChars), 게임 설정 파일의 빌드 플래너 연결 캐릭터 → 내 캐릭터
+#  - "OOO 님이 지역에 들어왔습니다/나갔습니다"가 찍힌 이름 → 다른 사람 (내 캐릭터에는 이 줄이 안 찍힘)
+#  - 그 밖에 레벨 2부터 시작했거나, 패시브 획득/잃음 줄이 있거나, 레벨업이 3번 이상인 이름 → 내 캐릭터
+#  - 사용자가 뺀 이름(NotMine)은 항상 제외
+$script:Cfg.MyChars = @($script:Cfg.MyChars | Where-Object { $_ })
+$script:Cfg.NotMine = @($script:Cfg.NotMine | Where-Object { $_ })
+$script:Others = @{}; $script:GameCfgChars = @()
+function Read-GameCfgChars {
+    $ini = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Path of Exile 2\poe2_production_Config.ini'
+    $list = @()
+    try { if (Test-Path -LiteralPath $ini) { foreach ($m in [regex]::Matches([IO.File]::ReadAllText($ini, [Text.Encoding]::UTF8), '"character"\s*:\s*"([^"]+)"')) { $list += $m.Groups[1].Value } } } catch {}
+    @($list | Select-Object -Unique)
+}
+function Test-MyChar([string]$n) {
+    if (-not $n -or $script:Cfg.NotMine -contains $n) { return $false }
+    if ($script:Cfg.MyChars -contains $n -or $script:GameCfgChars -contains $n) { return $true }
+    if ($script:Others.ContainsKey($n)) { return $false }
+    $c = $null; if ($script:Chars.ContainsKey($n)) { $c = $script:Chars[$n] }
+    [bool]($c -and ($c.Created -or $c.Gain -or $c.Ups -ge 3))
+}
+function Add-MyChar([string]$n) {
+    if ($n -and $script:Cfg.MyChars -notcontains $n) { $script:Cfg.MyChars = @($script:Cfg.MyChars) + $n }
+    $script:Cfg.NotMine = @($script:Cfg.NotMine | Where-Object { $_ -ne $n })
+}
+function Save-Cfg { if ($Test) { return }; try { $script:Cfg | ConvertTo-Json -Depth 4 | Set-Content -Path $SettingsFile -Encoding UTF8 } catch {} }
+
+# ================================================================ 지역 이름 (사용자가 고칠 수 있는 파일)
+if (-not (Test-Path $AreaFile)) {
+    $default = @'
+# 지역 ID = 표시할 이름
+# 게임 로그에는 지역 ID만 남아서, 여기 적힌 이름으로 바꿔 보여줘요.
+# 이름이 틀렸거나 없는 지역은 직접 고치거나 추가하면 돼요. (패널의 [새로고침]으로 반영)
+G1_town = 클리어펠 야영지
+G1_1 = 강둑
+G1_2 = 클리어펠
+G1_3 = 진흙 토굴
+G1_4 = 그렐우드
+G1_5 = 붉은 계곡
+G1_6 = 으스스한 덩굴
+G1_7 = 영원한 자의 공동묘지
+G1_9 = 집정관의 능묘
+G1_8 = 배우자의 무덤
+G1_11 = 사냥터
+G1_12 = 프레이쏜
+G1_13_1 = 오검 농지
+G1_13_2 = 오검 마을
+G1_14 = 저택 성벽
+G1_15 = 오검 저택
+'@
+    [IO.File]::WriteAllText($AreaFile, $default, (New-Object Text.UTF8Encoding($true)))
+}
+function Load-AreaNames {
+    $h = @{}
+    foreach ($l in (Get-Content $AreaFile -Encoding UTF8)) {
+        if ($l -match '^\s*#' -or $l -notmatch '=') { continue }
+        $k, $v = $l -split '=', 2
+        if ($k.Trim()) { $h[$k.Trim()] = $v.Trim() }
+    }
+    $h
+}
+$script:AreaNames = Load-AreaNames
+
+function Get-AreaInfo([string]$id) {
+    $act = 0; $kind = 'etc'
+    if ($id -match '^(C_)?G(\d+)_') { $act = [int]$Matches[2]; $kind = 'camp'; if ($Matches[1]) { $kind = 'cruel' } }
+    elseif ($id -match '(?i)hideout') { $kind = 'hideout' }
+    elseif ($id -match '^Map') { $kind = 'map' }
+    if ($script:AreaNames.ContainsKey($id)) { $name = $script:AreaNames[$id] }
+    elseif ($script:P2WNames -and $script:P2WNames.ContainsKey($id)) { $name = $script:P2WNames[$id] }
+    elseif ($id -match '_town$') { $name = "액트 $act 마을" }
+    elseif ($kind -eq 'hideout') { $name = '은신처' }
+    elseif ($kind -eq 'map') { $name = '맵 · ' + ($id -replace '^Map', '') }
+    elseif ($kind -in 'camp', 'cruel') { $name = "액트 $act 지역" }
+    else { $name = $id }
+    [pscustomobject]@{ Id = $id; Act = $act; Kind = $kind; Name = $name; IsTown = ($id -match '_town$') }
+}
+
+# ================================================================ 놓치면 안 되는 영구 보상 (영구보상.txt 에서 읽음, 사용자가 고칠 수 있음)
+$RewardFile = Join-Path $PanelDir '영구보상.txt'
+function Load-Rewards {
+    $list = @()
+    if (-not (Test-Path -LiteralPath $RewardFile)) { return $list }
+    foreach ($l in [IO.File]::ReadAllLines($RewardFile, [Text.Encoding]::UTF8)) {
+        if ($l -match '^\s*#' -or -not $l.Trim()) { continue }
+        $p = @($l -split '\|' | ForEach-Object { $_.Trim() })
+        if ($p.Count -lt 6 -or $p[0] -notmatch '^\d+$') { continue }
+        $list += [pscustomobject]@{ Act = [int]$p[0]; Id = $p[1]; Kind = $p[2]; Where = $p[3]; T = $p[4]; R = (($p | Select-Object -Skip 5) -join ' | ') }
+    }
+    $list
+}
+$script:Rewards = @(Load-Rewards)
+# ================================================================ 게임 로그 읽기
+# 게임 로그 찾기: 1) 실행 중인 게임 폴더 2) 모든 드라이브의 흔한 설치 위치
+function Find-GameLog {
+    $dirs = New-Object Collections.ArrayList
+    try { foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'PathOfExile*' })) { try { if ($p.Path) { [void]$dirs.Add((Split-Path -Parent $p.Path)) } } catch {} } } catch {}
+    $rel = @('Daum Games\Path of Exile2', 'Kakao Games\Path of Exile2', 'Games\Path of Exile2', 'Daum Games\Path of Exile 2', 'Kakao Games\Path of Exile 2', 'Program Files (x86)\Grinding Gear Games\Path of Exile 2', 'Program Files\Grinding Gear Games\Path of Exile 2', 'Grinding Gear Games\Path of Exile 2', 'Program Files (x86)\Steam\steamapps\common\Path of Exile 2', 'SteamLibrary\steamapps\common\Path of Exile 2', 'Steam\steamapps\common\Path of Exile 2', 'Games\Path of Exile 2')
+    foreach ($d in @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })) { foreach ($r in $rel) { [void]$dirs.Add((Join-Path $d.RootDirectory.FullName $r)) } }
+    $best = $null
+    foreach ($dir in $dirs) {
+        foreach ($n in 'KakaoClient.txt', 'Client.txt') {
+            $p = Join-Path $dir "logs\$n"
+            if (Test-Path -LiteralPath $p) { $fi = Get-Item -LiteralPath $p; if (-not $best -or $fi.LastWriteTime -gt $best.LastWriteTime) { $best = $fi } }
+        }
+    }
+    if ($best) { $best.FullName } else { $null }
+}
+if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { $script:Cfg.LogPath = Find-GameLog }
+$script:LogSearchAt = Get-Date
+
+$script:LogPos = 0L; $script:Leftover = ''
+$script:Char = @{ Name = ''; Class = ''; Level = 0 }
+$script:Area = $null; $script:AreaLevel = 0; $script:AreaSince = $null
+$script:Visits = New-Object Collections.ArrayList
+$script:LevelLog = New-Object Collections.ArrayList
+$script:Deaths = 0; $script:SessionStart = Get-Date
+$script:Chars = @{}          # 로그에 나온 캐릭터: 이름 → @{ Name; Class; Level; Seen }
+$script:DeathsBy = @{}       # 패널 켠 뒤 캐릭터별 사망 수
+$script:Live = $false        # 처음 읽기가 끝나고 실시간으로 따라가는 중인지
+function Get-Deaths { $n = $script:Cfg.Char; if ($n -and $script:DeathsBy.ContainsKey($n)) { $script:DeathsBy[$n] } else { 0 } }
+function Sync-Char {
+    $c = $null; if ($script:Cfg.Char -and $script:Chars.ContainsKey($script:Cfg.Char)) { $c = $script:Chars[$script:Cfg.Char] }
+    if ($c) { $script:Char = @{ Name = $c.Name; Class = $c.Class; Level = $c.Level } } else { $script:Char = @{ Name = ''; Class = ''; Level = 0 } }
+}
+# 캐릭터를 바꾸면 그 캐릭터의 빌드/보상 체크로 갈아 끼움
+function Switch-Char([string]$name) {
+    if (-not $name -or $name -eq $script:Cfg.Char) { return }
+    $old = $script:Cfg.Char
+    if ($old) { $script:Cfg.PerChar[$old] = @{ Target = [string]$script:Cfg.Target; Checks = @($script:Cfg.Checks) } }
+    $script:Cfg.Char = $name; Add-MyChar $name
+    foreach ($v in $script:Visits) { if ($null -eq $v.Char -and $v.Maybe -eq $name) { $v.Char = $name } }
+    if ($script:Cfg.PerChar.ContainsKey($name)) {
+        $s = $script:Cfg.PerChar[$name]; $script:Cfg.Checks = @($s.Checks)
+        if ($s.Target -ne $script:Cfg.Target) { $script:Cfg.Target = $s.Target; $script:Guide = Get-GuideData $s.Target; $script:Cfg.TreeView = '' }
+    } else { $script:Cfg.Checks = @() }   # 처음 보는 캐릭터: 보상 체크는 새로, 빌드는 지금 것 유지
+    $script:StageOverride = -1; $script:ManualLevel = 0
+    Sync-Char
+}
+function Note-Char([string]$name, [string]$cls, [int]$lv, [datetime]$t, [bool]$count = $true) {
+    $c = $null; if ($script:Chars.ContainsKey($name)) { $c = $script:Chars[$name] }
+    if (-not $c) { $c = @{ Name = $name; Class = $cls; Level = $lv; Seen = $t; Ups = 0; Created = $false; Gain = $false }; $script:Chars[$name] = $c }
+    if ($t -ge $c.Seen) { $c.Class = $cls; $c.Level = $lv; $c.Seen = $t }
+    if ($count) { $c.Ups++; if ($lv -eq 2) { $c.Created = $true } }
+}
+function Note-Gain([string]$name) { if ($script:Chars.ContainsKey($name)) { $script:Chars[$name].Gain = $true } else { $script:Chars[$name] = @{ Name = $name; Class = ''; Level = 0; Seen = [datetime]::MinValue; Ups = 0; Created = $false; Gain = $true } } }
+$reJoinKo = '\] : (.+?) 님이 지역(?:에 들어왔습니다|에서 나갔습니다)'
+$reJoinEn = '\] : (.+?) has (?:joined|left) the area'
+$reGainKo = '\] : ([^\s\(\)\[\]]+) 님이 \[.*(?:획득했습니다|잃었습니다)'
+# 로그 전체에서 캐릭터 목록 모으기 (레벨업 줄만 빠르게 훑음)
+function Scan-Chars {
+    if (-not $script:Cfg.LogPath -or -not (Test-Path -LiteralPath $script:Cfg.LogPath)) { return }
+    $fs = [IO.File]::Open($script:Cfg.LogPath, 'Open', 'Read', 'ReadWrite')
+    $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
+    try {
+        while ($null -ne ($l = $sr.ReadLine())) {
+            if ($l.IndexOf(' 님이 ') -lt 0 -and $l.IndexOf('is now level') -lt 0 -and $l.IndexOf(' the area') -lt 0) { continue }
+            if ($l -match $reLvKo -or $l -match $reLvEn) {
+                $n = $Matches[1].Trim(); $c = $Matches[2].Trim(); $v = [int]$Matches[3]
+                try { Note-Char $n $c $v ([datetime]::ParseExact($l.Substring(0, 19), 'yyyy/MM/dd HH:mm:ss', $null)) } catch {}
+            }
+            elseif ($l -match $reJoinKo -or $l -match $reJoinEn) { $script:Others[$Matches[1].Trim()] = 1 }
+            elseif ($l -match $reGainKo) { Note-Gain $Matches[1].Trim() }
+        }
+    } finally { $sr.Dispose() }
+}
+$script:ManualLevel = 0   # 0 = 로그 따라감
+
+$reArea  = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*Generating level (\d+) area "([^"]+)"'
+$reLvKo  = '\] : (.+?)\((.+?)\) 님이 (\d+)레벨이 되었습니다'
+$reLvEn  = '\] : (.+?) \((.+?)\) is now level (\d+)'
+$reDieKo = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) 님이 사망했습니다'
+$reDieEn = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) has been slain'
+
+function Process-Line([string]$line) {
+    if ($line -match $reArea) {
+        $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
+        $id = $Matches[3]; $lv = [int]$Matches[2]
+        if ($script:Area -and $script:Area.Id -eq $id) { return $true }
+        $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t
+        [void]$script:Visits.Add([pscustomobject]@{ Id = $id; Level = $lv; Time = $t; Char = $null; Maybe = $null })
+        if ($script:Visits.Count -gt 600) { $script:Visits.RemoveRange(0, 100) }
+        return $true
+    }
+    if ($line -match $reLvKo -or $line -match $reLvEn) {
+        $nm = $Matches[1].Trim(); $cl = $Matches[2].Trim(); $lvv = [int]$Matches[3]
+        $t = Get-Date; try { $t = [datetime]::ParseExact($line.Substring(0, 19), 'yyyy/MM/dd HH:mm:ss', $null) } catch {}
+        Note-Char $nm $cl $lvv $t $script:Live   # 처음 읽기 때는 이미 전체 훑기에서 셌으니 다시 안 셈
+        [void]$script:LevelLog.Add([pscustomobject]@{ Name = $nm; Level = $lvv; Time = $t })
+        if ($script:LevelLog.Count -gt 200) { $script:LevelLog.RemoveRange(0, 50) }
+        # 아직 주인이 안 정해진 지역 방문은 이 캐릭터의 것
+        # 파티원 레벨업은 무시하고, 내 캐릭터일 때만 방문 기록 주인 지정 + 자동 전환
+        if (Test-MyChar $nm) {
+            for ($i = $script:Visits.Count - 1; $i -ge 0 -and $null -eq $script:Visits[$i].Char; $i--) { $script:Visits[$i].Char = $nm }
+            if ($script:Live -and $nm -ne $script:Cfg.Char) { Switch-Char $nm; Save-Cfg }
+        } else {
+            # 아직 내 캐릭터가 아닌 이름: 나중에 이 캐릭터를 고르면 그동안의 방문을 넘겨줌 (새로 만든 캐릭터의 강둑 시작 등)
+            for ($i = $script:Visits.Count - 1; $i -ge 0 -and $null -eq $script:Visits[$i].Char; $i--) { if (-not $script:Visits[$i].Maybe) { $script:Visits[$i].Maybe = $nm } }
+        }
+        Sync-Char
+        return $true
+    }
+    if ($script:Live) {
+        if ($line -match $reJoinKo -or $line -match $reJoinEn) { $script:Others[$Matches[1].Trim()] = 1; return $false }
+        if ($line -match $reGainKo) { Note-Gain $Matches[1].Trim(); return $false }
+    }
+    if ($line -match $reDieKo -or $line -match $reDieEn) {
+        $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
+        if ($t -ge $script:SessionStart.AddSeconds(-5)) {
+            $dn = $Matches[2].Trim(); if (-not $script:DeathsBy.ContainsKey($dn)) { $script:DeathsBy[$dn] = 0 }; $script:DeathsBy[$dn]++
+            if ($dn -eq $script:Cfg.Char) { return $true }
+        }
+    }
+    return $false
+}
+
+function Read-LogChunk([long]$from) {
+    $fs = [IO.File]::Open($script:Cfg.LogPath, 'Open', 'Read', 'ReadWrite')
+    try {
+        $len = $fs.Length
+        if ($from -gt $len) { $from = [Math]::Max(0, $len - 2MB) }
+        $fs.Seek($from, 'Begin') | Out-Null
+        $count = $len - $from
+        if ($count -le 0) { return @{ Text = ''; End = $len } }
+        $buf = New-Object byte[] $count
+        $read = 0; while ($read -lt $count) { $n = $fs.Read($buf, $read, $count - $read); if ($n -le 0) { break }; $read += $n }
+        return @{ Text = [Text.Encoding]::UTF8.GetString($buf, 0, $read); End = $from + $read }
+    } finally { $fs.Dispose() }
+}
+
+function Initialize-Log {
+    $script:Visits.Clear(); $script:LevelLog.Clear(); $script:Area = $null; $script:Leftover = ''; $script:Live = $false
+    if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { return }
+    $script:Chars = @{}; $script:Others = @{}; $script:GameCfgChars = Read-GameCfgChars; Scan-Chars
+    $len = (Get-Item $script:Cfg.LogPath).Length
+    $start = [Math]::Max(0L, $len - 12MB)
+    $chunk = Read-LogChunk $start
+    $lines = $chunk.Text -split "`n"
+    if ($start -gt 0) { $lines = $lines | Select-Object -Skip 1 }
+    foreach ($l in $lines) { [void](Process-Line $l) }
+    # 마지막 레벨업 기록이 없으면 더 앞에서 찾기
+    # 고른 캐릭터가 없으면 마지막으로 레벨업한 캐릭터
+    if (-not $script:Cfg.Char -or -not $script:Chars.ContainsKey($script:Cfg.Char)) {
+        $pool = @($script:Chars.Values | Where-Object { $_.Level -and (Test-MyChar $_.Name) }); if (-not $pool.Count) { $pool = @($script:Chars.Values | Where-Object { $_.Level }) }
+        $last = @($pool | Sort-Object { $_.Seen } | Select-Object -Last 1)
+        if ($last.Count) { $script:Cfg.Char = $last[0].Name }
+    }
+    if ($script:Cfg.Char -and -not (Test-MyChar $script:Cfg.Char)) { Add-MyChar $script:Cfg.Char }
+    Sync-Char
+    $script:LogPos = $chunk.End
+    $script:Live = $true
+}
+
+function Poll-Log {
+    if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { return $false }
+    $len = (Get-Item $script:Cfg.LogPath).Length
+    if ($len -lt $script:LogPos) { $script:LogPos = 0 }
+    if ($len -eq $script:LogPos) { return $false }
+    $chunk = Read-LogChunk $script:LogPos
+    $script:LogPos = $chunk.End
+    $text = $script:Leftover + $chunk.Text
+    $parts = $text -split "`n"
+    $script:Leftover = $parts[-1]
+    $changed = $false
+    for ($i = 0; $i -lt $parts.Count - 1; $i++) { if (Process-Line $parts[$i]) { $changed = $true } }
+    return $changed
+}
+
+function Get-CurLevel { if ($script:ManualLevel -gt 0) { $script:ManualLevel } else { $script:Char.Level } }
+
+# ================================================================ 빌드 가이드 데이터
+function Parse-Range([string]$t) {
+    if (-not $t) { return $null }
+    if ($t -match '(\d+)\s*[-~–]\s*(\d+)') { return @([int]$Matches[1], [int]$Matches[2]) }
+    if ($t -match '(?i)late\s*end') { return @(90, 100) }
+    if ($t -match '(?i)early\s*end') { return @(65, 89) }
+    if ($t -match '(?i)end\s*game|엔드|maps?\b') { return @(65, 100) }
+    if ($t -match '(?i)(?:lv\.?|lvl|level|레벨)\s*(\d+)') { return @([int]$Matches[1], 100) }
+    if ($t -match '(\d+)\s*\+') { return @([int]$Matches[1], 100) }
+    return $null
+}
+
+function Read-SkillGroups($setNode) {
+    $groups = @()
+    if (-not $setNode) { return $groups }
+    foreach ($g in $setNode.SelectNodes('Skill')) {
+        $gems = @()
+        foreach ($gem in $g.SelectNodes('Gem')) {
+            $n = $gem.GetAttribute('nameSpec'); if (-not $n) { continue }
+            $sup = ($gem.GetAttribute('gemId') -match 'Support') -or ($gem.GetAttribute('skillId') -match '^Support')
+            $gems += [pscustomobject]@{ Name = (Tr $n); Support = $sup }
+        }
+        if (-not $gems.Count) { continue }
+        $act = @($gems | Where-Object { -not $_.Support }); if (-not $act.Count) { $act = @($gems[0]) }
+        $groups += [pscustomobject]@{ Active = $act[0].Name; Supports = @($gems | Where-Object { $_.Support } | ForEach-Object { $_.Name }); Enabled = ($g.GetAttribute('enabled') -ne 'false') }
+    }
+    $groups
+}
+
+# ---------------- 게임 빌드 플래너(.build) 파일 → 가이드
+# ---------------- 한글 번역 (POE2WAY가 받아 둔 게임 데이터 → 번역사전.json, 데이터가 바뀌면 자동으로 다시 만듦)
+$DictFile = Join-Path $PanelDir '번역사전.json'
+$script:Ko = $null
+function Load-Dict {
+    try {
+        $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+        $p2w = Join-Path $env:APPDATA 'com.poe2way.overlay\game-data\current.json'
+        $rev = ''; if (Test-Path -LiteralPath $p2w) { $rev = (Get-Content -LiteralPath $p2w -Raw -Encoding UTF8 | ConvertFrom-Json).revision }
+        $need = -not (Test-Path -LiteralPath $DictFile)
+        if (-not $need) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); if ($rev -and $script:Ko['revision'] -ne $rev) { $need = $true } }
+        if ($need -and $rev) {
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PanelDir 'build-dict.ps1') | Out-Null
+            $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile))
+        }
+    } catch { }
+}
+Load-Dict
+# 이름 사전: 게임 데이터(번역사전) → 대소문자 무시 → POE2WAY 검색 목록(고유 아이템·젬 등)
+$script:KoLower = $null; $script:P2WSearch = @{}
+function Find-Ko([string]$en) {
+    if (-not $en) { return $null }
+    if ($script:Ko) { $n = $script:Ko['names']; if ($n.ContainsKey($en)) { return [string]$n[$en] } }
+    if ($script:Ko -and -not $script:KoLower) { $script:KoLower = @{}; foreach ($k in $script:Ko['names'].Keys) { $lk = $k.ToLower(); if (-not $script:KoLower.ContainsKey($lk)) { $script:KoLower[$lk] = [string]$script:Ko['names'][$k] } } }
+    $lk = $en.ToLower()
+    if ($script:KoLower -and $script:KoLower.ContainsKey($lk)) { return $script:KoLower[$lk] }
+    if ($script:P2WSearch.ContainsKey($lk)) { return $script:P2WSearch[$lk] }
+    $null
+}
+function Tr([string]$en) {
+    if (-not $en) { return $en }
+    $k = Find-Ko $en; if ($k) { return $k }
+    if ($en -match '^(.+?)(\s*\(.+\))$') { $k = Find-Ko $Matches[1]; if ($k) { return $k + $Matches[2] } }
+    if ($en -match '^(?:Ascendancy|Player Default)\s+(.+)$') { $k = Find-Ko $Matches[1]; if ($k) { return $k } }
+    $en
+}
+function Tr-Mod([string]$line) {
+    if (-not $line -or -not $script:Ko) { return $line }
+    $key = [regex]::Replace($line.Trim(), '\d+(?:\.\d+)?', '#')
+    $m = $script:Ko['mods']
+    if (-not $m.ContainsKey($key)) {
+        $l = $line.Trim()
+        if ($l -match '^Bonded: (.+)$') { return "결속: $(Tr-Mod $Matches[1])" }
+        if ($l -match '^Grants Skill: Level (\d+) (.+)$') { return "스킬 부여: $(Tr $Matches[2]) ($($Matches[1])레벨)" }
+        if ($l -match '^Grants Skill: (.+)$') { return "스킬 부여: $(Tr $Matches[1])" }
+        if ($l -match '^Has (\d+) Charm Slots?$') { return "호신부 슬롯 $($Matches[1])개" }
+        if ($l -match '^([A-Za-z][A-Za-z '']+?): (.+)$') { $lab = $Matches[1]; $val = $Matches[2]; $k = @{ 'Charm Slots' = '호신부 슬롯'; 'Evasion' = '회피'; 'Evasion Rating' = '회피'; 'Armour' = '방어도'; 'Energy Shield' = '에너지 보호막'; 'Block chance' = '막기 확률'; 'Spirit' = '정신력' }[$lab]; if (-not $k) { $k = Find-Ko $lab }; if ($k) { return "$($k): $val" } }
+        return $line
+    }
+    $tpl = [string]$m[$key]
+    $nums = @([regex]::Matches($line, '\d+(?:\.\d+)?') | ForEach-Object { $_.Value })
+    for ($i = 0; $i -lt $nums.Count; $i++) { $tpl = $tpl.Replace('{' + $i + '}', $nums[$i]) }
+    $tpl
+}
+function Tr-Gem([string]$id) {
+    if ($script:Ko) { $seg = ($id -split '/')[-1]; if ($script:Ko['ids'].ContainsKey($seg)) { return [string]$script:Ko['ids'][$seg] } }
+    Tr (ConvertFrom-GemId $id)
+}
+function Tr-Node([string]$id, [string]$en) {
+    if ($script:Ko -and $script:Ko['passiveKo'] -and $script:Ko['passiveKo'].ContainsKey($id)) { return [string]$script:Ko['passiveKo'][$id] }
+    Tr $en
+}
+function Tr-Stage([string]$t) {
+    $t = $t -replace '\bLvl\b', 'Lv' -replace '(?i)\bLate Endgame\b', '엔드게임 후반' -replace '(?i)\bEarly Endgame\b', '엔드게임 초반' -replace '(?i)\bEndgame\b', '엔드게임' -replace '(?i)\bLeveling\b', '레벨링' -replace '(?i)\bCampaign\b', '캠페인'
+    $t
+}
+
+$PlannerDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Path of Exile 2\BuildPlanner'
+if ($TestPlannerDir) { $PlannerDir = $TestPlannerDir }
+$PlannerPrefix = '플래너: '
+$PlannerSlotKo = @{ Weapon1 = 'Weapon 1'; Weapon2 = 'Weapon 2'; Helm1 = 'Helmet'; BodyArmour1 = 'Body Armour'; Gloves1 = 'Gloves'; Boots1 = 'Boots'; Amulet1 = 'Amulet'; Ring1 = 'Ring 1'; Ring2 = 'Ring 2'; Belt1 = 'Belt' }
+
+function ConvertFrom-GemId([string]$id) {
+    $n = ($id -split '/')[-1] -replace '^(SkillGem|SupportGem)', ''
+    $roman = ''
+    if ($n -cmatch '(?<=[a-z])(One|Two|Three|Four|Five)$') { $roman = @{ One = ' I'; Two = ' II'; Three = ' III'; Four = ' IV'; Five = ' V' }[$Matches[1]]; $n = $n -creplace '(One|Two|Three|Four|Five)$', '' }
+    (($n -creplace '(?<=[a-z])(?=[A-Z])', ' ').Trim()) + $roman
+}
+
+$script:PlannerGroups = @{}
+# 플래너의 전직 표기(Mercenary3 등) → 한글 전직 이름
+function Get-AscKo([string]$asc) {
+    if (-not $asc) { return '' }
+    if ($asc -match '^([A-Za-z]+?)(\d)$') {
+        try { $lay = Get-TreeLayout ''; if ($lay) { $c = @($lay.Classes | Where-Object { $_.Name -eq $Matches[1] }); $k = [int]$Matches[2]; if ($c.Count -and $c[0].Asc.Count -ge $k) { return (Tr $c[0].Asc[$k - 1]) } } } catch {}
+    }
+    $k = Tr $asc; if ($k -ne $asc) { return $k }
+    (($asc -split '-') | ForEach-Object { if ($_.Length) { $_.Substring(0, 1).ToUpper() + $_.Substring(1) } }) -join ' '
+}
+function Get-PlannerGroups {
+    $groups = [ordered]@{}
+    if (-not (Test-Path $PlannerDir)) { return $groups }
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+    foreach ($f in (Get-ChildItem $PlannerDir -Filter '*.build' -File -ErrorAction SilentlyContinue)) {
+        try { $j = $ser.DeserializeObject([IO.File]::ReadAllText($f.FullName)) } catch { continue }
+        $nm = [string]$j['name']; if (-not $nm) { $nm = $f.BaseName }
+        $stageTitle = $nm; $guideName = $nm
+        if ($nm -match '^(.+?)\s+-\s+(.+)$') { $stageTitle = $Matches[1].Trim(); $guideName = $Matches[2].Trim() }
+        $key = [string]$j['link']; if (-not $key) { $key = $guideName }
+        if (-not $groups.Contains($key)) { $groups[$key] = @{ Names = @(); Files = @(); Link = [string]$j['link']; Author = [string]$j['author']; Asc = [string]$j['ascendancy'] } }
+        $groups[$key].Names += $guideName
+        $groups[$key].Files += [pscustomobject]@{ Title = $stageTitle; Json = $j }
+    }
+    $out = [ordered]@{}
+    foreach ($k in $groups.Keys) {
+        $g = $groups[$k]
+        $short = ($g.Names | Sort-Object Length | Select-Object -First 1) -replace '[\s/]+$', ''
+        if ($g.Author -and $g.Author -ne '작성자') { $short += " ($($g.Author))" }
+        $nm = $PlannerPrefix + ($short -replace '[\\/:*?"<>|]', ' ')
+        $out[$nm] = $g
+    }
+    $script:PlannerGroups = $out
+    $out
+}
+
+function Get-PlannerStages($g) {
+    $stages = @()
+    foreach ($f in $g.Files) {
+        $j = $f.Json
+        $skills = @()
+        foreach ($s in @($j['skills'])) {
+            if (-not $s) { continue }
+            $sups = @(); foreach ($x in @($s['support_skills'])) { if ($x) { $sups += (Tr-Gem $x['id']) } }
+            $nm = Tr-Gem $s['id']
+            if ($s['level_interval']) { $li = @($s['level_interval']); if ([int]$li[0] -gt 1) { $nm += " (Lv $($li[0])~)" } }
+            $skills += [pscustomobject]@{ Active = $nm; Supports = $sups; Enabled = $true }
+        }
+        $items = @()
+        foreach ($i in @($j['inventory_slots'])) {
+            if (-not $i) { continue }
+            $slot = [string]$i['inventory_id']; if ($PlannerSlotKo.ContainsKey($slot)) { $slot = $PlannerSlotKo[$slot] } elseif ($slot -match '^(Flask|Charm)') { continue }
+            $lines = @(([string]$i['additional_text']) -split "`n" | Where-Object { $_.Trim() })
+            if ($i['unique_name']) { $rar = 'UNIQUE'; $name = [string]$i['unique_name']; $base = ''; $modLines = $lines }
+            else { $rar = 'RARE'; $name = ''; if ($lines.Count) { $name = $lines[0] }; $base = ''; $modLines = @($lines | Select-Object -Skip 1) }
+            if (-not $modLines.Count -and $rar -ne 'UNIQUE') { $rar = 'NORMAL' }
+            if ($i['level_interval']) { $li = @($i['level_interval']); $base = "Lv $($li[0])~" }
+            $mods = @($modLines | ForEach-Object { [pscustomobject]@{ Text = ($_ -replace '^\s*\d+\.\s*', '').Trim(); Tag = '' } })
+            $items += [pscustomobject]@{ Slot = $slot; Item = [pscustomobject]@{ Rarity = $rar; Name = $name; Base = $base; Mods = $mods; Corrupted = $false } }
+        }
+        $pc = 0; $nodes = @(); $ws1 = @(); $ws2 = @(); $miss = 0
+        if ($j['passives']) {
+            $pc = @($j['passives']).Count
+            if ($script:Ko -and $script:Ko['passiveIds']) {
+                foreach ($x in @($j['passives'])) {
+                    if (-not $x) { continue }
+                    $k = ([string]$x['id']).ToLower()
+                    if ($script:Ko['passiveIds'].ContainsKey($k)) { $nid = [string]$script:Ko['passiveIds'][$k]; $nodes += $nid; if ([string]$x['weapon_set'] -eq '1') { $ws1 += $nid } elseif ([string]$x['weapon_set'] -eq '2') { $ws2 += $nid } } else { $miss++ }
+                }
+            }
+        }
+        $p = [pscustomobject]@{ Title = (Tr-Stage $f.Title); Range = (Parse-Range $f.Title); Skills = $skills; Items = $items; Nodes = $nodes; TreeVersion = ''; PlannerPassives = $pc; Class = ''; Ascend = [string]$j['ascendancy']; Sockets = @{}; WS1 = $ws1; WS2 = $ws2; Attr = @{}; Anoints = @(); Missing = $miss }
+        $stages += $p
+    }
+    @($stages | Sort-Object { if ($_.Range) { $_.Range[0] } else { 999 } }, { if ($_.Range) { -$_.Range[1] } else { 0 } })
+}
+
+function Get-GuideData([string]$name) {
+    $d = [ordered]@{ Name = $name; Stages = @(); Notes = ''; Intro = @(); Error = $null; Link = '' }
+    if (-not $name) { return [pscustomobject]$d }
+    $safe = ($name -replace '[\\/:*?"<>|]', ' ').Trim()   # 파일 이름에 못 쓰는 글자 정리
+    $xmlPath = [IO.Path]::Combine($TargetsDir, "$safe.xml")
+    $txtPath = [IO.Path]::Combine($TargetsDir, "$safe.가이드.txt")
+    $pob = @()
+    if ($name.StartsWith($PlannerPrefix)) {
+        if (-not $script:PlannerGroups.Contains($name)) { [void](Get-PlannerGroups) }
+        if ($script:PlannerGroups.Contains($name)) {
+            $g = $script:PlannerGroups[$name]
+            $pob = @(Get-PlannerStages $g); $d.Link = $g.Link
+            $d.Intro += "게임 빌드 플래너 파일 $($g.Files.Count)개에서 읽었어요. 전직: $(Get-AscKo $g.Asc)"
+        } else { $d.Error = '빌드 플래너 파일을 찾지 못했어요.' }
+    }
+    try {
+        if ([IO.File]::Exists($xmlPath)) {
+            [xml]$doc = [IO.File]::ReadAllText($xmlPath)
+            $r = $doc.DocumentElement
+            $itemsMap = @{}; foreach ($x in $r.SelectNodes('Items/Item')) { $itemsMap[$x.GetAttribute('id')] = $x.InnerText }
+            $specs = @($r.SelectNodes('Tree/Spec'))
+            $sks = @($r.SelectNodes('Skills/SkillSet')); if (-not $sks.Count) { $s0 = $r.SelectSingleNode('Skills'); if ($s0) { $sks = @($s0) } }
+            $isets = @($r.SelectNodes('Items/ItemSet'))
+            $n = [Math]::Max(1, [Math]::Max($specs.Count, [Math]::Max($sks.Count, $isets.Count)))
+            for ($i = 0; $i -lt $n; $i++) {
+                $sp = $null; if ($specs.Count) { $sp = $specs[[Math]::Min($i, $specs.Count - 1)] }
+                $sk = $null; if ($sks.Count) { $sk = $sks[[Math]::Min($i, $sks.Count - 1)] }
+                $is = $null; if ($isets.Count) { $is = $isets[[Math]::Min($i, $isets.Count - 1)] }
+                $title = ''
+                foreach ($c in @($sp, $sk, $is)) { if ($c) { $tt = $c.GetAttribute('title'); if ($tt -and $tt -ne 'Default' -and -not $title) { $title = $tt } } }
+                $items = @(); $anoint = @()
+                if ($is) {
+                    foreach ($sl in $is.SelectNodes('Slot')) {
+                        $id = $sl.GetAttribute('itemId')
+                        if ($id -and $id -ne '0' -and $itemsMap.ContainsKey($id)) {
+                            $items += [pscustomobject]@{ Slot = $sl.GetAttribute('name'); Item = (Parse-PobItem $itemsMap[$id]) }
+                            if ($sl.GetAttribute('name') -eq 'Amulet') { foreach ($am in [regex]::Matches($itemsMap[$id], 'Allocates ([^\r\n{}]+)')) { $anoint += $am.Groups[1].Value.Trim() } }
+                        }
+                    }
+                }
+                $nodes = @(); $ver = ''; $sock = @{}; $ws1 = @(); $ws2 = @(); $attr = @{}
+                if ($sp) {
+                    $ver = $sp.GetAttribute('treeVersion'); $nodes = @($sp.GetAttribute('nodes') -split ',' | Where-Object { $_ })
+                    foreach ($so in $sp.SelectNodes('Sockets/Socket')) { $iid = $so.GetAttribute('itemId'); if ($iid -and $iid -ne '0' -and $itemsMap.ContainsKey($iid)) { $sock[$so.GetAttribute('nodeId')] = (Parse-PobItem $itemsMap[$iid]) } }
+                    $w = $sp.SelectSingleNode('WeaponSet1'); if ($w) { $ws1 = @($w.GetAttribute('nodes') -split ',' | Where-Object { $_ }) }
+                    $w = $sp.SelectSingleNode('WeaponSet2'); if ($w) { $ws2 = @($w.GetAttribute('nodes') -split ',' | Where-Object { $_ }) }
+                    $ao = $sp.SelectSingleNode('Overrides/AttributeOverride'); if ($ao) { foreach ($ak in 'str', 'dex', 'int') { foreach ($x in ($ao.GetAttribute("$($ak)Nodes") -split ',')) { if ($x) { $attr[$x] = $ak } } } }
+                }
+                $bd = $r.SelectSingleNode('Build'); $cls = ''; $asc = ''; if ($bd) { $cls = $bd.GetAttribute('className'); $asc = $bd.GetAttribute('ascendClassName') }
+                $pob += [pscustomobject]@{ Title = $title; Range = (Parse-Range $title); Skills = @(Read-SkillGroups $sk); Items = $items; Nodes = $nodes; TreeVersion = $ver; Class = $cls; Ascend = $asc; Sockets = $sock; WS1 = $ws1; WS2 = $ws2; Attr = $attr; Anoints = $anoint }
+            }
+            $nt = $r.SelectSingleNode('Notes')
+            if ($nt) { $d.Notes = (($nt.InnerText -replace '\^x[0-9A-Fa-f]{6}', '') -replace '\^\d', '').Trim() }
+        }
+    } catch { $d.Error = "POB 빌드를 읽지 못했어요: $($_.Exception.Message)" }
+
+    $txt = @()
+    if ([IO.File]::Exists($txtPath)) {
+        $cur = $null
+        foreach ($l in ([IO.File]::ReadAllLines($txtPath, [Text.Encoding]::UTF8))) {
+            if ($l -match '^\s*##\s*(.+)$') {
+                $cur = [pscustomobject]@{ Title = $Matches[1].Trim(); Range = (Parse-Range $Matches[1]); Lines = (New-Object Collections.ArrayList) }
+                $txt += $cur
+            } elseif ($cur) { if ($l.Trim()) { [void]$cur.Lines.Add($l.TrimEnd()) } }
+            elseif ($l.Trim() -and $l -notmatch '^\s*#') { $d.Intro += $l.Trim() }
+        }
+    }
+
+    # 단계 합치기: 가이드 메모 단계가 있으면 그것을 기준으로, POB 단계를 레벨 구간/순서로 짝지음
+    $stages = @()
+    if ($txt.Count) {
+        for ($i = 0; $i -lt $txt.Count; $i++) {
+            $t = $txt[$i]; $match = $null
+            if ($pob.Count -eq 1) { $match = $pob[0] }
+            elseif ($pob.Count -gt 1) {
+                if ($t.Range) { $match = $pob | Where-Object { $_.Range -and $_.Range[0] -le $t.Range[1] -and $_.Range[1] -ge $t.Range[0] } | Select-Object -Last 1 }
+                if (-not $match) { $match = $pob[[Math]::Min($i, $pob.Count - 1)] }
+            }
+            $stages += [pscustomobject]@{ Title = $t.Title; Range = $t.Range; Lines = $t.Lines; Pob = $match }
+        }
+    } else {
+        foreach ($p in $pob) { $tt = $p.Title; if (-not $tt) { $tt = '빌드' }; $stages += [pscustomobject]@{ Title = $tt; Range = $p.Range; Lines = @(); Pob = $p } }
+    }
+    $d.Stages = $stages
+    [pscustomobject]$d
+}
+
+# ---------------- 빌드 가져오기: POB 코드 / pobb.in·pastebin 주소 / poe.ninja(복사한 코드) → 목표빌드\<이름>.xml
+$script:ImportMsg = $null; $script:ImportOpen = $false
+function ConvertFrom-PobCode([string]$code) {
+    $c = ($code -replace '\s', '').Replace('-', '+').Replace('_', '/')
+    switch ($c.Length % 4) { 2 { $c += '==' } 3 { $c += '=' } }
+    $bytes = [Convert]::FromBase64String($c)
+    $ms = New-Object IO.MemoryStream(, $bytes)
+    if ($bytes.Length -gt 2 -and $bytes[0] -eq 0x78) { [void]$ms.ReadByte(); [void]$ms.ReadByte() }   # zlib 머리 2바이트
+    $ds = New-Object IO.Compression.DeflateStream($ms, [IO.Compression.CompressionMode]::Decompress)
+    $sr = New-Object IO.StreamReader($ds, [Text.Encoding]::UTF8)
+    try { $sr.ReadToEnd() } finally { $sr.Dispose() }
+}
+function Get-PobAutoName([xml]$x) {
+    $b = $x.PathOfBuilding2.Build; if (-not $b) { $b = $x.PathOfBuilding.Build }
+    $cls = [string]$b.ascendClassName; if (-not $cls -or $cls -eq 'None') { $cls = [string]$b.className }
+    $main = ''
+    try {
+        $skills = @($x.SelectNodes('//Skills//Skill'))
+        $mi = [int]$b.mainSocketGroup - 1
+        if ($mi -ge 0 -and $mi -lt $skills.Count) {
+            $g = @($skills[$mi].Gem | Where-Object { $_.nameSpec -and $_.skillId -notmatch '^Support' -and $_.gemId -notmatch 'Support' })
+            if ($g.Count) { $main = Tr ([string]$g[0].nameSpec) }
+        }
+    } catch {}
+    $n = (Tr $cls); if ($main) { $n = "$n · $main" }
+    if ($b.level) { $n += " (Lv $($b.level))" }
+    $n
+}
+function Import-Build([string]$text, [string]$fromClip = '') {
+    $text = ([string]$text).Trim(); $name = ''; $code = ''; $src = ''
+    try {
+        if ($text -match '^https?://(?:www\.)?pobb\.in/(?:u/[^/\s]+/)?([\w-]+)') {
+            $src = 'pobb.in'; $code = (Invoke-WebRequest -Uri "https://pobb.in/$($Matches[1])/raw" -UseBasicParsing -TimeoutSec 20).Content
+        } elseif ($text -match '^https?://(?:www\.)?pastebin\.com/(?:raw/)?(\w+)') {
+            $src = 'pastebin'; $code = (Invoke-WebRequest -Uri "https://pastebin.com/raw/$($Matches[1])" -UseBasicParsing -TimeoutSec 20).Content
+        } elseif ($text -match '^https?://(?:www\.)?poe\.ninja/') {
+            # poe.ninja는 프로그램이 직접 데이터를 받는 걸 막아 둬서, 페이지에서 복사한 코드를 씀
+            if ($text -match '/character/[^/]+/([^/?#]+)') { $name = [Uri]::UnescapeDataString($Matches[1]) }
+            if ($fromClip -and $fromClip -notmatch '^https?://') { $code = $fromClip; $src = 'poe.ninja' }
+            else { throw 'NINJA' }
+        } elseif ($text -match '^https?://') {
+            throw '아직 이 사이트 주소는 못 읽어요. 그 페이지의 Path of Building 코드 복사 버튼으로 코드를 복사해서 붙여 넣어 주세요.'
+        } else { $code = $text }
+        if (-not $code -or ($code -replace '\s', '').Length -lt 100) { throw 'POB 코드나 빌드 주소가 아니에요.' }
+        $xmlText = ConvertFrom-PobCode $code
+        if ($xmlText -notmatch '<PathOfBuilding') { throw 'POB 코드를 풀었는데 빌드 내용이 없어요.' }
+        [xml]$x = $xmlText
+        if (-not $name) { $name = Get-PobAutoName $x } else { $name = "$name · " + (Get-PobAutoName $x) }
+        $safe = ($name -replace '[\\/:*?"<>|]', ' ' -replace '\s+', ' ').Trim()
+        if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80).Trim() }
+        $final = $safe; $k = 2
+        while ([IO.File]::Exists([IO.Path]::Combine($TargetsDir, "$final.xml"))) {
+            if ([IO.File]::ReadAllText([IO.Path]::Combine($TargetsDir, "$final.xml"), [Text.Encoding]::UTF8) -eq $xmlText) { break }   # 같은 빌드면 덮어씀
+            $final = "$safe ($k)"; $k++
+        }
+        [IO.File]::WriteAllText([IO.Path]::Combine($TargetsDir, "$final.xml"), $xmlText, (New-Object Text.UTF8Encoding($false)))
+        $script:Cfg.Target = $final; $script:Cfg.TreeView = ''; $script:StageOverride = -1
+        $script:Guide = Get-GuideData $final
+        $via = ''; if ($src) { $via = " ($src)" }
+        $script:ImportMsg = @{ Ok = $true; Text = "빌드를 추가하고 골랐어요: $final$via" }; $script:ImportOpen = $false
+    } catch {
+        $m = $_.Exception.Message
+        if ($m -eq 'NINJA') { $m = 'poe.ninja는 프로그램이 직접 읽는 걸 막아 둬서, 캐릭터 페이지의 "Import Code for Path of Building" 칸 옆 복사 버튼을 누른 뒤 [클립보드에서 가져오기]를 눌러 주세요.' }
+        elseif ($m -match 'Base-64|base64|invalid') { $m = 'POB 코드가 잘렸거나 올바르지 않아요. 다시 복사해 주세요.' }
+        $script:ImportMsg = @{ Ok = $false; Text = $m }
+    }
+}
+
+# ---------------- 다운로드한 게임 빌드 플래너 파일(.build, poe.ninja의 Export Build Planner file 등) → 게임 BuildPlanner 폴더로 복사
+function Get-DownloadsDir {
+    if ($TestDownloads) { return $TestDownloads }
+    try { $p = (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path; if ($p -and (Test-Path -LiteralPath $p)) { return $p } } catch {}
+    Join-Path $env:USERPROFILE 'Downloads'
+}
+function Import-PlannerFile {
+    try {
+        $dl = Get-DownloadsDir
+        $src = Get-ChildItem -LiteralPath $dl -Filter '*.build' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (-not $src) { throw "다운로드 폴더에 빌드 플래너 파일(.build)이 없어요. poe.ninja 캐릭터 페이지에서 [Export Build Planner file]을 눌러 먼저 받아 주세요." }
+        $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+        $raw = [IO.File]::ReadAllText($src.FullName, [Text.Encoding]::UTF8)
+        $j = $null; try { $j = $ser.DeserializeObject($raw) } catch {}
+        if (-not $j -or -not ($j['passives'] -or $j['skills'] -or $j['inventory_slots'])) { throw "$($src.Name) 은(는) 빌드 플래너 파일이 아닌 것 같아요." }
+        if (-not (Test-Path -LiteralPath $PlannerDir)) { New-Item -ItemType Directory -Path $PlannerDir -Force | Out-Null }
+        $dest = Join-Path $PlannerDir $src.Name; $already = $false; $k = 2
+        while (Test-Path -LiteralPath $dest) {
+            if ([IO.File]::ReadAllText($dest, [Text.Encoding]::UTF8) -eq $raw) { $already = $true; break }
+            $dest = Join-Path $PlannerDir ("{0} ({1}){2}" -f $src.BaseName, $k, $src.Extension); $k++
+        }
+        if (-not $already) { Copy-Item -LiteralPath $src.FullName -Destination $dest }
+        # 패널 목록에서 이 빌드 이름 찾기 (Get-PlannerGroups와 같은 규칙)
+        $nm = [string]$j['name']; if (-not $nm) { $nm = [IO.Path]::GetFileNameWithoutExtension($dest) }
+        $guideName = $nm; if ($nm -match '^(.+?)\s+-\s+(.+)$') { $guideName = $Matches[2].Trim() }
+        $target = $null
+        foreach ($n in (Get-TargetNames)) { if ($script:PlannerGroups -and $script:PlannerGroups.Contains($n) -and ($script:PlannerGroups[$n].Names -contains $guideName)) { $target = $n; break } }
+        if ($target) { $script:Cfg.Target = $target; $script:Cfg.TreeView = ''; $script:StageOverride = -1; $script:Guide = Get-GuideData $target }
+        $lw = $src.LastWriteTime; $when = "$($lw.Month)/$($lw.Day) " + $lw.ToString('HH:mm')
+        $what = "$($src.Name) ($when 받음)"
+        if ($already) { $msg = "이미 게임 빌드 플래너에 들어 있어서 골라 두었어요: $what" }
+        else { $msg = "게임 빌드 플래너 폴더에 넣고 골랐어요: $what · 게임 빌드 플래너 목록에도 보여요" }
+        $script:ImportMsg = @{ Ok = $true; Text = $msg }; $script:ImportOpen = $false
+    } catch { $script:ImportMsg = @{ Ok = $false; Text = $_.Exception.Message } }
+}
+
+function Get-TargetNames {
+    $names = @()
+    foreach ($f in (Get-ChildItem $TargetsDir -File -ErrorAction SilentlyContinue)) {
+        if ($f.Name -match '\.가이드\.txt$') { $names += ($f.Name -replace '\.가이드\.txt$', '') }
+        elseif ($f.Extension -eq '.xml') { $names += $f.BaseName }
+    }
+    $names = @($names | Sort-Object -Unique)
+    foreach ($k in (Get-PlannerGroups).Keys) { if ($names -notcontains $k) { $names += $k } }
+    $names
+}
+
+function Select-Stage($guide, [int]$lv) {
+    if (-not $guide.Stages.Count) { return -1 }
+    if ($script:StageOverride -ge 0 -and $script:StageOverride -lt $guide.Stages.Count) { return $script:StageOverride }
+    if ($lv -le 0) { return 0 }
+    $best = -1; $bestMin = -1
+    for ($i = 0; $i -lt $guide.Stages.Count; $i++) {
+        $r = $guide.Stages[$i].Range
+        if ($r -and $lv -ge $r[0] -and $lv -le $r[1] -and $r[0] -gt $bestMin) { $best = $i; $bestMin = $r[0] }
+    }
+    if ($best -ge 0) { return $best }
+    for ($i = 0; $i -lt $guide.Stages.Count; $i++) { $r = $guide.Stages[$i].Range; if ($r -and $r[0] -le $lv -and $r[0] -gt $bestMin) { $best = $i; $bestMin = $r[0] } }
+    if ($best -ge 0) { return $best }
+    return 0
+}
+
+$script:StageOverride = -1
+$script:Guide = Get-GuideData $script:Cfg.Target
+
+# ================================================================ HTML (넓은 화면 = 3단 대시보드, 좁은 화면 = 1단으로 자동 전환)
+$PanelCss = @'
+*{box-sizing:border-box}
+html,body,.col,#main,.notes,.steps{scrollbar-face-color:#3a3229;scrollbar-track-color:#100e0c;scrollbar-arrow-color:#706657;scrollbar-shadow-color:#3a3229;scrollbar-highlight-color:#3a3229;scrollbar-3dlight-color:#100e0c;scrollbar-darkshadow-color:#100e0c}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#100e0c;color:#efe7da;font-family:"Malgun Gothic",sans-serif;font-size:14px;line-height:1.5}
+a{color:#f0c27e;text-decoration:none;cursor:pointer}
+#top{position:absolute;left:0;right:0;top:0;background:#15120f;border-bottom:1px solid #322b23}
+#main{position:absolute;left:0;right:0;bottom:0;top:150px;display:flex;padding:14px 8px 0}
+.col{flex:1 1 0%;width:0;min-width:0;overflow-y:auto;padding:0 8px 20px}
+.col.w2{flex:2 1 0%}
+.col.w11{flex:1.15 1 0%}
+.col.w15{flex:1.55 1 0%}
+.hud{display:flex;flex-wrap:wrap;align-items:stretch;padding:12px 16px 8px}
+.hud>div{margin:0 26px 6px 0}
+.lbl{font-size:11px;color:#968a78;font-weight:bold;letter-spacing:1px}
+.hud .char .lvl{font-size:34px;font-weight:bold;color:#fff;line-height:1.1}
+.hud .char .who{font-size:13px;color:#bcb09e}
+.hud .zone{flex:1 1 280px;min-width:240px}
+.hud .zone .zn{font-size:24px;font-weight:bold;color:#fff;line-height:1.25}
+.hud .time .tm{font-size:32px;font-weight:bold;color:#fff;font-family:Consolas,monospace;line-height:1.2}
+.hud .ctl{margin-left:auto;margin-right:0;text-align:right}
+.btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
+.hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}
+.hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
+.hud .ctl .btn{font-size:15px;padding:8px 16px;margin:0 0 6px 8px;border-radius:8px;font-weight:bold}
+.hud .time .lbl,.hud .zone .lbl,.hud .char .lbl{font-size:13px}
+.hud .time .sub{font-size:14px;color:#bcb09e;margin-top:2px}
+.qbtn{display:inline-block;width:22px;height:22px;line-height:21px;text-align:center;border-radius:50%;border:1px solid #6b5a44;color:#f0b25e;font-size:13px;font-weight:bold;margin-left:8px;text-decoration:none;vertical-align:1px;background:#221e19}
+.qbtn.on{background:#b06a22;color:#fff;border-color:#b06a22}
+.helpbox{background:#26211b;border:1px solid #40372d;border-left:3px solid #e8a04a;border-radius:6px;padding:10px 14px;margin:8px 0;font-size:13px;line-height:1.8;color:#d9cfbf}
+.helpbox b{color:#f0c27e}.helpbox ul{margin:0;padding-left:18px}
+.keyhint{font-size:13px;font-weight:normal;color:#bcb09e;margin-left:10px}.keyhint b{color:#f0b25e}
+.btn:hover{background:#2c2620;color:#fff}
+.btn.on{border-color:#c27a2c;color:#fff}
+.gauge{position:relative;height:8px;border-radius:4px;overflow:hidden;margin:8px 0 4px;max-width:360px;background:#222}
+.gauge span{float:left;height:8px}
+.gwrap{position:relative;max-width:360px}
+.gmark{position:absolute;top:2px;width:4px;height:16px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px #15120f}
+.fit{font-size:13px;margin-top:2px}
+.tabs{display:flex;padding:0 16px}
+.tab{padding:10px 22px 9px;color:#968a78;font-weight:bold;font-size:15px;border-bottom:3px solid transparent}
+.tab:hover{color:#d9cfbf}
+.tab.on{color:#fff;border-bottom-color:#e8a04a}
+.card{background:#1b1814;border:1px solid #322b23;border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.ch{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.ch .t{font-size:13px;font-weight:bold;color:#bcb09e;letter-spacing:.5px}
+.ch .r{font-size:12px;color:#968a78}
+.sub{font-size:12px;color:#968a78}
+.empty{color:#857a6a;font-size:13px;padding:6px 0}
+.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:#322b23;color:#d9cfbf;margin:2px 4px 0 0}
+.ok{color:#4ade80}.mid{color:#facc15}.bad{color:#f87171}.hot{color:#fb923c}
+.note{border-radius:8px;padding:9px 12px;margin-bottom:14px;font-size:13px;background:#2f2a12;color:#f4e6a8}
+/* 타임라인 */
+.tl{position:relative;padding-left:18px}
+.tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:#3a3229}
+.ti{position:relative;display:flex;justify-content:space-between;padding:5px 0}
+.ti:before{content:"";position:absolute;left:-17px;top:11px;width:10px;height:10px;border-radius:50%;background:#3a3229;border:2px solid #1b1814}
+.ti.cur{color:#fff;font-weight:bold}
+.ti.cur:before{background:#e8a04a}
+.ti.town{color:#968a78}
+.ti .d{font-family:Consolas,monospace;font-size:13px;color:#bcb09e}
+.bar{height:8px;background:#2c2620;border-radius:4px;overflow:hidden;margin-top:3px}
+.bar span{display:block;height:8px;background:#c27a2c;border-radius:4px}
+.bar.g span{background:#3fbf7f}
+.arow{padding:6px 0}
+.arow .top{display:flex;justify-content:space-between}
+/* 체크리스트 */
+.grp{margin-bottom:12px}
+.grp .gh{display:flex;justify-content:space-between;font-size:12px;color:#968a78;font-weight:bold;margin-bottom:2px}
+.grp.cur .gh{color:#f0c27e}
+.chk{display:flex;align-items:flex-start;padding:8px 6px;border-radius:7px;color:#efe7da}
+.chk:hover{background:#241f1a}
+.box{flex:0 0 18px;width:18px;height:18px;border:2px solid #5e5244;border-radius:5px;margin:2px 10px 0 0;text-align:center;font-size:12px;line-height:14px;color:#fff}
+.chk.done{color:#857a6a}
+.chk.done .nm{text-decoration:line-through}
+.chk.done .box{background:#b06a22;border-color:#b06a22}
+.chk .rw{display:block;font-size:12px;color:#ab9f8d;margin-top:1px}
+.kt{display:inline-block;font-size:11px;padding:0 6px;border-radius:6px;margin-right:6px;font-weight:bold;vertical-align:1px}
+.k-sp{background:#3a2a17;color:#f5d9b0}.k-spi{background:#3b2463;color:#e2d0ff}.k-res{background:#123a3a;color:#a5f3e8}.k-life{background:#3d1717;color:#fecaca}.k-ch{background:#3a3112;color:#fde68a}
+.wh{font-size:12px;color:#a09482;margin-right:6px}
+.chk.done .rw{color:#706657}
+/* 숫자 타일 */
+.tiles{display:flex;flex-wrap:wrap;margin:0 -5px}
+.tile{flex:1 1 90px;margin:0 5px 10px;background:#221e19;border-radius:8px;padding:8px 10px}
+.tile .v{font-size:20px;font-weight:bold;color:#fff;font-family:Consolas,"Malgun Gothic",monospace}
+.tile .k{font-size:11px;color:#968a78}
+.lvrow{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #26211b;font-size:13px}
+.lvrow:last-child{border-bottom:0}
+/* 빌드 상단 */
+.bsel{display:flex;flex-wrap:wrap;align-items:center;padding:0 16px 10px}
+.bsel select{flex:1 1 260px;max-width:420px;margin-right:10px}
+.bsel{position:relative;padding-right:300px}
+.bact{position:absolute;right:16px;top:0;white-space:nowrap}
+.bact .btn{margin-left:6px;margin-right:0}
+select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6px;padding:5px 8px;font-family:"Malgun Gothic";font-size:13px}
+.lvctl{white-space:nowrap;font-size:13px;color:#bcb09e}
+.lvctl a{display:inline-block;width:26px;text-align:center;background:#221e19;border:1px solid #40372d;border-radius:5px;color:#efe7da;margin-left:4px}
+.steps{display:flex;padding:0 16px 12px;overflow-x:auto}
+.step{flex:1 1 0%;min-width:110px;margin-right:6px;padding:7px 10px;border-radius:8px;background:#1d1a16;border:1px solid #322b23;color:#a09482}
+.step:last-child{margin-right:0}
+.step .n{font-size:11px}
+.step .st{font-size:13px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step.past{opacity:.55}
+.step.cur{background:#33240f;border-color:#e8a04a;color:#fff}
+.step.view{border-color:#facc15;color:#fff}
+.step .pb{height:4px;background:#3d2d1c;border-radius:2px;margin-top:5px;overflow:hidden}
+.step .pb span{display:block;height:4px;background:#f0b25e}
+/* 스킬 */
+.sk{padding:10px 0;border-bottom:1px solid #26211b}
+.sk:last-child{border-bottom:0}
+.sk .an{font-size:15px;font-weight:bold;color:#fff}
+.sk.gone .an{color:#857a6a;text-decoration:line-through}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:9px;background:#2a241e;color:#d9cfbf;margin:5px 4px 0 0}
+.chip .i{color:#e8a04a;font-weight:bold;margin-right:4px}
+.tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:8px;margin-left:6px;vertical-align:2px}
+.tag.new{background:#3a2a17;color:#f8e6c8}
+.tag.gone{background:#3d1717;color:#fca5a5}
+.tag.chg{background:#3a3112;color:#fde68a}
+/* 장비 */
+.gear{display:flex;flex-wrap:wrap;margin:0 -5px}
+.slot{width:50%;padding:0 5px 10px}
+.slot .in{background:#221e19;border-radius:8px;padding:9px 11px;height:100%}
+.slot .sl{font-size:11px;color:#968a78;font-weight:bold}
+.slot .nm{font-weight:bold;margin-top:1px}
+.UNIQUE .nm{color:#f59e0b}.RARE .nm{color:#fde047}.MAGIC .nm{color:#93c5fd}.NORMAL .nm{color:#efe7da}
+.slot .bs{font-size:12px;color:#968a78}
+.slot .md{font-size:12px;color:#c7bcab;margin-top:3px}
+/* 패시브 */
+.nodes .chip{cursor:default}
+.chip.key{border:1px solid #f59e0b;color:#fde68a}
+.chip.asc{border:1px solid #a78bfa;color:#ddd6fe}
+.chip.nw{background:#3a2a17;color:#fff}
+.guide p{margin:5px 0}
+.guide .k{color:#fff;font-weight:bold}
+.guide ul{margin:4px 0;padding-left:18px}
+.guide li{margin:4px 0}
+.notes{white-space:pre-wrap;font-size:12px;color:#bcb09e;max-height:420px;overflow:auto}
+.hero{text-align:center;padding:60px 20px;color:#968a78}
+.impwrap{padding:0 16px 8px}
+.impbox{display:flex}
+.impbox input{flex:1 1 0%;background:#100e0c;color:#fff;border:1px solid #40372d;border-radius:7px;padding:6px 9px;font-family:"Malgun Gothic";font-size:13px;margin-right:6px}
+.btn.go{background:#b06a22;border-color:#b06a22;color:#fff;font-weight:bold}
+.btn.bf{border-color:#2e7d4f;color:#9be3b5}
+.c-blue{color:#79afff}.c-yellow{color:#f2c94c}.c-green{color:#6ed791}.c-red{color:#ff8278}.c-purple{color:#c896ff}
+.znav{display:flex;align-items:center;margin-bottom:10px}
+.znav .btn{margin:0 4px 0 0}
+.zsel{flex:1 1 auto;min-width:0;margin:0 4px 0 0}
+.zt{font-size:22px;font-weight:bold;color:#f6efe3;margin:2px 0 2px}
+.zh{font-size:13px;font-weight:bold;color:#bcb09e;margin:14px 0 6px}
+.zp{font-size:14px;line-height:1.75;color:#efe7da}
+.zp .arr,.zr .arr{color:#a09482;font-size:11px;margin:0 3px}
+.zrs{border:1px solid #342d25;border-radius:8px;overflow:hidden}
+.zr{display:flex;align-items:flex-start;padding:8px 10px;border-top:1px solid #2c2620;font-size:13px;line-height:1.6;color:#e8e0d2}
+.zr:first-child{border-top:0}
+.zr .kt{flex:0 0 auto;margin-right:8px}
+.ztips{margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#e8e0d2}
+.ztips li{margin-bottom:4px}
+.zver{font-size:11px;color:#857a6a;border:1px solid #40372d;border-radius:8px;padding:0 6px;margin-left:4px}
+.mapbox{background:#100e0c;border:1px solid #322b23;border-radius:8px;overflow:hidden;line-height:0}
+.mapbox img{width:100%;height:auto}
+.mtool{margin:8px 0 2px}
+.mtool .btn{margin:0 4px 4px 0}
+.ovrow{display:flex;flex-wrap:wrap;align-items:center;margin:12px 0 6px;padding-top:10px;border-top:1px solid #322b23}
+.ovrow .btn{margin:0 4px 4px 0}
+.ovrow select{margin:0 8px 4px 0}
+.ovrow .sub{margin:0 4px 4px 4px}
+.btn.imp.on{background:#45311a;color:#fff}
+.impmsg{padding:6px 10px;border-radius:7px;background:#12301f;color:#9be3b5;font-size:13px}
+.impmsg.bad{background:#3d1717;color:#fecaca}
+.pricev{max-width:1250px}
+.pnm{font-size:19px;font-weight:bold;margin-top:4px}
+.c-u{color:#e8a24d}.c-r{color:#f2d04b}.c-m{color:#8fb4ff}.c-g{color:#5ec8b4}
+.pbig{font-size:26px;font-weight:bold;color:#6ed791;margin:8px 0 4px}.pbig.dim{color:#c8cdd7}.pbig.bad{color:#ff8c82;font-size:17px}
+.pmods{margin:6px 0 0;padding-left:18px;font-size:13px;color:#d9cfbf}.pmods li.off{color:#706657}
+.pmods .t{font-size:11px;padding:0 5px;border-radius:4px;background:#2a241e;color:#968a78;margin-right:4px}
+.psum{margin-top:10px;font-size:15px}.psum b{color:#6ed791}
+.pbadge{font-size:11px;background:#12301f;color:#9be3b5;border-radius:8px;padding:1px 7px;margin-left:4px}
+.cmpv{max-width:1500px;margin:0 auto}
+.cmprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.cmptbl th,.cmptbl td{padding:6px 8px;border-bottom:1px solid #322b23;text-align:right}
+.cmptbl th:first-child,.cmptbl td:first-child{text-align:left}
+.cmptbl th{color:#968a78;font-weight:600;font-size:12px}
+.cmptbl tr.cur td{background:#2b2219}
+.cmptbl a{color:#f0b25e;text-decoration:none}
+.cmptbl td.good,.rep td.good{color:#4ade80;font-weight:700}.cmptbl td.bad,.rep td.bad{color:#f87171;font-weight:700}.rep td.mid{color:#facc15;font-weight:700}
+.rep h1{font-size:18px;margin:6px 0 2px}.rep h2{font-size:15px;margin:0 0 10px}
+.rep .head{display:flex;gap:12px;margin:12px 0}.rep .who{flex:1;background:#1b1814;border:1px solid #322b23;border-radius:10px;padding:12px 14px}
+.rep .who b{font-size:15px}.rep .who .tag{display:block;margin:0;padding:0;font-size:12px;color:#968a78}
+.rep .warn{list-style:none;margin:0;padding:0}.rep .warn li{padding:7px 11px;border-radius:7px;margin:5px 0;font-size:13px}
+.rep .warn .bad{background:#3d1717;color:#fecaca}.rep .warn .mid{background:#2f2a12;color:#f4e6a8}.rep .warn .good{background:#12301f;color:#9be3b5}
+.rep table{width:100%;border-collapse:collapse;font-size:13px}
+.rep th,.rep td{padding:6px 9px;border-bottom:1px solid #322b23;text-align:right;vertical-align:top}
+.rep th:first-child,.rep td:first-child{text-align:left}.rep thead th{font-size:12px;color:#968a78}
+.rep tr.sec td{background:#2a241e;font-weight:700;text-align:left}
+.rep .dot{width:8px;height:8px;margin:0 6px 0 0}.rep .dot.good{background:#4ade80}.rep .dot.mid{background:#facc15}.rep .dot.bad{background:#f87171}
+.rep .diffneg{color:#f87171}.rep .diffpos{color:#4ade80}
+.rep .grid2{display:flex;gap:14px}.rep .grid2>div{flex:1}
+.rep .slot{width:auto;display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #322b23}.rep .slot>div{flex:1}.rep .slot>div:first-child{flex:0 0 90px}
+.rep .slot .lbl{font-weight:700}
+.rep .item .nm{font-weight:700}.rep .item .bs{font-size:12px;color:#968a78}
+.rep .item.UNIQUE .nm{color:#e8a24d}.rep .item.RARE .nm{color:#f2d04b}.rep .item.MAGIC .nm{color:#8fb4ff}
+.rep .item ul{margin:5px 0 0;padding-left:16px;font-size:12.5px;color:#d9cfbf}
+.rep .t{font-size:11px;padding:0 5px;border-radius:4px;background:#2a241e;color:#968a78;margin-right:4px}
+.rep .corr{font-size:11px;color:#f87171;margin-left:6px}
+.rep .empty{color:#968a78;font-size:13px}
+.rep .chips{display:flex;flex-wrap:wrap;gap:5px}.rep .chip{margin:0}
+.rep .chip.key{outline:2px solid #e8a04a}.rep .chip.asc{outline:2px dashed #e8a24d}.rep .chip.miss{background:#3d1717;color:#fecaca}
+.rep .pcol h3{font-size:14px;margin:0 0 8px}.rep .pgrid{display:flex;gap:16px}.rep .pgrid>div{flex:1}
+.rep .legend{font-size:12px;color:#968a78;margin-top:10px}
+.rep .sk{padding:8px 0;border-bottom:1px solid #322b23}.rep .sk .an{font-weight:700}.rep .sk .an.miss{color:#f87171}
+.rep .sk .an .main{font-size:11px;background:#b06a22;color:#fff;border-radius:4px;padding:1px 6px;margin-left:6px}
+.rep .note{background:none;padding:0;margin:6px 0 0;color:#968a78;font-size:12.5px}
+.chsel{background:#1b1814;color:#d9cfbf;border:1px solid #40372d;border-radius:6px;padding:2px 4px;font-family:"Malgun Gothic";font-size:13px;max-width:340px;margin-top:2px}
+body.chaton #main{right:440px}
+.btn.ask{background:#45311a;border-color:#b06a22;color:#fff;font-weight:bold}
+.btn.ask.on{background:#b06a22}
+@media (max-width:1100px){ body.chaton #main{right:0} }
+.segs{display:inline-block;margin-left:12px;border:1px solid #40372d;border-radius:7px;overflow:hidden;white-space:nowrap}
+.seg{display:inline-block;padding:5px 14px;color:#bcb09e;font-size:13px;background:#1b1814}
+.seg.on{background:#45311a;color:#fff;font-weight:bold}
+.tov{position:absolute;left:12px;top:12px;max-width:560px;background:rgba(18,22,29,.92);border:1px solid #3a3229;border-radius:10px;padding:10px 12px}
+.tov .lg{font-size:12px;color:#bcb09e;margin-top:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:-1px}
+.dot.a{background:#e2bd63;margin-left:0}.dot.w{background:#f0b25e}.dot.k{background:#ffb347}.dot.n{background:#5e5244}.dot.st{background:#7fd7ff}.dot.jw{background:#e0873a;transform:rotate(45deg);border-radius:1px}.dot.dc{background:#4fd1c5}.dot.an{background:#ff7ad9}.dot.w1{background:transparent;border:2px solid #ff9b5e}.dot.w2{background:transparent;border:2px solid #5ec8ff}
+.tl2{margin-top:6px;font-size:12px;color:#bcb09e}
+.ttip{position:absolute;display:none;max-width:300px;background:#1b1814;border:1px solid #4c4236;border-radius:8px;padding:8px 10px;font-size:12px;color:#fff;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.hero b{display:block;font-size:20px;color:#efe7da;margin-bottom:8px}
+/* 좁은 창: 한 줄로 쌓기 */
+@media (max-width:1100px){
+ #main{display:block;overflow-y:auto;padding:12px 10px 0}
+ .col,.col.w2{overflow:visible;padding:0;width:auto}
+ .hud .ctl{margin-left:0;text-align:left;width:100%}
+ .hud>div{margin-right:18px}
+}
+@media (max-width:560px){ .slot{width:100%} .hud .char .lvl{font-size:26px} .hud .zone .zn{font-size:19px} .tab{padding:9px 12px} }
+@media (min-width:1500px){ html,body{font-size:15px} .sk .an{font-size:16px} }
+'@
+
+$PanelJs = @'
+function pad(n){return n<10?'0'+n:''+n}
+function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h>0?h+':'+pad(m):m)+':'+pad(x)}
+function tick(){var els=document.querySelectorAll('[data-since]');var now=new Date().getTime();for(var i=0;i<els.length;i++){var s=parseFloat(els[i].getAttribute('data-since'));var b=parseFloat(els[i].getAttribute('data-base')||'0');els[i].innerHTML=fmt(Math.max(0,Math.floor((now-s)/1000+b)))}}
+function layout(){var t=document.getElementById('top'),m=document.getElementById('main'),c=document.getElementById('chat');if(t&&m){m.style.top=t.offsetHeight+'px'}if(t&&c){c.style.top=t.offsetHeight+'px'}}
+var seq=0;
+function go(u){seq++;document.title='cmd|'+seq+'|'+u;}
+document.onclick=function(e){e=e||window.event;var t=e.target||e.srcElement;while(t&&t.tagName!='A'){t=t.parentNode}if(!t)return true;var h=t.getAttribute('href')||'';var m=h.match(/^javascript:go\('(.*)'\)$/);if(m){go(m[1]);if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}return true};
+setInterval(tick,1000);
+window.onload=function(){layout();tick()};
+window.onresize=layout;
+'@
+
+function To-Ms([datetime]$t) { ([DateTimeOffset]$t).ToUnixTimeMilliseconds() }
+function Fmt-Span([timespan]$s) {
+    if ($s.TotalSeconds -lt 0) { $s = [timespan]::Zero }
+    if ($s.TotalHours -ge 1) { '{0}:{1:00}:{2:00}' -f [int][Math]::Floor($s.TotalHours), $s.Minutes, $s.Seconds } else { '{0}:{1:00}' -f $s.Minutes, $s.Seconds }
+}
+# ? 버튼을 누르면 자세한 설명이 열림 (평소에는 짧게)
+$script:HelpOpen = @{}
+function Help-Btn([string]$id) { $c = 'qbtn'; if ($script:HelpOpen.ContainsKey($id)) { $c += ' on' }; "<a class=""$c"" href=""javascript:go('app://help/$id')"" title=""자세히 보기"">?</a>" }
+function Help-Box([string]$id, [string]$html) { if ($script:HelpOpen.ContainsKey($id)) { "<div class=""helpbox"">$html</div>" } else { '' } }
+function Card([string]$title, [string]$right, [string]$body) {
+    $r = ''; if ($right) { $r = "<span class=""r"">$right</span>" }
+    "<div class=""card""><div class=""ch""><span class=""t"">$title</span>$r</div>$body</div>"
+}
+
+# 이번 캐릭터 캠페인 시작 위치 (G1_1 마지막 진입)
+function Test-Mine($v) { $null -eq $v.Char -or $v.Char -eq $script:Cfg.Char }
+function Get-RunStart { for ($i = $script:Visits.Count - 1; $i -ge 0; $i--) { if ($script:Visits[$i].Id -eq 'G1_1' -and (Test-Mine $script:Visits[$i])) { return $i } }; -1 }
+
+# 방문 기록 → 지역별 머문 시간 (다음 지역으로 넘어갈 때까지)
+function Get-VisitDurations([int]$from) {
+    $list = @()
+    for ($i = [Math]::Max(0, $from); $i -lt $script:Visits.Count; $i++) {
+        $v = $script:Visits[$i]
+        if (-not (Test-Mine $v)) { continue }
+        $end = Get-Date; $live = $true
+        if ($i + 1 -lt $script:Visits.Count) { $end = $script:Visits[$i + 1].Time; $live = $false }
+        $list += [pscustomobject]@{ Id = $v.Id; Level = $v.Level; Time = $v.Time; Dur = ($end - $v.Time); Live = $live }
+    }
+    $list
+}
+
+function Render-Top {
+    $lv = Get-CurLevel
+    $who = '캐릭터 감지 전 · 게임에서 레벨이 오르면 표시돼요'
+    if ($script:Char.Name) { $who = "$(Esc $script:Char.Name) · $(Esc $script:Char.Class)" }
+    if ($script:Chars.Count -ge 1) {
+        $all = @($script:Chars.Values | Where-Object { $_.Level } | Sort-Object { $_.Seen } -Descending)
+        $mine = @($all | Where-Object { (Test-MyChar $_.Name) -or $_.Name -eq $script:Cfg.Char })
+        $others = @(); if ($script:Cfg.ShowOthers) { $others = @($all | Where-Object { -not ((Test-MyChar $_.Name) -or $_.Name -eq $script:Cfg.Char) } | Select-Object -First 20) }
+        $opt = { param($c) $sel = ''; if ($c.Name -eq $script:Cfg.Char) { $sel = ' selected' }; "<option value=""$(Esc $c.Name)""$sel>$(Esc $c.Name) · $(Esc $c.Class) · Lv $($c.Level) · $($c.Seen.Month)/$($c.Seen.Day)</option>" }
+        $opts = '<optgroup label="내 캐릭터">' + (($mine | ForEach-Object { & $opt $_ }) -join '') + '</optgroup>'
+        if ($others.Count) { $opts += '<optgroup label="다른 사람 (파티원 등) · 고르면 내 캐릭터로 추가">' + (($others | ForEach-Object { & $opt $_ }) -join '') + '</optgroup>' }
+        $tools = ''
+        if ($script:Cfg.ShowOthers) { $tools += '<option value="__others">다른 사람 이름 숨기기</option>' } else { $tools += '<option value="__others">내 캐릭터가 목록에 없으면 → 다른 이름도 보기</option>' }
+        if ($mine.Count -gt 1) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 (목록에서 빼기)</option>' }
+        $opts += "<optgroup label=""설정"">$tools</optgroup>"
+        $who = "<select class=""chsel"" title=""캐릭터 바꾸기 · 내 캐릭터가 레벨업하면 자동으로 그 캐릭터로 바뀌어요"" onchange=""go('app://char/'+encodeURIComponent(this.value))"">$opts</select>"
+    }
+    $lvTxt = '–'; if ($lv) { $lvTxt = "Lv $lv" }
+    $manual = ''; if ($script:ManualLevel -gt 0) { $manual = ' <span class="mid" style="font-size:13px">미리보기</span>' }
+
+    # 현재 지역 + 레벨 적정도
+    $zone = '<div class="lbl">현재 지역</div><div class="zn">–</div><div class="sub">게임에서 지역을 이동하면 표시돼요</div>'
+    if ($script:Area) {
+        $a = $script:Area
+        $pills = ''
+        if ($a.Act) { $an = "액트 $($a.Act)"; if ($a.Kind -eq 'cruel') { $an = "잔혹 액트 $($a.Act)" }; $pills += "<span class=""pill"">$an</span>" }
+        $pills += "<span class=""pill"">몬스터 Lv $($script:AreaLevel)</span><span class=""pill"">머문 시간 <span data-since=""$(To-Ms $script:AreaSince)""></span></span>"
+        $fit = ''
+        if ($lv -and $script:AreaLevel -and -not $a.IsTown -and $a.Kind -ne 'hideout') {
+            $diff = $lv - $script:AreaLevel
+            $pos = ([Math]::Max(-6, [Math]::Min(6, $diff)) + 6) / 12 * 100
+            if ($diff -le -3) { $msg = "<span class=""bad"">지역보다 $(-$diff)레벨 낮음 · 위험해요, 한두 레벨 올리고 가세요</span>" }
+            elseif ($diff -le 1) { $msg = '<span class="ok">레벨 적당 · 경험치 효율 최고 구간</span>' }
+            elseif ($diff -le 4) { $msg = "<span class=""mid"">지역보다 $($diff)레벨 높음 · 몹 다 잡지 말고 진행</span>" }
+            else { $msg = "<span class=""hot"">지역보다 $($diff)레벨 높음 · 경험치 손해, 다음 지역으로</span>" }
+            $fit = '<div class="gwrap"><div class="gauge"><span style="width:29.2%;background:#7f1d1d"></span><span style="width:33.3%;background:#166534"></span><span style="width:25%;background:#854d0e"></span><span style="width:12.5%;background:#9a3412"></span></div>' +
+                   "<div class=""gmark"" style=""left:$([Math]::Round($pos,1))%""></div></div><div class=""fit"">$msg</div>"
+        }
+        $zone = "<div class=""lbl"">현재 지역</div><div class=""zn"">$(Esc $a.Name)</div><div>$pills</div>$fit"
+    }
+
+    # 시간
+    $time = '<div class="lbl">캠페인 시간</div><div class="tm">–</div><div class="sub">새 캐릭터로 시작하면 자동으로 재요</div>'
+    $rs = Get-RunStart
+    if ($rs -ge 0) {
+        $t0 = $script:Visits[$rs].Time
+        $actNow = ''
+        if ($script:Area -and $script:Area.Act) {
+            for ($i = $rs; $i -lt $script:Visits.Count; $i++) { if ($script:Visits[$i].Id -match "^G$($script:Area.Act)_") { $actNow = "액트 $($script:Area.Act) <span data-since=""$(To-Ms $script:Visits[$i].Time)""></span> · "; break } }
+        }
+        $time = "<div class=""lbl"">캠페인 시간</div><div class=""tm"" data-since=""$(To-Ms $t0)""></div><div class=""sub"">$($actNow)사망 $(Get-Deaths)회</div>"
+    }
+
+    $pin = 'btn'; if ($script:Cfg.TopMost) { $pin += ' on' }
+    $fillTxt = '모니터 꽉 채우기'; if ($script:IsFilled) { $fillTxt = '창 모드로' }
+    $askC = 'btn ask'; if ($script:Cfg.ChatOpen) { $askC += ' on' }
+    $askBtn = ''; if (Test-Path -LiteralPath $ClaudeExe) { $askBtn = "<a class=""$askC"" href=""javascript:go('app://chat/toggle')"">질문하기</a>" }
+    $updBtn = ''; $nv = Get-NewVersion; if ($nv) { $updBtn = "<a class=""btn upd"" href=""javascript:go('app://update')"">새 버전 v$(Esc $nv) 업데이트</a>" }
+    $verTxt = ''; if ($AppVersion) { $verTxt = " <span>v$(Esc $AppVersion)</span>" }
+    $ctl = "<div class=""brand"">POEEUNE$verTxt</div>$updBtn$askBtn<a class=""btn"" href=""javascript:go('app://fill')"">$fillTxt</a><a class=""$pin"" href=""javascript:go('app://topmost')"">항상 위</a><a class=""btn"" href=""javascript:go('app://reload')"">새로고침</a>"
+
+    $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } else { $tabA += ' on' }
+    $pcBadge = ''; if ($script:PC -and $script:PC.Result -and $script:PC.Result.Amt) { $pcBadge = " <span class=""pbadge"">$(Format-Amt $script:PC.Result.Amt) $(Esc (Get-CurText $script:PC.Result.Cur))</span>" }
+    $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
+    "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
+    "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a></div>$extra</div>"
+}
+
+# ---------------------------------------------------------------- 액트 탭
+function Render-Act {
+    if (-not $script:Cfg.LogPath) {
+        return '<div class="col"><div class="hero"><b>게임 로그를 찾지 못했어요</b>게임을 켜면 자동으로 찾아요. 그래도 안 되면 게임 설치 폴더 안 <b>logs</b> 폴더의 KakaoClient.txt(카카오) 또는 Client.txt를 골라 주세요.<br><br><a class="btn" href="javascript:go(''app://logpick'')">로그 파일 선택</a></div></div>'
+    }
+    $rs = Get-RunStart
+    $durs = @(Get-VisitDurations $rs)
+    if ($rs -lt 0) { $durs = @($durs | Select-Object -Last 40) }
+
+    # ---- 1단: 이번 액트 동선
+    $c1 = ''
+    $act = 0; if ($script:Area) { $act = $script:Area.Act }
+    if ($act) {
+        $agg = [ordered]@{}
+        foreach ($d in $durs) {
+            if ($d.Id -notmatch "^G$($act)_") { continue }
+            if (-not $agg.Contains($d.Id)) { $agg[$d.Id] = [pscustomobject]@{ Id = $d.Id; Level = $d.Level; Sec = 0.0; Live = $false } }
+            $agg[$d.Id].Sec += $d.Dur.TotalSeconds; if ($d.Live) { $agg[$d.Id].Live = $true }
+        }
+        $rows = ''
+        foreach ($x in $agg.Values) {
+            $ai = Get-AreaInfo $x.Id
+            $cls = 'ti'; if ($x.Id -eq $script:Area.Id) { $cls += ' cur' } elseif ($ai.IsTown) { $cls += ' town' }
+            $dur = Fmt-Span ([timespan]::FromSeconds($x.Sec))
+            if ($x.Live) { $dur = "<span data-since=""$(To-Ms (Get-Date))"" data-base=""$([int]$x.Sec)""></span>" }
+            $rows += "<div class=""$cls""><span>$(Esc $ai.Name) <span class=""sub"">Lv $($x.Level)</span></span><span class=""d"">$dur</span></div>"
+        }
+        if (-not $rows) { $rows = '<div class="empty">아직 기록이 없어요.</div>' }
+        $c1 += Card "액트 $act · 지나온 지역" "$($agg.Count)곳 · 머문 시간" "<div class=""tl"">$rows</div>"
+    } else {
+        $where = '은신처나 맵에 있어요.'; if (-not $script:Area) { $where = '아직 지역 이동 기록이 없어요.' }
+        $c1 += Card '이번 액트' '' "<div class=""empty"">$where 캠페인 지역에 들어가면 동선이 여기에 쌓여요.</div>"
+    }
+
+    # 액트별 시간
+    if ($rs -ge 0) {
+        $acts = [ordered]@{}
+        foreach ($d in $durs) { if ($d.Id -match '^G(\d+)_') { $k = [string][int]$Matches[1]; if (-not $acts.Contains($k)) { $acts[$k] = 0.0 }; $acts[$k] += $d.Dur.TotalSeconds } }
+        if ($acts.Count) {
+            $max = ($acts.Values | Measure-Object -Maximum).Maximum; if ($max -le 0) { $max = 1 }
+            $rows = ''
+            foreach ($k in $acts.Keys) {
+                $pct = [Math]::Round($acts[$k] / $max * 100)
+                $cur = ''; if ($k -eq $act) { $cur = ' <span class="pill">진행 중</span>' }
+                $rows += "<div class=""arow""><div class=""top""><span>액트 $k$cur</span><span class=""d"" style=""font-family:Consolas"">$(Fmt-Span ([timespan]::FromSeconds($acts[$k])))</span></div><div class=""bar""><span style=""width:$pct%""></span></div></div>"
+            }
+            $c1 += Card '액트별 걸린 시간' '마을·은신처 포함' $rows
+        }
+    }
+
+    # ---- 2단: 영구 보상
+    $done = @($Rewards | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
+    $body = ''
+    foreach ($a in ($Rewards | ForEach-Object { $_.Act } | Sort-Object -Unique)) {
+        $items = @($Rewards | Where-Object { $_.Act -eq $a })
+        $dn = @($items | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
+        $gc = 'grp'; $here = ''; if ($a -eq $act) { $gc += ' cur'; $here = ' · 지금 여기' }
+        $body += "<div class=""$gc""><div class=""gh""><span>액트 $a$here</span><span>$dn/$($items.Count)</span></div>"
+        foreach ($r in $items) {
+            $on = $script:Cfg.Checks -contains $r.Id
+            $cls = 'chk'; $mark = ''; if ($on) { $cls += ' done'; $mark = '✓' }
+            $kc = @{ '패시브' = 'k-sp'; '정신력' = 'k-spi'; '저항' = 'k-res'; '생명력' = 'k-life'; '선택' = 'k-ch' }[$r.Kind]; if (-not $kc) { $kc = 'k-ch' }
+            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>"
+        }
+        $body += '</div>'
+    }
+    $sumSp = 0; $sumSpi = 0; $gotSp = 0; $gotSpi = 0
+    foreach ($r in $Rewards) {
+        $on = $script:Cfg.Checks -contains $r.Id
+        if ($r.Kind -eq '패시브' -and $r.R -match '\+(\d+)') { $sumSp += [int]$Matches[1]; if ($on) { $gotSp += [int]$Matches[1] } }
+        if ($r.Kind -eq '정신력' -and $r.R -match '\+(\d+)') { $sumSpi += [int]$Matches[1]; if ($on) { $gotSpi += [int]$Matches[1] } }
+    }
+    $sumTiles = "<div class=""tiles""><div class=""tile""><div class=""v"">$gotSp<span class=""sub""> / $sumSp</span></div><div class=""k"">무기 세트 패시브 포인트</div></div><div class=""tile""><div class=""v"">$gotSpi<span class=""sub""> / $sumSpi</span></div><div class=""k"">정신력</div></div></div>"
+    $pct = [Math]::Round($done / [Math]::Max(1, $Rewards.Count) * 100)
+    $body = "$sumTiles<div class=""bar g"" style=""margin-bottom:14px""><span style=""width:$pct%""></span></div>$body<div class=""sub"" style=""line-height:1.7"">누르면 체크가 저장돼요. 액트 1~4 기준이에요. 액트 5·6(1.0 신규)은 출시 뒤 확정되면 <b>영구보상.txt</b>에 추가하고 [새로고침]을 누르세요.</div>"
+    $c2 = Card '놓치면 안 되는 영구 보상' "$done / $($Rewards.Count) 완료" $body
+
+    # ---- 3단: 레벨 페이스 · 세션
+    $c3 = ''
+    $mine = @($script:LevelLog | Where-Object { -not $script:Char.Name -or $_.Name -eq $script:Char.Name })
+    $lvRows = ''; $avgTxt = '–'
+    if ($mine.Count -ge 2) {
+        $spans = @()
+        for ($i = $mine.Count - 1; $i -ge 1 -and $spans.Count -lt 10; $i--) {
+            $a2 = $mine[$i]; $b2 = $mine[$i - 1]
+            if ($a2.Level -ne $b2.Level + 1) { continue }
+            $sp = $a2.Time - $b2.Time
+            if ($sp.TotalHours -gt 6) { continue }   # 접속 끊긴 구간은 제외
+            $spans += $sp.TotalSeconds
+            $lvRows += "<div class=""lvrow""><span>Lv $($b2.Level) → $($a2.Level)</span><span class=""sub"">$($a2.Time.ToString('MM/dd HH:mm'))</span><span style=""font-family:Consolas"">$(Fmt-Span $sp)</span></div>"
+        }
+        if ($spans.Count) { $avgTxt = Fmt-Span ([timespan]::FromSeconds((($spans | Measure-Object -Average).Average))) }
+    }
+    $lastUp = '–'; if ($mine.Count) { if (((Get-Date) - $mine[-1].Time).TotalHours -lt 24) { $lastUp = "<span data-since=""$(To-Ms $mine[-1].Time)""></span>" } else { $lastUp = $mine[-1].Time.ToString('MM/dd') } }
+    $sessZones = @($script:Visits | Where-Object { $_.Time -ge $script:SessionStart }).Count
+    $tiles = "<div class=""tiles""><div class=""tile""><div class=""v"">$avgTxt</div><div class=""k"">레벨당 평균</div></div><div class=""tile""><div class=""v"">$lastUp</div><div class=""k"">마지막 레벨업 이후</div></div></div>"
+    if (-not $lvRows) { $lvRows = '<div class="empty">레벨업 기록이 쌓이면 레벨마다 걸린 시간이 보여요.</div>' }
+    $c3 += Card '레벨 페이스' '최근 10레벨' ($tiles + $lvRows)
+    $c3 += Card '이번 실행' '' "<div class=""tiles""><div class=""tile""><div class=""v"" data-since=""$(To-Ms $script:SessionStart)""></div><div class=""k"">패널 켠 뒤</div></div><div class=""tile""><div class=""v"">$sessZones</div><div class=""k"">지역 이동</div></div><div class=""tile""><div class=""v"">$(Get-Deaths)</div><div class=""k"">사망</div></div></div>"
+    $c3 += Card '도움말' '' ('<div class="sub" style="line-height:1.7">· 위쪽 막대는 내 레벨과 지역 레벨 차이예요. 초록 칸이 경험치 효율이 가장 좋아요.<br>· 지역 가이드·지도는 POE2WAY 액트 가이드 자료예요. 패널을 켤 때마다 새 내용이 있는지 확인해요.<br>· 지역 이름이 틀리거나 비어 있으면 지역이름.txt에 적고 [새로고침]을 누르세요.<br>· 로그: ' + (Esc $script:Cfg.LogPath) + '</div>')
+
+    $zg = Render-ZoneGuide; if (-not ($zg -is [array])) { $zg = @([string]$zg, '') }
+    "<div class=""col w11"" id=""c0"">$($zg[0])</div><div class=""col w15"" id=""cm"">$($zg[1])</div><div class=""col"" id=""c2"">$c2</div><div class=""col"" id=""c1"">$c1$c3</div>"
+}
+
+# ---------------------------------------------------------------- 지역 가이드 (POE2WAY 액트 가이드 + 지도 + 게임 위 지도)
+# 자료: POE2WAY 공개 API (액트 가이드 글, 지역 지도). 받은 자료는 지도캐시 폴더에 저장해 두고 다시 씀.
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Web.Extensions
+$MapDir = Join-Path $DataDir '지도캐시'
+$P2W = 'https://www.poe2way.com/api'
+$script:Fetch = @{}; $script:FetchFail = @{}; $script:NoMap = @{}
+$script:MapCache = @{}; $script:MapImg = @{}
+$script:AG = $null; $script:AGRev = ''; $script:AGRegionCount = @{}
+$script:GuidePick = -1; $script:GuidePickArea = $null
+$script:P2WNames = @{}
+$mx = @{}
+if ($script:Cfg.MapXf -and -not ($script:Cfg.MapXf -is [hashtable])) { foreach ($p in $script:Cfg.MapXf.PSObject.Properties) { $mx[$p.Name] = [string]$p.Value } }
+elseif ($script:Cfg.MapXf -is [hashtable]) { $mx = $script:Cfg.MapXf }
+$script:Cfg.MapXf = $mx
+if ($null -eq $script:Cfg.Overlay) { $script:Cfg.Overlay = $true }
+if (-not $script:Cfg.OvPos) { $script:Cfg.OvPos = 'tl' }
+if (-not $script:Cfg.OvSize) { $script:Cfg.OvSize = 420 }
+if (-not $script:Cfg.OvAlpha) { $script:Cfg.OvAlpha = 0.85 }
+if ($null -eq $script:Cfg.OvText) { $script:Cfg.OvText = $true }
+if ($null -eq $script:Cfg.PriceOn) { $script:Cfg.PriceOn = $true }
+if ($null -eq $script:Cfg.PricePopup) { $script:Cfg.PricePopup = $true }
+if (-not $script:Cfg.TradeServer) { $script:Cfg.TradeServer = 'auto' }
+if (-not $script:Cfg.TradeLeague) { $script:Cfg.TradeLeague = 'auto' }
+if (-not $script:Cfg.LeagueMig) { if ([string]$script:Cfg.TradeLeague -in '', 'Standard') { $script:Cfg.TradeLeague = 'auto' }; $script:Cfg.LeagueMig = $true }
+
+function New-Json { $s = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $s.MaxJsonLength = [int]::MaxValue; $s }
+
+function Start-Fetch([string]$url, [string]$path) {
+    if ($script:Fetch.ContainsKey($path)) { return }
+    if ($script:FetchFail.ContainsKey($path) -and ((Get-Date) - $script:FetchFail[$path]).TotalMinutes -lt 5) { return }
+    try {
+        if (-not (Test-Path -LiteralPath $MapDir)) { New-Item -ItemType Directory -Path $MapDir -Force | Out-Null }
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $wc = New-Object Net.WebClient
+        $wc.Headers['User-Agent'] = 'POEEUNE'
+        $tmp = "$path.part"
+        $script:Fetch[$path] = @{ Task = $wc.DownloadFileTaskAsync([Uri]$url, $tmp); Tmp = $tmp; Client = $wc; Start = (Get-Date) }
+    } catch { $script:FetchFail[$path] = Get-Date }
+}
+
+# ---------------------------------------------------------------- 자동 업데이트 확인 (update-url.txt가 있을 때만)
+$script:UpdCheckAt = [datetime]::MinValue; $script:UpdInfo = $null; $script:UpdInfoTime = $null
+function Check-Update {
+    if (-not $UpdateBase -or -not $AppVersion) { return }
+    if (((Get-Date) - $script:UpdCheckAt).TotalHours -lt 3) { return }
+    $script:UpdCheckAt = Get-Date
+    $p = Join-Path $MapDir 'update-manifest.json'
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
+    Start-Fetch "$UpdateBase/manifest.json?t=$([DateTime]::UtcNow.Ticks)" $p
+}
+function Get-NewVersion {
+    if (-not $UpdateBase -or -not $AppVersion) { return $null }
+    $p = Join-Path $MapDir 'update-manifest.json'
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    try {
+        $tm = (Get-Item -LiteralPath $p).LastWriteTime
+        if ($script:UpdInfoTime -ne $tm) { $script:UpdInfo = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json; $script:UpdInfoTime = $tm }
+        if ([version]$script:UpdInfo.version -gt [version]$AppVersion) { return [string]$script:UpdInfo.version }
+    } catch {}
+    $null
+}
+
+# 다 받은 것 정리. 새로 받은 게 있으면 $true
+function Poll-Fetches {
+    $got = $false
+    foreach ($path in @($script:Fetch.Keys)) {
+        $f = $script:Fetch[$path]
+        if (-not $f.Task.IsCompleted) { if (((Get-Date) - $f.Start).TotalSeconds -gt 60) { try { $f.Client.CancelAsync() } catch {} }; continue }
+        $script:Fetch.Remove($path)
+        try { $f.Client.Dispose() } catch {}
+        $ok = (-not $f.Task.IsFaulted -and -not $f.Task.IsCanceled -and (Test-Path -LiteralPath $f.Tmp) -and (Get-Item -LiteralPath $f.Tmp).Length -gt 20)
+        if ($ok) {
+            Move-Item -LiteralPath $f.Tmp -Destination $path -Force
+            $got = $true
+            $name = [IO.Path]::GetFileName($path)
+            if ($name -eq 'act-guide.rev.json') {
+                $rev = ''; try { $rev = [string]((New-Json).DeserializeObject([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8))['contentRevision']) } catch {}
+                if ($rev -and ($rev -ne $script:AGRev -or -not $script:AG)) { Start-Fetch "$P2W/act-guide?locale=ko&rev=$rev" (Join-Path $MapDir 'act-guide.json') }
+            } elseif ($name -eq 'act-guide.json') { $script:AG = Load-ActGuide; $script:AGFail = $false }
+            elseif ($name -eq 'map-index.json') { Load-P2WNames }
+            elseif ($name -eq 'site-search-ko.json') { Load-P2WSearch; $script:Guide = Get-GuideData $script:Cfg.Target }
+        } else {
+            try { Remove-Item -LiteralPath $f.Tmp -Force -ErrorAction SilentlyContinue } catch {}
+            $script:FetchFail[$path] = Get-Date
+            $name = [IO.Path]::GetFileName($path)
+            if ($name -like 'act-guide*' -and -not $script:AG) { $script:AGFail = $true }
+            if ($name -match '^(.+)\.json$' -and $name -notlike 'act-guide*' -and $name -ne 'map-index.json') { $script:NoMap[$Matches[1]] = 1 }
+        }
+    }
+    $got
+}
+function Wait-Fetches([int]$sec = 40) { $t0 = Get-Date; while ($script:Fetch.Count -and ((Get-Date) - $t0).TotalSeconds -lt $sec) { Start-Sleep -Milliseconds 150; [void](Poll-Fetches) } }
+
+function Load-ActGuide {
+    $f = Join-Path $MapDir 'act-guide.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try {
+        $j = (New-Json).DeserializeObject([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))
+        $script:AGRev = [string]$j['contentRevision']
+        $list = New-Object Collections.ArrayList
+        foreach ($a in $j['acts']) {
+            $at = ''; if ($a['translations'] -and $a['translations']['ko']) { $at = [string]$a['translations']['ko']['title'] }; if (-not $at) { $at = [string]$a['title'] }
+            foreach ($c in $a['chapters']) {
+                $ko = @{}; if ($c['translations'] -and $c['translations']['ko']) { $ko = $c['translations']['ko'] }
+                $title = [string]$ko['title']; if (-not $title) { $title = [string]$c['title'] }
+                $notes = @()
+                $tn = $c['typed_notes']
+                $purpose = ''
+                if ($tn -and $tn['items']) {
+                    $purpose = [string]$ko['typed.purpose']; if (-not $purpose) { $purpose = [string]$tn['purpose'] }
+                    foreach ($it in $tn['items']) { $b = [string]$ko["typed.$($it['id'])"]; if (-not $b) { $b = [string]$it['body'] }; $notes += [pscustomobject]@{ Kind = [string]$it['kind']; Body = $b; Ver = [string]$it['version'] } }
+                } else {
+                    foreach ($ln in ([string]$ko['notes'] -split "`n")) { $ln = $ln.Trim(); if ($ln) { $k = 'tip'; if ($ln -match '^\((선택|Optional)\)\s*') { $k = 'optional'; $ln = $ln.Substring($Matches[0].Length) } elseif ($ln -match '^\((Tip|팁)\)\s*') { $ln = $ln.Substring($Matches[0].Length) }; $notes += [pscustomobject]@{ Kind = $k; Body = $ln; Ver = '' } } }
+                }
+                if (-not $purpose) { $purpose = [string]$ko['purpose'] }; if (-not $purpose) { $purpose = [string]$c['purpose'] }
+                $rw = [string]$ko['rewards']; if (-not $rw) { $rw = [string]$c['rewards'] }
+                $regs = @($c['region_ids'] | Where-Object { $_ })
+                [void]$list.Add([pscustomobject]@{ Id = $c['id']; Act = [int]$a['act_number']; ActTitle = $at; Title = $title; Regions = $regs; Purpose = $purpose; Notes = $notes; Rewards = $rw; Idx = $list.Count })
+            }
+        }
+        $script:AGRegionCount = @{}
+        foreach ($c in $list) { foreach ($r in $c.Regions) { if ($script:AGRegionCount.ContainsKey($r)) { $script:AGRegionCount[$r]++ } else { $script:AGRegionCount[$r] = 1 } } }
+        , $list.ToArray()
+    } catch { $null }
+}
+function Load-P2WNames {
+    $f = Join-Path $MapDir 'map-index.json'
+    if (-not (Test-Path -LiteralPath $f)) { return }
+    try { $j = (New-Json).DeserializeObject([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)); foreach ($a in $j['areas']) { $n = [string]$a['name']['ko']; if ($n) { $script:P2WNames[[string]$a['areaId']] = $n } } } catch {}
+}
+function Load-P2WSearch {
+    $f = Join-Path $MapDir 'site-search-ko.json'
+    if (-not (Test-Path -LiteralPath $f)) { return }
+    try { $j = (New-Json).DeserializeObject([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)); $h = @{}; foreach ($e in $j['entries']) { $ko = [string]$e[1]; $en = [string]$e[2]; if ($ko -and $en -and $ko -ne $en) { $lk = $en.ToLower(); if (-not $h.ContainsKey($lk)) { $h[$lk] = $ko } } }; $script:P2WSearch = $h } catch {}
+}
+function Init-ZoneGuide {
+    $script:AG = Load-ActGuide
+    Load-P2WNames
+    Load-P2WSearch
+    $ss = Join-Path $MapDir 'site-search-ko.json'
+    if (-not (Test-Path -LiteralPath $ss) -or ((Get-Date) - (Get-Item -LiteralPath $ss).LastWriteTime).TotalHours -gt 20) { Start-Fetch "$P2W/site-search?locale=ko" $ss }
+    Start-Fetch "$P2W/act-guide/revision" (Join-Path $MapDir 'act-guide.rev.json')
+    $mi = Join-Path $MapDir 'map-index.json'
+    if (-not (Test-Path -LiteralPath $mi) -or ((Get-Date) - (Get-Item -LiteralPath $mi).LastWriteTime).TotalDays -gt 3) { Start-Fetch "$P2W/map-layouts" $mi }
+}
+
+# 지금 지역에 맞는 액트 가이드 단계
+function Get-GuideChapter {
+    if (-not $script:AG) { return $null }
+    $aid = ''; if ($script:Area) { $aid = $script:Area.Id }
+    if ($script:GuidePick -ge 0 -and $script:GuidePickArea -eq $aid) { return $script:AG[[Math]::Min($script:GuidePick, $script:AG.Count - 1)] }
+    $script:GuidePick = -1
+    if (-not $aid) { return $null }
+    $cand = @($script:AG | Where-Object { $_.Regions -contains $aid })
+    if (-not $cand.Count) { return $null }
+    if ($cand.Count -eq 1) { return $cand[0] }
+    # 같은 지역을 여러 번 들르는 경우: 이번 회차에 지나온 (가이드에 한 번만 나오는) 지역 중 가장 뒤 단계의 다음 것
+    $rs = Get-RunStart; $seen = @{}
+    for ($i = [Math]::Max(0, $rs); $i -lt $script:Visits.Count; $i++) { $v = $script:Visits[$i]; if (Test-Mine $v) { $seen[$v.Id] = 1 } }
+    $p = -1
+    foreach ($c in $script:AG) {
+        if ($c.Regions -contains $aid -or -not $c.Regions.Count) { continue }
+        $r = $c.Regions[0]
+        if ($r -match '_town$' -or -not $seen.ContainsKey($r) -or $script:AGRegionCount[$r] -ne 1) { continue }
+        if ($c.Idx -gt $p) { $p = $c.Idx }
+    }
+    foreach ($c in $cand) { if ($c.Idx -gt $p) { return $c } }
+    $cand[-1]
+}
+
+# POE2WAY 글의 색 표시 {@blue.글자} → 색 글자
+function Format-P2W([string]$t) {
+    $h = Esc $t
+    $h = [regex]::Replace($h, '\{@(\w+)\.([^{}]*)\}', { param($m) "<span class=""c-$($m.Groups[1].Value)"">$($m.Groups[2].Value)</span>" })
+    $h = [regex]::Replace($h, '\{#[\w\-]+\.([^{}]*)\}', { param($m) "<span class=""c-red"">$($m.Groups[1].Value)</span>" })
+    ($h -replace "`r?`n", '<br>') -replace '▶', '<span class="arr">▶</span>'
+}
+function Strip-P2W([string]$t) { [regex]::Replace([regex]::Replace($t, '\{@\w+\.([^{}]*)\}', '$1'), '\{#[\w\-]+\.([^{}]*)\}', '$1') }
+
+# ---- 지도
+function Get-MapData([string]$aid) {
+    if (-not $aid) { return $null }
+    if ($script:MapCache.ContainsKey($aid)) { return $script:MapCache[$aid] }
+    $f = Join-Path $MapDir "$aid.json"
+    if (-not (Test-Path -LiteralPath $f)) { if (-not $script:NoMap.ContainsKey($aid)) { Start-Fetch "$P2W/map-layouts/$aid" $f }; return $null }
+    try {
+        $j = (New-Json).DeserializeObject([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))
+        $m = $j['map']; if (-not $m) { $m = $j }
+        $svg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([string]$m['image']['svg'] -split ',', 2)[1]))
+        $gp = New-Object Drawing.Drawing2D.GraphicsPath([Drawing.Drawing2D.FillMode]::Alternate)
+        foreach ($pm in [regex]::Matches($svg, ' d="([^"]+)"')) {
+            foreach ($sub in ($pm.Groups[1].Value -split '[Mm]')) {
+                $n = $sub.Split([char[]]'LlZz, ', [StringSplitOptions]::RemoveEmptyEntries)
+                if ($n.Count -lt 6) { continue }
+                $pts = New-Object 'Drawing.PointF[]' ([int][Math]::Floor($n.Count / 2))
+                for ($i = 0; $i -lt $pts.Length; $i++) { $pts[$i] = New-Object Drawing.PointF([float]$n[2 * $i], [float]$n[2 * $i + 1]) }
+                $gp.AddPolygon($pts)
+            }
+        }
+        $b = @($m['image']['bounds'] | ForEach-Object { [double]$_ })
+        $objs = @(foreach ($o in $m['objects']) {
+            $lab = ''; if ($o['labels']) { $lab = [string]$o['labels']['ko'] }
+            $dest = ''; $destName = ''; if ($o['destination']) { $dest = [string]$o['destination']['areaId']; if ($o['destination']['names']) { $destName = [string]$o['destination']['names']['ko'] } }
+            [pscustomobject]@{ Kind = [string]$o['kind']; X = [double]$o['x']; Y = [double]$o['y']; Label = $lab; Dest = $dest; DestName = $destName }
+        })
+        $icons = @{}
+        foreach ($k in @($m['icons'].Keys)) { try { $bytes = [Convert]::FromBase64String(([string]$m['icons'][$k] -split ',', 2)[1]); $icons[$k] = [Drawing.Image]::FromStream((New-Object IO.MemoryStream(, $bytes))) } catch {} }
+        $nm = ''; if ($m['name']) { $nm = [string]$m['name']['ko'] }
+        $md = [pscustomobject]@{ Id = $aid; Name = $nm; Bounds = $b; Path = $gp; Objs = $objs; Icons = $icons }
+        $script:MapCache[$aid] = $md
+        $md
+    } catch { $script:NoMap[$aid] = 1; $null }
+}
+function Get-MapXf([string]$aid) {
+    $r = 0; $fx = $false; $fy = $false
+    if ($aid -and $script:Cfg.MapXf.ContainsKey($aid)) { $p = ([string]$script:Cfg.MapXf[$aid]) -split ','; $r = [int]$p[0]; $fx = ($p[1] -eq '1'); $fy = ($p[2] -eq '1') }
+    [pscustomobject]@{ Rot = $r; FX = $fx; FY = $fy; Key = "$r,$([int]$fx),$([int]$fy)" }
+}
+function Draw-Label($g, [string]$t, $font, [float]$x, [float]$y, $color, [float]$outline = 3.5) {
+    $gp = New-Object Drawing.Drawing2D.GraphicsPath
+    $gp.AddString($t, $font.FontFamily, [int]$font.Style, [float]($font.SizeInPoints * 96 / 72), (New-Object Drawing.PointF($x, $y)), [Drawing.StringFormat]::GenericTypographic)
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(235, 6, 8, 10), $outline); $pen.LineJoin = [Drawing.Drawing2D.LineJoin]::Round
+    $g.DrawPath($pen, $gp); $br = New-Object Drawing.SolidBrush($color); $g.FillPath($br, $gp)
+    $pen.Dispose(); $br.Dispose(); $gp.Dispose()
+}
+# 지도 그림 (패널: 어두운 배경 / 게임 위: 투명 배경)
+function Draw-Map($md, [int]$W, [int]$H, $xf, $hiDest, [bool]$overlay) {
+    $b = $md.Bounds; $cx = ($b[0] + $b[2]) / 2; $cy = ($b[1] + $b[3]) / 2
+    $bw = $b[2] - $b[0]; $bh = $b[3] - $b[1]
+    $rad = $xf.Rot * [Math]::PI / 180; $c = [Math]::Abs([Math]::Cos($rad)); $s = [Math]::Abs([Math]::Sin($rad))
+    $tw = $bw * $c + $bh * $s; $th = $bw * $s + $bh * $c
+    if ($H -le 0) { $H = [int][Math]::Max($W * 0.55, [Math]::Min($W * 1.25, $W * $th / $tw)) }
+    $pad = [int]($W * 0.035) + 6
+    $sc = [Math]::Min(($W - 2 * $pad) / $tw, ($H - 2 * $pad) / $th)
+    $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias; $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAlias
+    if ($overlay) { $g.Clear([Drawing.Color]::Transparent) } else { $g.Clear([Drawing.Color]::FromArgb(255, 18, 15, 12)) }
+    $mt = New-Object Drawing.Drawing2D.Matrix
+    $mt.Translate($W / 2, $H / 2); $mt.Rotate($xf.Rot)
+    $sx = $sc; if ($xf.FX) { $sx = -$sc }; $sy = $sc; if ($xf.FY) { $sy = -$sc }
+    $mt.Scale($sx, $sy); $mt.Translate(-$cx, -$cy)
+    $g.Transform = $mt
+    if ($overlay) { $fill = [Drawing.Color]::FromArgb(160, 50, 42, 34); $line = [Drawing.Color]::FromArgb(240, 226, 192, 140) } else { $fill = [Drawing.Color]::FromArgb(255, 47, 40, 33); $line = [Drawing.Color]::FromArgb(255, 205, 175, 130) }
+    $br = New-Object Drawing.SolidBrush($fill); $g.FillPath($br, $md.Path); $br.Dispose()
+    $pen = New-Object Drawing.Pen($line, [float](1.6 / $sc)); $g.DrawPath($pen, $md.Path); $pen.Dispose()
+    $g.ResetTransform()
+    $k = $W / 760.0; if ($overlay) { $k = [Math]::Max(0.75, $W / 520.0) }; $fs = 12; if ($overlay) { $fs = 10 }
+    $font = New-Object Drawing.Font('Malgun Gothic', [float]($fs * $k), [Drawing.FontStyle]::Bold)
+    $order = @{ checkpoint = 0; object = 1; portal = 2; transition = 3; waypoint = 4; boss = 5 }
+    $objs = @($md.Objs | Sort-Object { $order[$_.Kind] })
+    $labels = New-Object Collections.ArrayList
+    foreach ($o in $objs) {
+        $pt = [Drawing.PointF[]]@((New-Object Drawing.PointF([float]$o.X, [float]$o.Y))); $mt.TransformPoints($pt); $x = $pt[0].X; $y = $pt[0].Y
+        $sz = 28 * $k; if ($o.Kind -eq 'checkpoint') { $sz = 16 * $k } elseif ($o.Kind -in 'object', 'portal') { $sz = 20 * $k }
+        $hi = ($o.Kind -eq 'transition' -and $o.Dest -and $hiDest -contains $o.Dest)
+        if ($hi) { $hp = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 242, 201, 76), [float](3 * $k)); $r = 18 * $k; $g.DrawEllipse($hp, [float]($x - $r), [float]($y - $r), [float](2 * $r), [float](2 * $r)); $hp.Dispose() }
+        $ic = $md.Icons[$o.Kind]
+        if ($ic) { $g.DrawImage($ic, [float]($x - $sz / 2), [float]($y - $sz / 2), [float]$sz, [float]$sz) }
+        else { $dot = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 220, 220, 220)); $g.FillEllipse($dot, [float]($x - 4), [float]($y - 4), 8, 8); $dot.Dispose() }
+        $t = ''; $col = [Drawing.Color]::FromArgb(255, 235, 235, 235)
+        if ($o.Kind -eq 'transition' -and $o.DestName) { $t = $o.DestName; if ($hi) { $t = "▶ $t"; $col = [Drawing.Color]::FromArgb(255, 242, 201, 76) } }
+        elseif ($o.Kind -eq 'boss' -and $o.Label) { $t = $o.Label; $col = [Drawing.Color]::FromArgb(255, 255, 140, 120) }
+        elseif ($o.Kind -eq 'waypoint') { $t = '웨이포인트'; $col = [Drawing.Color]::FromArgb(255, 140, 200, 255) }
+        if ($t) { [void]$labels.Add(@($t, $x, $y, $sz, $col)) }
+    }
+    $placed = New-Object Collections.ArrayList
+    foreach ($l in $labels) {
+        $ms = $g.MeasureString($l[0], $font, 1000, [Drawing.StringFormat]::GenericTypographic)
+        $half = $l[3] / 2 + 3
+        $cands = @(@(($l[1] + $half), ($l[2] - $ms.Height / 2)), @(($l[1] - $half - $ms.Width), ($l[2] - $ms.Height / 2)), @(($l[1] - $ms.Width / 2), ($l[2] + $half)), @(($l[1] - $ms.Width / 2), ($l[2] - $half - $ms.Height)))
+        $best = $null
+        foreach ($cd in $cands) {
+            $lx = [Math]::Max(2, [Math]::Min($W - $ms.Width - 2, $cd[0])); $ly = [Math]::Max(2, [Math]::Min($H - $ms.Height - 2, $cd[1]))
+            $rc = New-Object Drawing.RectangleF([float]$lx, [float]$ly, [float]$ms.Width, [float]$ms.Height)
+            $hit = $false; foreach ($pr in $placed) { if ($pr.IntersectsWith($rc)) { $hit = $true; break } }
+            if (-not $best) { $best = $rc }
+            if (-not $hit) { $best = $rc; break }
+        }
+        [void]$placed.Add($best)
+        Draw-Label $g $l[0] $font $best.X $best.Y $l[4] ([float](3.5 * $k))
+    }
+    $font.Dispose(); $g.Dispose(); $mt.Dispose()
+    $bmp
+}
+function Get-MapPng([string]$aid, $hiDest) {
+    $md = Get-MapData $aid; if (-not $md) { return $null }
+    $xf = Get-MapXf $aid
+    $key = "$aid|$($xf.Key)|$($hiDest -join '+')"
+    if ($script:MapImg.ContainsKey($key)) { return $script:MapImg[$key] }
+    $bmp = Draw-Map $md 760 0 $xf $hiDest $false
+    $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    $b64 = [Convert]::ToBase64String($ms.ToArray()); $ms.Dispose()
+    if ($script:MapImg.Count -gt 30) { $script:MapImg.Clear() }
+    $script:MapImg[$key] = $b64
+    $b64
+}
+# 지금 보여줄 단계 · 지도 지역 · 다음 목적지
+function Get-ZoneView {
+    $ch = Get-GuideChapter
+    $aid = ''; if ($script:Area) { $aid = $script:Area.Id }
+    if (-not $ch) { return [pscustomobject]@{ Ch = $null; MapId = $aid; Next = $null; Hi = @() } }
+    $mapId = $ch.Regions[0]; if ($ch.Regions -contains $aid) { $mapId = $aid }
+    $nx = $null; if ($ch.Idx + 1 -lt $script:AG.Count) { $nx = $script:AG[$ch.Idx + 1] }
+    $hi = @(); if ($nx) { $hi = @($nx.Regions) }
+    if ($nx -and $nx.Regions -contains $mapId -and $ch.Idx + 2 -lt $script:AG.Count) { $hi = @($script:AG[$ch.Idx + 2].Regions) }
+    [pscustomobject]@{ Ch = $ch; MapId = $mapId; Next = $nx; Hi = $hi }
+}
+$NoteKinds = @{ optional = @('선택', 'k-ch'); league = @('리그 보상', 'k-spi'); required = @('필수', 'k-life'); important = @('중요', 'k-life'); tip = @('팁', 'k-sp'); info = @('정보', 'k-sp') }
+function Render-ZoneGuide {
+    if (-not $script:AG) {
+        $msg = 'POE2WAY 액트 가이드를 받는 중이에요…'
+        if ($script:AGFail) { $msg = 'POE2WAY 액트 가이드를 받지 못했어요. 인터넷 연결을 확인하고 [새로고침]을 눌러 주세요.' }
+        return Card '지역 가이드' 'POE2WAY' "<div class=""empty"">$msg</div>"
+    }
+    $zv = Get-ZoneView; $ch = $zv.Ch
+    $aid = ''; if ($script:Area) { $aid = $script:Area.Id }
+    # 단계 고르기 (액트별 묶음)
+    $opts = ''; $lastAct = -1
+    foreach ($c in $script:AG) {
+        if ($c.Act -ne $lastAct) { if ($lastAct -ge 0) { $opts += '</optgroup>' }; $opts += "<optgroup label=""$(Esc $c.ActTitle)"">"; $lastAct = $c.Act }
+        $sel = ''; if ($ch -and $c.Idx -eq $ch.Idx) { $sel = ' selected' }
+        $opts += "<option value=""$($c.Idx)""$sel>$(Esc $c.Title)</option>"
+    }
+    $opts += '</optgroup>'
+    if (-not $ch) { $opts = "<option value="""" selected>— 단계 고르기 —</option>" + $opts }
+    $nav = "<div class=""znav""><a class=""btn"" href=""javascript:go('app://guide/prev')"">◀</a><select class=""zsel"" onchange=""if(this.value!=='')go('app://guide/'+this.value)"">$opts</select><a class=""btn"" href=""javascript:go('app://guide/next')"">▶</a>"
+    if ($script:GuidePick -ge 0) { $nav += "<a class=""btn go"" href=""javascript:go('app://guide/auto')"">지금 지역으로</a>" }
+    $nav += '</div>'
+    if (-not $ch) {
+        $where = '아직 들어간 캠페인 지역이 없어요.'; if ($script:Area) { $where = "<b>$(Esc $script:Area.Name)</b>은(는) 캠페인 지역이 아니에요." }
+        $hb = Help-Box 'zone' '<ul><li>캠페인 지역에 들어가면 그 지역의 <b>할 일과 지도</b>가 자동으로 나와요.</li><li>마을·은신처·맵(경로석)은 액트 가이드에 없어서 비어 있어요.</li><li>위 <b>◀ ▶</b> 버튼이나 목록으로 다른 단계를 미리 볼 수 있어요.</li><li>지역 정보는 게임 로그 파일을 읽어서 알아내요. 게임 조작은 하지 않아요.</li></ul>'
+        return Card '지역 가이드' 'POE2WAY' "$nav<div class=""empty"">$where $(Help-Btn 'zone')</div>$hb"
+    }
+    $n = $ch.Idx + 1
+    $head = "<div class=""zt"">$(Esc $ch.Title)</div><div class=""sub"">$(Esc $ch.ActTitle) · $($n)번째 단계"
+    if ($zv.Next) { $head += " · 다음: <b class=""c-yellow"">$(Esc $zv.Next.Title)</b>" }
+    $head += '</div>'
+    $body = "$nav$head<div class=""zh"">목적</div><div class=""zp"">$(Format-P2W $ch.Purpose)</div>"
+    $rows = ''
+    if ($ch.Rewards) { foreach ($ln in ($ch.Rewards -split "`n")) { if ($ln.Trim()) { $rows += "<div class=""zr""><span class=""kt k-res"">보상</span><span>$(Format-P2W $ln.Trim())</span></div>" } } }
+    foreach ($nt in $ch.Notes) { if ($nt.Kind -in 'tip', 'info') { continue }; $kd = $NoteKinds[$nt.Kind]; if (-not $kd) { $kd = @($nt.Kind, 'k-ch') }; $rows += "<div class=""zr""><span class=""kt $($kd[1])"">$($kd[0])</span><span>$(Format-P2W $nt.Body)</span></div>" }
+    if ($rows) { $body += "<div class=""zh"">보상 · 할 일</div><div class=""zrs"">$rows</div>" }
+    $tips = ''
+    foreach ($nt in $ch.Notes) { if ($nt.Kind -notin 'tip', 'info') { continue }; $v = ''; if ($nt.Ver) { $v = " <span class=""zver"">$(Esc $nt.Ver)</span>" }; $tips += "<li>$(Format-P2W $nt.Body)$v</li>" }
+    if ($tips) { $body += "<div class=""zh"">공략 팁</div><ul class=""ztips"">$tips</ul>" }
+    # 지도
+    $png = Get-MapPng $zv.MapId $zv.Hi
+    $xf = Get-MapXf $zv.MapId
+    $mapHtml = ''
+    if ($png) {
+        $tb = "<div class=""mtool""><a class=""btn"" href=""javascript:go('app://mapxf/fx')"">좌우 반전</a><a class=""btn"" href=""javascript:go('app://mapxf/fy')"">상하 반전</a><a class=""btn"" href=""javascript:go('app://mapxf/rl')"">↺ 90°</a><a class=""btn"" href=""javascript:go('app://mapxf/rr')"">↻ 90°</a>"
+        if ($xf.Key -ne '0,0,0') { $tb += "<a class=""btn"" href=""javascript:go('app://mapxf/reset')"">초기화</a>" }
+        $tb += "<span class=""sub"" style=""margin-left:6px"">게임 지형과 방향이 다르면 돌려 맞추세요. 지역마다 기억해요.</span></div>"
+        $mapHtml = "<div class=""mapbox""><img src=""data:image/png;base64,$png"" alt=""""></div>$tb"
+    } elseif ($script:NoMap.ContainsKey($zv.MapId)) { $mapHtml = '<div class="empty">이 지역은 POE2WAY 지도가 없어요.</div>' }
+    else { $mapHtml = '<div class="empty">지도를 받는 중이에요…</div>' }
+    # 게임 위 지도
+    $on = [bool]$script:Cfg.Overlay
+    $ovBtn = if ($on) { "<a class=""btn imp on"" href=""javascript:go('app://ov/toggle')"">게임 위 지도 켜짐</a>" } else { "<a class=""btn"" href=""javascript:go('app://ov/toggle')"">게임 위 지도 켜기</a>" }
+    $posOpts = ''; foreach ($pp in @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.OvPos -eq $pp[0]) { $sel = ' selected' }; $posOpts += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
+    $txtBtn = if ($script:Cfg.OvText) { '글자 숨기기' } else { '글자 보이기' }
+    $ov = "<div class=""ovrow"">$ovBtn<select onchange=""go('app://ov/pos:'+this.value)"">$posOpts</select>" +
+          "<span class=""sub"">크기</span><a class=""btn"" href=""javascript:go('app://ov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/size:+')"">+</a>" +
+          "<span class=""sub"">밝기 $([int]([double]$script:Cfg.OvAlpha * 100))%</span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a>" +
+          "<a class=""btn"" href=""javascript:go('app://ov/text')"">$txtBtn</a>$(Help-Btn 'ov')</div>" +
+          (Help-Box 'ov' '<ul><li>게임 화면 위에 지금 지역 지도를 띄워요. 마우스는 지도를 그대로 통과해서 게임 조작을 막지 않아요.</li><li>게임 화면 설정이 <b>창 모드 전체 화면</b>이어야 보여요 (전체 화면 모드에서는 안 보여요).</li><li>게임 안 단축키<br><b>F3</b> 지도 켜기/끄기 · <b>Ctrl+Shift+↑ / ↓</b> 밝기 (시세 창도 같이) · <b>Ctrl+Shift+M</b> 잠깐 숨기기</li></ul>')
+    $card1 = Card '지역 가이드' "POE2WAY · $n / $($script:AG.Count)" $body
+    $card2 = Card "지도 · $(Esc (Get-AreaInfo $zv.MapId).Name)" '참고용' "$mapHtml$ov"
+    , @($card1, $card2)
+}
+
+# ---- 게임 위 지도 (마우스가 통과하는 투명 창)
+$OverlayCs = @'
+using System; using System.Drawing; using System.Runtime.InteropServices; using System.Windows.Forms;
+public class P2Overlay : Form {
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref PT pptDst, ref SZ psize, IntPtr hdcSrc, ref PT pprSrc, int crKey, ref BF pblend, int dwFlags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, int mods, int vk);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BF { public byte op, flags, alpha, fmt; }
+    public int HotkeyHits = 0;
+    public P2Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; }
+    protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }
+    protected override bool ShowWithoutActivation { get { return true; } }
+    public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) {
+        IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = IntPtr.Zero, old = IntPtr.Zero;
+        try {
+            hb = bmp.GetHbitmap(Color.FromArgb(0)); old = SelectObject(mdc, hb);
+            SZ sz = new SZ(); sz.cx = bmp.Width; sz.cy = bmp.Height; PT src = new PT(); PT dst = new PT(); dst.x = x; dst.y = y;
+            BF bf = new BF(); bf.op = 0; bf.flags = 0; bf.alpha = opacity; bf.fmt = 1;
+            UpdateLayeredWindow(Handle, sdc, ref dst, ref sz, mdc, ref src, 0, ref bf, 2);
+        } finally { ReleaseDC(IntPtr.Zero, sdc); if (hb != IntPtr.Zero) { SelectObject(mdc, old); DeleteObject(hb); } DeleteDC(mdc); }
+    }
+    public bool RegisterKey(int mods, int vk) { return RegisterHotKey(Handle, 7, mods, vk); }
+    public void TestHotkey() { Message m = Message.Create(Handle, 0x0312, (IntPtr)7, IntPtr.Zero); WndProc(ref m); }
+    public int PriceHits = 0;
+    public bool RegisterKeyId(int id, int mods, int vk) { return RegisterHotKey(Handle, id, mods, vk); }
+    public void UnregisterKeyId(int id) { UnregisterHotKey(Handle, id); }
+    public void TestHotkeyId(int id) { Message m = Message.Create(Handle, 0x0312, (IntPtr)id, IntPtr.Zero); WndProc(ref m); }
+    public int[] Hits = new int[16];
+    protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { int id = (int)m.WParam; if (id >= 0 && id < 16) Hits[id]++; if (id == 8) PriceHits++; else if (id == 7) HotkeyHits++; } base.WndProc(ref m); }
+    protected override void OnHandleDestroyed(EventArgs e) { for (int i = 7; i < 13; i++) UnregisterHotKey(Handle, i); base.OnHandleDestroyed(e); }
+}
+'@
+function Init-Overlay {
+    try {
+        if (-not ('P2Overlay' -as [type])) { Add-Type -TypeDefinition $OverlayCs -ReferencedAssemblies System.Windows.Forms, System.Drawing }
+        $script:Ov = New-Object P2Overlay
+        [void]$script:Ov.Handle
+        $script:OvKeyOk = $script:Ov.RegisterKey(0x4006, 0x4D)   # Ctrl+Shift+M
+        $script:OvHits = 0; $script:OvHidden = $false; $script:OvKey = ''
+    } catch { $script:Ov = $null }
+}
+function Get-GameScreen {
+    if ($env:PANEL_OVTEST) { return [Windows.Forms.Screen]::PrimaryScreen }
+    if ($script:GameScrAt -and ((Get-Date) - $script:GameScrAt).TotalSeconds -lt 5) { return $script:GameScr }
+    $script:GameScrAt = Get-Date; $script:GameScr = $null
+    try { $p = @(Get-Process -Name 'PathOfExile*' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }); if ($p.Count) { $script:GameScr = [Windows.Forms.Screen]::FromHandle($p[0].MainWindowHandle) } } catch {}
+    $script:GameScr
+}
+# 색 표시가 있는 글을 줄바꿈하며 그림. 쓴 높이를 돌려줌
+function Draw-Rich($g, [string]$text, $font, [float]$x, [float]$y, [float]$w, [bool]$draw = $true) {
+    $text = [regex]::Replace($text, '\{#[\w\-]+\.([^{}]*)\}', '{@red.$1}')
+    $cols = @{ blue = [Drawing.Color]::FromArgb(255, 120, 175, 255); yellow = [Drawing.Color]::FromArgb(255, 242, 201, 76); green = [Drawing.Color]::FromArgb(255, 110, 215, 145); red = [Drawing.Color]::FromArgb(255, 255, 130, 120); purple = [Drawing.Color]::FromArgb(255, 200, 150, 255) }
+    $white = [Drawing.Color]::FromArgb(255, 232, 234, 238)
+    $sf = New-Object Drawing.StringFormat([Drawing.StringFormat]::GenericTypographic); $sf.FormatFlags = $sf.FormatFlags -bor [Drawing.StringFormatFlags]::MeasureTrailingSpaces
+    $lh = $font.GetHeight($g) * 1.12
+    $cx = $x; $cy = $y
+    foreach ($line in ($text -split "`r?`n")) {
+        $segs = @(); $pos = 0
+        foreach ($m in [regex]::Matches($line, '\{@(\w+)\.([^{}]*)\}')) { if ($m.Index -gt $pos) { $segs += , @($line.Substring($pos, $m.Index - $pos), $white) }; $c = $cols[$m.Groups[1].Value]; if (-not $c) { $c = $white }; $segs += , @($m.Groups[2].Value, $c); $pos = $m.Index + $m.Length }
+        if ($pos -lt $line.Length) { $segs += , @($line.Substring($pos), $white) }
+        $cx = $x
+        foreach ($sg in $segs) {
+            foreach ($wd in [regex]::Split($sg[0], '(?<=\s)')) {
+                if (-not $wd) { continue }
+                $ww = $g.MeasureString($wd, $font, 2000, $sf).Width
+                if ($cx + $ww -gt $x + $w -and $cx -gt $x) { $cx = $x; $cy += $lh }
+                if ($draw) { $br = New-Object Drawing.SolidBrush($sg[1]); $g.DrawString($wd, $font, $br, $cx, $cy, $sf); $br.Dispose() }
+                $cx += $ww
+            }
+        }
+        $cy += $lh
+    }
+    $sf.Dispose()
+    $cy - $y
+}
+function Draw-OverlayBitmap($zv, [int]$W, [bool]$withText) {
+    $md = $null; if ($zv.MapId) { $md = Get-MapData $zv.MapId }
+    if (-not $md -and -not ($withText -and $zv.Ch)) { return $null }
+    $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
+    $fT = New-Object Drawing.Font('Malgun Gothic', 11.5, [Drawing.FontStyle]::Bold); $fB = New-Object Drawing.Font('Malgun Gothic', 9.5)
+    $pad = 10; $headH = 0; $purpose = ''
+    if ($withText -and $zv.Ch) {
+        $purpose = $zv.Ch.Purpose
+        $headH = $pad + $fT.GetHeight($tg) + 4 + (Draw-Rich $tg $purpose $fB 0 0 ($W - 2 * $pad) $false) + $pad
+        if ($zv.Next) { $headH += $fB.GetHeight($tg) + 2 }
+    }
+    $mapBmp = $null; $mapH = 0
+    if ($md) { $mapBmp = Draw-Map $md $W 0 (Get-MapXf $zv.MapId) $zv.Hi $true; $mapH = $mapBmp.Height }
+    $tg.Dispose(); $tmp.Dispose()
+    $H = [int][Math]::Ceiling($headH + $mapH); if ($H -lt 20) { $H = 20 }
+    $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    $g.Clear([Drawing.Color]::Transparent)
+    $bg = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(170, 20, 15, 10))
+    $rr = New-Object Drawing.Drawing2D.GraphicsPath; $r = 12; $rw = $W - 1; $rh = $H - 1
+    $rr.AddArc(0, 0, 2 * $r, 2 * $r, 180, 90); $rr.AddArc($rw - 2 * $r, 0, 2 * $r, 2 * $r, 270, 90); $rr.AddArc($rw - 2 * $r, $rh - 2 * $r, 2 * $r, 2 * $r, 0, 90); $rr.AddArc(0, $rh - 2 * $r, 2 * $r, 2 * $r, 90, 90); $rr.CloseFigure()
+    $g.FillPath($bg, $rr); $bg.Dispose(); $rr.Dispose()
+    if ($headH -gt 0) {
+        $hb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(120, 0, 0, 0)); $g.FillRectangle($hb, 6, 6, $W - 12, [int]$headH - 6); $ab = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 214, 140, 50)); $g.FillRectangle($ab, 6, 6, 3, [int]$headH - 6); $ab.Dispose(); $hb.Dispose()
+        $y = $pad
+        $tb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 240, 168, 78)); $g.DrawString($zv.Ch.Title, $fT, $tb, $pad, $y); $tb.Dispose()
+        $y += $fT.GetHeight($g) + 4
+        $y += Draw-Rich $g $purpose $fB $pad $y ($W - 2 * $pad) $true
+        if ($zv.Next) { $nb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 196, 180, 156)); $g.DrawString("다음 ▶ $($zv.Next.Title)", $fB, $nb, $pad, $y + 2); $nb.Dispose() }
+    }
+    if ($mapBmp) { $g.DrawImage($mapBmp, 0, [int]$headH, $mapBmp.Width, $mapBmp.Height); $mapBmp.Dispose() }
+    $fT.Dispose(); $fB.Dispose(); $g.Dispose()
+    $bmp
+}
+function Update-Overlay([switch]$Force) {
+    if (-not $script:Ov) { return }
+    try {
+        $want = [bool]$script:Cfg.Overlay -and -not $script:OvHidden
+        $gs = $null; if ($want) { $gs = Get-GameScreen; if (-not $gs) { $want = $false } }
+        $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.Ch -and -not (Get-MapData $zv.MapId)) { $want = $false } }
+        if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
+        $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
+        $hasMap = [bool](Get-MapData $zv.MapId)
+        $key = "$($zv.MapId)|$((Get-MapXf $zv.MapId).Key)|$chI|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvText)|$($gs.Bounds)|$hasMap"
+        if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
+        $bmp = Draw-OverlayBitmap $zv $W ([bool]$script:Cfg.OvText)
+        if (-not $bmp) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
+        $a = $gs.Bounds; $m = 16
+        switch ($script:Cfg.OvPos) {
+            'ml' { $x = $a.Left + $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
+            'tr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int]($a.Height * 0.30) }
+            'mr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
+            default { $x = $a.Left + $m; $y = $a.Top + [int]($a.Height * 0.08) }
+        }
+        if ($y + $bmp.Height -gt $a.Bottom) { $y = [Math]::Max($a.Top, $a.Bottom - $bmp.Height) }
+        if (-not $script:Ov.Visible) { $script:Ov.Show() }
+        $script:Ov.SetBitmap($bmp, [byte][Math]::Round([Math]::Max(0.2, [Math]::Min(1.0, [double]$script:Cfg.OvAlpha)) * 255), $x, $y)
+        $bmp.Dispose(); $script:OvKey = $key
+    } catch {}
+}
+
+# ---------------------------------------------------------------- 거래소 시세 확인
+# 게임에서 아이템에 마우스를 올리고 Ctrl+C를 누르면(게임이 아이템 글을 클립보드에 복사함) 패널이 그 글을 읽어 거래소에서 찾아봄.
+# 패널은 게임에 키를 보내지 않음. 거래소 공개 API만 쓰고, 계정 로그인/세션 정보는 쓰지 않음.
+Add-Type -AssemblyName System.Net.Http
+if (-not ('P2Clip' -as [type])) { Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class P2Clip {
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+    public static uint ForegroundPid() { uint p = 0; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
+    static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); }
+    // 게임이 아이템 글을 복사하도록 Ctrl+C 한 번 (게임 기본 기능, 키 한 번 = 동작 한 번)
+    public static void CopyKey() { Key(0x11, false); Key(0x43, false); Key(0x43, true); Key(0x11, true); }
+}
+"@ }
+$script:F2On = $false; $script:F2Fail = $false; $script:F2Hits = 0; $script:F2At = $null; $script:ClipBefore = $null; $script:ClipBeforeKind = ''
+$script:GamePids = @(); $script:GamePidsAt = (Get-Date).AddYears(-1)
+$script:PC = $null; $script:PCHist = New-Object Collections.ArrayList; $script:TD = @{}; $script:TradeNextAt = Get-Date; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber()
+$script:Http = $null; $script:PcOv = $null; $script:PcOvUntil = Get-Date; $script:KoRev = $null
+$TradeUA = 'POEEUNE/1.0'
+
+function Get-TradeServer {
+    switch ([string]$script:Cfg.TradeServer) { 'kakao' { return 'kakao' } 'intl' { return 'intl' } }
+    if ([string]$script:Cfg.LogPath -match 'Kakao|Daum') { 'kakao' } else { 'intl' }
+}
+function Get-TradeHost([string]$srv) { if ($srv -eq 'kakao') { 'https://poe.kakaogames.com' } else { 'https://www.pathofexile.com' } }
+# 거래소 리그 목록 (30분마다 새로 받음). 자동이면 새 시즌 리그가 열렸을 때 그 리그를 씀
+$script:LeagueCache = $null; $script:LeagueCacheKey = ''
+function Get-LeagueList {
+    $p = Join-Path $MapDir 'trade-leagues.json'
+    if (-not (Test-Path -LiteralPath $p) -or ((Get-Date) - (Get-Item -LiteralPath $p).LastWriteTime).TotalMinutes -gt 30) { Start-Fetch 'https://poe.kakaogames.com/api/trade2/data/leagues' $p }
+    if (-not (Test-Path -LiteralPath $p)) { return @() }
+    $key = (Get-Item -LiteralPath $p).LastWriteTime.Ticks
+    if ($key -ne $script:LeagueCacheKey) {
+        $l = @(); try { foreach ($e in (New-Json).DeserializeObject([IO.File]::ReadAllText($p, [Text.Encoding]::UTF8))['result']) { if ([string]$e['realm'] -in '', 'poe2') { $l += [pscustomobject]@{ Id = [string]$e['id']; Text = [string]$e['text'] } } } } catch {}
+        $script:LeagueCache = $l; $script:LeagueCacheKey = $key
+    }
+    @($script:LeagueCache)
+}
+function Get-NewLeague { @(Get-LeagueList | Where-Object { $_.Id -notmatch '^(Standard|Hardcore)$' -and $_.Id -notmatch 'Hardcore|HC|SSF|Solo|Ruthless' }) | Select-Object -First 1 }
+function Get-TradeLeague {
+    $l = ([string]$script:Cfg.TradeLeague).Trim()
+    if (-not $l -or $l -eq 'auto') { $n = Get-NewLeague; if ($n) { return $n.Id }; return 'Standard' }
+    $l
+}
+function Get-ServerName([string]$srv) { if ($srv -eq 'kakao') { '카카오' } else { '국제' } }
+
+# 거래소 기본 자료(옵션 목록·아이템 종류·화폐 이름)를 받아 둠. lang: ko=카카오 자료, en=국제 자료
+function Get-TradeFile([string]$lang, [string]$kind) { Join-Path $MapDir "trade-$kind-$lang.json" }
+function Prefetch-TradeData {
+    foreach ($lang in @('ko', 'en')) {
+        $h = 'https://www.pathofexile.com'; if ($lang -eq 'ko') { $h = 'https://poe.kakaogames.com' }
+        foreach ($k in 'stats', 'items', 'static') {
+            $p = Get-TradeFile $lang $k
+            if (-not (Test-Path -LiteralPath $p) -or ((Get-Date) - (Get-Item -LiteralPath $p).LastWriteTime).TotalHours -gt 24) { Start-Fetch "$h/api/trade2/data/$k" $p }
+        }
+    }
+}
+function Read-TradeJson([string]$lang, [string]$kind) {
+    $p = Get-TradeFile $lang $kind
+    if (-not (Test-Path -LiteralPath $p)) {
+        $h = 'https://www.pathofexile.com'; if ($lang -eq 'ko') { $h = 'https://poe.kakaogames.com' }
+        if (-not (Test-Path -LiteralPath $MapDir)) { New-Item -ItemType Directory -Path $MapDir -Force | Out-Null }
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $wc = New-Object Net.WebClient; $wc.Headers['User-Agent'] = $TradeUA; $wc.Encoding = [Text.Encoding]::UTF8
+        try { [IO.File]::WriteAllText($p, $wc.DownloadString("$h/api/trade2/data/$kind"), (New-Object Text.UTF8Encoding($false))) } finally { $wc.Dispose() }
+    }
+    (New-Json).DeserializeObject([IO.File]::ReadAllText($p, [Text.Encoding]::UTF8))
+}
+function Get-StatKey([string]$s) { ([regex]::Replace($s.Trim(), '[+-]?(?:\d+(?:\.\d+)?|#)', '#')) -replace '\s+', ' ' }
+function Get-TradeData([string]$lang) {
+    if ($script:TD.ContainsKey($lang)) { return $script:TD[$lang] }
+    $stats = @{}
+    foreach ($g in (Read-TradeJson $lang 'stats')['result']) {
+        foreach ($e in $g['entries']) {
+            $t = [string]$e['text']; if (-not $t -or $e['option']) { continue }
+            foreach ($ln in ($t -split "`n")) { $k = Get-StatKey $ln; if (-not $stats.ContainsKey($k)) { $stats[$k] = New-Object Collections.ArrayList }; [void]$stats[$k].Add(@{ Id = [string]$e['id']; Type = [string]$e['type'] }) ; break }
+        }
+    }
+    $bases = New-Object Collections.ArrayList; $uniq = @{}
+    foreach ($g in (Read-TradeJson $lang 'items')['result']) { foreach ($e in $g['entries']) { if ($e['name']) { $uniq[[string]$e['name']] = [string]$e['type'] } elseif ($e['type']) { [void]$bases.Add([string]$e['type']) } } }
+    $bases = @($bases | Select-Object -Unique | Sort-Object { -$_.Length })
+    $cur = @{}; $curByText = @{}
+    foreach ($g in (Read-TradeJson $lang 'static')['result']) { foreach ($e in $g['entries']) { if ($e['id'] -and $e['text']) { $cur[[string]$e['id']] = [string]$e['text']; if (-not $curByText.ContainsKey([string]$e['text'])) { $curByText[[string]$e['text']] = [string]$e['id'] } } } }
+    $d = @{ Stats = $stats; Bases = $bases; Uniq = $uniq; Cur = $cur; CurByText = $curByText }
+    $script:TD[$lang] = $d
+    $d
+}
+
+# ---- 아이템 글 읽기 (한국어/영어 게임 둘 다)
+function Parse-ItemText([string]$text) {
+    if (-not $text) { return $null }
+    $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
+    if ($lines.Count -lt 3) { return $null }
+    if ($lines[0] -notmatch '^(아이템 종류|Item Class):\s*(.+)$') { return $null }
+    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Mods = @(); Raw = $text }
+    if ($Matches[1] -eq '아이템 종류') { $it.Lang = 'ko' }
+    $i = 1
+    if ($lines[1] -match '^(아이템 희귀도|Rarity):\s*(.+)$') {
+        $it.RarityText = $Matches[2]
+        $it.Rarity = @{ '일반' = 'normal'; 'Normal' = 'normal'; '마법' = 'magic'; 'Magic' = 'magic'; '희귀' = 'rare'; 'Rare' = 'rare'; '고유' = 'unique'; 'Unique' = 'unique'; '화폐' = 'currency'; 'Currency' = 'currency'; '젬' = 'gem'; 'Gem' = 'gem' }[$it.RarityText]
+        if (-not $it.Rarity) { $it.Rarity = 'other' }
+        $i = 2
+    }
+    $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
+    if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
+    $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
+    $mods = @()
+    for (; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i]; if (-not $l -or $l -eq '--------') { continue }
+        if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
+        if ($l -match '^(품질|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
+        if ($l -match '^(중첩 개수|Stack Size):\s*([\d,\.]+)') { $it.Stack = [int](($Matches[2]) -replace '[,\.]', ''); continue }
+        if ($it.Rarity -eq 'gem' -and $l -match '^(레벨|Level):\s*(\d+)') { $it.GemLevel = [int]$Matches[2]; continue }
+        if ($l -match '^(타락|Corrupted)$') { $it.Corrupted = $true; continue }
+        if ($l -match '^(미확인|Unidentified)$') { $it.Unid = $true; continue }
+        if (-not $td) { continue }
+        $typ = ''
+        if ($l -match '^(.*?)\s*\((implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$') { $l = $Matches[1]; $typ = $Matches[2] }
+        if ($typ -eq 'augmented') { continue }
+        $k = Get-StatKey $l
+        if (-not $td.Stats.ContainsKey($k)) { continue }
+        $cands = @($td.Stats[$k])
+        $pick = $null
+        foreach ($want in @($typ, 'explicit', 'implicit', 'fractured', 'desecrated', 'enchant', 'rune')) { if (-not $want) { continue }; $pick = @($cands | Where-Object { $_.Type -eq $want }) | Select-Object -First 1; if ($pick) { break } }
+        if (-not $pick) { $pick = $cands[0] }
+        $nums = @([regex]::Matches($l, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value })
+        $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average }
+        $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v }
+    }
+    $it.Mods = $mods
+    # 마법 아이템은 이름 안에서 기본 종류를 찾음
+    if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = $b; break } } }
+    if ($it.Rarity -in 'normal', 'currency', 'gem', 'other' -and -not $it.Base) { $it.Base = $it.Name }
+    if ($it.Rarity -eq 'rare' -and $it.Unid -and -not $it.Base) { $it.Base = $it.Name }
+    [pscustomobject]$it
+}
+
+# 한국어 이름 → 영어 이름 (국제 서버로 찾을 때)
+function Get-EnName([string]$ko) {
+    if (-not $ko -or -not $script:Ko) { return $ko }
+    if (-not $script:KoRev) { $script:KoRev = @{}; foreach ($k in $script:Ko['names'].Keys) { $v = [string]$script:Ko['names'][$k]; if ($v -and -not $script:KoRev.ContainsKey($v)) { $script:KoRev[$v] = $k } } }
+    if ($script:KoRev.ContainsKey($ko)) { return $script:KoRev[$ko] }
+    $ko
+}
+
+# ---- 검색 조건 만들기
+function New-TradeQuery($it, [string]$srv, [double]$loose = 0.85, [int]$maxMods = 8) {
+    $nm = $it.Name; $bs = $it.Base
+    if ($srv -eq 'intl' -and $it.Lang -eq 'ko') { $nm = Get-EnName $nm; $bs = Get-EnName $bs }
+    if ($srv -eq 'kakao' -and $it.Lang -eq 'en') { $nm = Tr $nm; $bs = Tr $bs }
+    $q = [ordered]@{ status = @{ option = 'online' } }
+    $filters = [ordered]@{}
+    $stats = @()
+    switch ($it.Rarity) {
+        'unique' { if ($it.Unid) { $q.type = $nm } else { $q.name = $nm; if ($bs) { $q.type = $bs } }; $filters.type_filters = @{ filters = @{ rarity = @{ option = 'unique' } } } }
+        'gem' {
+            $q.type = $nm
+            $mf = [ordered]@{}; if ($it.GemLevel) { $mf.gem_level = @{ min = $it.GemLevel } }
+            if ($mf.Count) { $filters.misc_filters = @{ filters = $mf } }
+            if ($it.Quality) { $filters.type_filters = @{ filters = @{ quality = @{ min = $it.Quality } } } }
+        }
+        { $_ -in 'rare', 'magic' } {
+            if ($bs) { $q.type = $bs }
+            $filters.type_filters = @{ filters = @{ rarity = @{ option = 'nonunique' } } }
+            foreach ($m in @($it.Mods | Where-Object { $_.Type -ne 'rune' -and $_.Type -ne 'enchant' -and ($maxMods -ge 8 -or $_.Type -ne 'implicit') } | Select-Object -First $maxMods)) {
+                $f = @{ id = $m.Id }
+                if ($null -ne $m.Value -and $m.Value -gt 0) { $f.value = @{ min = [Math]::Floor($m.Value * $loose * 10) / 10 } }
+                $stats += $f
+            }
+        }
+        default {
+            if ($bs) { $q.type = $bs }
+            if ($it.Ilvl -and $it.Rarity -eq 'normal' -and $it.Mods.Count -eq 0) { $filters.type_filters = @{ filters = @{ ilvl = @{ min = $it.Ilvl } } } }
+        }
+    }
+    if ($it.Corrupted -and $it.Rarity -in 'unique', 'gem') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'true' } }
+    $q.stats = @(@{ type = 'and'; filters = @($stats) })
+    if ($filters.Count) { $q.filters = $filters }
+    @{ query = $q; sort = @{ price = 'asc' } }
+}
+# 화폐는 교환소 시세로 봄
+function Get-CurrencyId($it) {
+    $td = $null; try { $td = Get-TradeData $it.Lang } catch { return $null }
+    if ($td.CurByText.ContainsKey($it.Name)) { return $td.CurByText[$it.Name] }
+    $null
+}
+
+# ---- 진행 (UI를 멈추지 않도록 한 단계씩)
+function Get-Http {
+    if (-not $script:Http) {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $script:Http = New-Object Net.Http.HttpClient; $script:Http.Timeout = [TimeSpan]::FromSeconds(20)
+        [void]$script:Http.DefaultRequestHeaders.UserAgent.ParseAdd($TradeUA)
+    }
+    $script:Http
+}
+function Start-PriceCheck([string]$text) {
+    $it = $null; try { $it = Parse-ItemText $text } catch {}
+    if (-not $it) { return $false }
+    $srv = Get-TradeServer
+    $pc = @{ Item = $it; Srv = $srv; Host = (Get-TradeHost $srv); League = (Get-TradeLeague); Stage = 'wait'; Task = $null; Try = 0; Started = (Get-Date); Msg = '거래소에서 찾는 중…'; Result = $null; Kind = 'search'; Url = '' }
+    $cid = $null; if ($it.Rarity -eq 'currency' -or ($it.Rarity -eq 'other' -and $it.Stack)) { $cid = Get-CurrencyId $it }
+    if ($cid) { $pc.Kind = 'exchange'; $pc.CurId = $cid }
+    elseif ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count -and -not $it.Unid) { $pc.Stage = 'error'; $pc.Msg = '옵션을 읽지 못했어요. 게임 언어와 거래소 서버 설정을 확인해 주세요.' }
+    $script:PC = $pc
+    Show-PricePopup
+    $true
+}
+function Send-TradeRequest($pc) {
+    $h = Get-Http; $lg = [uri]::EscapeDataString($pc.League)
+    if ($pc.Kind -eq 'exchange') {
+        $have = 'exalted'; if ($pc.CurId -eq 'exalted') { $have = 'divine' }
+        $pc.Have = $have
+        $body = (New-Json).Serialize(@{ query = @{ status = @{ option = 'online' }; have = @($have); want = @($pc.CurId) }; sort = @{ have = 'asc' }; engine = 'new' })
+        $pc.Url = "$($pc.Host)/trade2/exchange/poe2/$lg"
+        $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
+        $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
+    } else {
+        $loose = 0.85; $mx = 8; if ($pc.Try -ge 1) { $loose = 0.7; $mx = 3 }
+        $body = (New-Json).Serialize((New-TradeQuery $pc.Item $pc.Srv $loose $mx))
+        $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
+        $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/search/poe2/$lg", $c); $pc.Stage = 'search'
+    }
+    $script:TradeNextAt = (Get-Date).AddSeconds(2.5)
+}
+function Read-RateLimit($resp) {
+    try {
+        $wait = 0
+        $vals = $null; $sts = $null
+        if ($resp.Headers.TryGetValues('X-Rate-Limit-Ip', [ref]$vals) -and $resp.Headers.TryGetValues('X-Rate-Limit-Ip-State', [ref]$sts)) {
+            $lim = @(([string]@($vals)[0]) -split ','); $st = @(([string]@($sts)[0]) -split ',')
+            for ($k = 0; $k -lt [Math]::Min($lim.Count, $st.Count); $k++) {
+                $a = $lim[$k] -split ':'; $b = $st[$k] -split ':'
+                if ([int]$b[0] -ge [int]$a[0] - 1) { $wait = [Math]::Max($wait, [int]$a[1]) }
+                if ([int]$b[2] -gt 0) { $wait = [Math]::Max($wait, [int]$b[2]) }
+            }
+        }
+        if ($resp.Headers.RetryAfter -and $resp.Headers.RetryAfter.Delta) { $wait = [Math]::Max($wait, [int]$resp.Headers.RetryAfter.Delta.TotalSeconds) }
+        if ($wait -gt 0) { $script:TradeNextAt = (Get-Date).AddSeconds($wait + 1) }
+    } catch {}
+}
+function Get-Median($a) { $s = @($a | Sort-Object); if (-not $s.Count) { return $null }; $s[[int][Math]::Floor(($s.Count - 1) / 2)] }
+function Format-Amt($v) { if ($null -eq $v) { return '' }; if ($v -ge 100) { '{0:N0}' -f $v } elseif ($v -ge 10) { '{0:0.#}' -f $v } else { '{0:0.##}' -f $v } }
+function Get-CurText([string]$id) {
+    foreach ($lang in 'ko', 'en') { if ($script:TD.ContainsKey($lang) -and $script:TD[$lang].Cur.ContainsKey($id)) { if ($lang -eq 'ko' -or (Get-TradeServer) -eq 'intl') { return $script:TD[$lang].Cur[$id] } } }
+    try { $d = Get-TradeData 'ko'; if ($d.Cur.ContainsKey($id)) { return $d.Cur[$id] } } catch {}
+    $id
+}
+function Step-PriceCheck {
+    $pc = $script:PC; if (-not $pc) { return $false }
+    if ($pc.Stage -in 'done', 'error') { return $false }
+    if ($pc.Stage -eq 'wait') {
+        if ((Get-Date) -lt $script:TradeNextAt) { $pc.Msg = "거래소 요청 간격을 지키는 중… $([int][Math]::Ceiling(($script:TradeNextAt - (Get-Date)).TotalSeconds))초"; return $false }
+        try { Send-TradeRequest $pc } catch { $pc.Stage = 'error'; $pc.Msg = "요청 실패: $($_.Exception.Message)" }
+        return $true
+    }
+    if (-not $pc.Task.IsCompleted) { if (((Get-Date) - $pc.Started).TotalSeconds -gt 40) { $pc.Stage = 'error'; $pc.Msg = '거래소 응답이 없어요. 잠시 후 다시 해 주세요.'; return $true }; return $false }
+    $t = $pc.Task; $pc.Task = $null
+    if ($t.IsFaulted -or $t.IsCanceled) { $pc.Stage = 'error'; $pc.Msg = '거래소에 연결하지 못했어요.'; return $true }
+    if ($pc.Stage -in 'search', 'fetch', 'exch') {
+        $resp = $t.Result; Read-RateLimit $resp
+        $code = [int]$resp.StatusCode
+        if ($code -eq 429) { $pc.Stage = 'wait'; $pc.Msg = '요청이 많아 잠시 기다려요…'; return $true }
+        $pc.Code = $code; $pc.Task = $resp.Content.ReadAsStringAsync(); $pc.Stage = $pc.Stage + '-read'; return $false
+    }
+    $txt = $t.Result
+    $j = $null; try { $j = (New-Json).DeserializeObject($txt) } catch {}
+    if ($pc.Code -ge 400 -or -not $j) {
+        $em = ''; try { $em = [string]$j['error']['message'] } catch {}
+        $pc.Stage = 'error'; $pc.Msg = "거래소가 요청을 받지 않았어요 ($($pc.Code)) $em"; return $true
+    }
+    switch ($pc.Stage) {
+        'search-read' {
+            $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
+            $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
+            if (-not $ids.Count) {
+                if ($pc.Try -eq 0 -and $pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count) { $pc.Try = 1; $pc.Stage = 'wait'; $pc.Msg = '똑같은 매물이 없어 조건을 넓혀 다시 찾는 중…'; return $true }
+                Finish-PriceCheck $pc @(); return $true
+            }
+            $take = @($ids | Select-Object -First 10)
+            $pc.Task = (Get-Http).GetAsync("$($pc.Host)/api/trade2/fetch/$($take -join ',')?query=$($pc.QueryId)"); $pc.Stage = 'fetch'
+            return $false
+        }
+        'fetch-read' {
+            $prices = @()
+            foreach ($r in @($j['result'])) { try { $p = $r['listing']['price']; if ($p -and $p['amount']) { $prices += [pscustomobject]@{ Amt = [double]$p['amount']; Cur = [string]$p['currency'] } } } catch {} }
+            Finish-PriceCheck $pc $prices; return $true
+        }
+        'exch-read' {
+            $prices = @()
+            $res = $j['result']
+            if ($res -is [Collections.IDictionary]) { $vals = $res.Values } else { $vals = @($res) }
+            foreach ($r in $vals) { try { foreach ($o in @($r['listing']['offers'])) { $ex = [double]$o['exchange']['amount']; $im = [double]$o['item']['amount']; if ($im -gt 0) { $prices += [pscustomobject]@{ Amt = ($ex / $im); Cur = [string]$o['exchange']['currency'] } } } } catch {} }
+            $pc.Total = $prices.Count
+            Finish-PriceCheck $pc @($prices | Sort-Object Amt | Select-Object -First 10); return $true
+        }
+    }
+    $false
+}
+function Finish-PriceCheck($pc, $prices) {
+    $pc.Stage = 'done'
+    $it = $pc.Item
+    $nm = $it.Name; if ($it.Rarity -in 'rare', 'magic' -and $it.Base -and $it.Base -ne $it.Name) { $nm = "$($it.Name) ($($it.Base))" }
+    $res = [ordered]@{ Time = Get-Date; Name = $nm; Rarity = $it.Rarity; Srv = $pc.Srv; League = $pc.League; Url = $pc.Url; Total = [int]$pc.Total; Prices = @($prices); Amt = $null; Cur = ''; Min = $null; MinCur = ''; Loose = ($pc.Try -ge 1); Stack = $it.Stack; Kind = $pc.Kind }
+    $pr = @($prices)
+    if ($pr.Count) {
+        if ($pc.Kind -eq 'exchange') {
+            $grp = @($pr | Group-Object Cur | Sort-Object Count -Descending)[0]
+            $vals = @($grp.Group | ForEach-Object { $_.Amt } | Select-Object -First 5)
+            $res.Cur = $grp.Name; $res.Amt = Get-Median $vals; $res.Min = ($vals | Measure-Object -Minimum).Minimum
+        } else {
+            # 거래소가 값 순서(화폐 환산)로 정렬해 주므로, 너무 싼 미끼 매물을 피해 앞에서 몇 번째 값을 대략 값으로 씀
+            $k = 0; if ($pr.Count -ge 5) { $k = 2 } elseif ($pr.Count -ge 3) { $k = 1 }
+            $res.Cur = $pr[$k].Cur; $res.Amt = $pr[$k].Amt
+            $res.Min = $pr[0].Amt; $res.MinCur = $pr[0].Cur
+        }
+    }
+    $pc.Result = [pscustomobject]$res
+    if ($res.Amt) {
+        $pc.Msg = "대략 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"
+        if ($pc.Kind -eq 'exchange') { $pc.Msg = "1개당 대략 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)" }
+    } else { $pc.Msg = '비슷한 매물이 없어요. 희귀하거나 값이 낮은 아이템일 수 있어요.' }
+    [void]$script:PCHist.Insert(0, $pc.Result)
+    while ($script:PCHist.Count -gt 40) { $script:PCHist.RemoveAt($script:PCHist.Count - 1) }
+}
+
+# ---- 클립보드 지켜보기 (150ms마다)
+# F2: 게임 창이 앞에 있을 때만 단축키로 잡음 (다른 프로그램에서는 F2가 원래대로 동작)
+function Update-F2Key {
+    if (-not $script:Ov) { return }
+    if (((Get-Date) - $script:GamePidsAt).TotalSeconds -gt 3) { $script:GamePidsAt = Get-Date; $script:GamePids = @(Get-Process -Name 'PathOfExile*' -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id }) }
+    $game = $script:GamePids.Count -gt 0 -and ($script:GamePids -contains [P2Clip]::ForegroundPid())
+    if ($env:PANEL_F2TEST -or $env:PANEL_KEYTEST) { $game = $true }
+    $want = [bool]$script:Cfg.PriceOn -and $game
+    if ($want -and -not $script:F2On) { $script:F2On = $script:Ov.RegisterKeyId(8, 0x4000, 0x71); $script:F2Fail = -not $script:F2On }
+    elseif (-not $want -and $script:F2On) { $script:Ov.UnregisterKeyId(8); $script:F2On = $false }
+    # 지도 오버레이: F3 켜기/끄기, Ctrl+Shift+↑/↓ 밝기 (게임 화면이 앞에 있을 때만)
+    if ($game -and -not $script:OvKeysOn) {
+        $a = $script:Ov.RegisterKeyId(9, 0x4000, 0x72); $b = $script:Ov.RegisterKeyId(10, 0x4006, 0x26); $c = $script:Ov.RegisterKeyId(11, 0x4006, 0x28); [void]$script:Ov.RegisterKeyId(12, 0x4006, 0x50)
+        $script:OvKeysOn = $true; $script:OvKeysFail = -not ($a -and $b -and $c)
+    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
+}
+$script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0)
+function Poll-OvKeys {
+    if (-not $script:Ov) { return }
+    $h = $script:Ov.Hits
+    if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '지도 켜짐' } else { '' }); Save-Cfg; Update-Overlay -Force; Update-View }
+    if ($h[12] -ne $script:OvKeyHits[3]) { $script:OvKeyHits[3] = $h[12]; $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } elseif ($script:PC) { Show-PricePopup }; Save-Cfg; Update-View }
+    $d = 0
+    if ($h[10] -ne $script:OvKeyHits[1]) { $script:OvKeyHits[1] = $h[10]; $d = 0.1 }
+    if ($h[11] -ne $script:OvKeyHits[2]) { $script:OvKeyHits[2] = $h[11]; $d = -0.1 }
+    if ($d) {
+        $script:Cfg.OvAlpha = [Math]::Round([Math]::Max(0.2, [Math]::Min(1.0, [double]$script:Cfg.OvAlpha + $d)), 1)
+        if (-not $script:Cfg.Overlay) { $script:Cfg.Overlay = $true; $script:OvHidden = $false }
+        Save-Cfg; Update-Overlay -Force; Update-View
+        if ($script:PcOv -and $script:PcOv.Visible -and $script:PC) { Show-PricePopup }
+    }
+}
+function Get-OvAlphaByte { [byte][Math]::Round([Math]::Max(0.2, [Math]::Min(1.0, [double]$script:Cfg.OvAlpha)) * 255) }
+function On-F2 {
+    $script:ClipBefore = $null; $script:ClipBeforeKind = 'empty'
+    try {
+        if ([Windows.Forms.Clipboard]::ContainsText()) { $script:ClipBefore = [Windows.Forms.Clipboard]::GetText(); $script:ClipBeforeKind = 'text' }
+        elseif (@([Windows.Forms.Clipboard]::GetDataObject().GetFormats()).Count) { $script:ClipBeforeKind = 'other' }
+    } catch { $script:ClipBeforeKind = 'other' }
+    $script:F2At = Get-Date
+    if ($env:PANEL_UITEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'SNAPN:ui_act', 'help/zone', 'help/ov', 'SNAPN:ui_act_help', 'tab/price', 'help/price', 'SNAPN:ui_price_help', 'tab/build', 'help/imp', 'SNAPN:ui_build_help', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_KEYTEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'KEY:9', 'OVQ', 'KEY:9', 'OVQ', 'KEY:11', 'KEY:11', 'KEY:10', 'KEY:12', 'KEY:12', 'tab/price', 'SNAPN:price_theme', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_F2TEST) { [Windows.Forms.Clipboard]::SetText([IO.File]::ReadAllText($env:PANEL_F2TEST, [Text.Encoding]::UTF8)) }
+    else { [P2Clip]::CopyKey() }
+}
+# F2로 복사한 아이템 글을 읽은 뒤 클립보드를 원래대로 (글이었으면 그 글, 비어 있었으면 비움, 그림 등은 건드리지 않음)
+function Restore-Clip {
+    try {
+        if ($script:ClipBeforeKind -eq 'text' -and $script:ClipBefore) { [Windows.Forms.Clipboard]::SetText($script:ClipBefore) }
+        elseif ($script:ClipBeforeKind -eq 'empty' -or ($script:ClipBeforeKind -eq 'text' -and -not $script:ClipBefore)) { [Windows.Forms.Clipboard]::Clear() }
+    } catch {}
+    $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber(); $script:F2At = $null; $script:ClipBefore = $null
+}
+function Poll-Price {
+    $changed = $false
+    try { Update-F2Key } catch {}
+    if ($script:Ov -and $script:Ov.PriceHits -ne $script:F2Hits) { $script:F2Hits = $script:Ov.PriceHits; try { On-F2 } catch {} }
+    if ($script:Cfg.PriceOn) {
+        $seq = [P2Clip]::GetClipboardSequenceNumber()
+        if ($seq -ne $script:ClipSeq) {
+            $txt = ''; $read = $false
+            try { if ([Windows.Forms.Clipboard]::ContainsText()) { $txt = [Windows.Forms.Clipboard]::GetText() }; $read = $true } catch {}
+            if ($read) {
+                $script:ClipSeq = $seq
+                if ($txt -and $txt.Length -lt 20000 -and $txt -match '^(아이템 종류|Item Class):') {
+                    $fromF2 = [bool]$script:F2At
+                    if (Start-PriceCheck $txt) { $changed = $true }
+                    if ($fromF2) { Restore-Clip }
+                }
+            }
+        }
+        if ($script:F2At -and ((Get-Date) - $script:F2At).TotalSeconds -gt 1.2) {
+            $script:F2At = $null; $script:ClipBefore = $null
+            Show-PricePopup ([pscustomobject]@{ Item = [pscustomobject]@{ Name = '아이템을 읽지 못했어요'; Base = ''; Rarity = '' }; Msg = '아이템 위에 마우스를 올리고 F2를 눌러 주세요'; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) })
+        }
+    }
+    if ($script:PC) {
+        $before = "$($script:PC.Stage)|$($script:PC.Msg)"
+        [void](Step-PriceCheck)
+        if ("$($script:PC.Stage)|$($script:PC.Msg)" -ne $before) { $changed = $true; Show-PricePopup }
+    }
+    if ($script:PcOv -and $script:PcOv.Visible -and (Get-Date) -gt $script:PcOvUntil) { $script:PcOv.Hide() }
+    $changed
+}
+
+# ---- 게임 위 작은 시세 창 (마우스 옆)
+function Draw-PriceBitmap($pc) {
+    $W = 330; $pad = 12
+    $fT = New-Object Drawing.Font('Malgun Gothic', 10.5, [Drawing.FontStyle]::Bold); $fP = New-Object Drawing.Font('Malgun Gothic', 15, [Drawing.FontStyle]::Bold); $fS = New-Object Drawing.Font('Malgun Gothic', 9)
+    $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
+    $it = $pc.Item; $title = $it.Name; if ($it.Base -and $it.Base -ne $it.Name) { $title += " · $($it.Base)" }
+    $l2 = $pc.Msg; $l3 = "$(Get-ServerName $pc.Srv) · $($pc.League)"
+    if ($pc.Result) {
+        $r = $pc.Result
+        if ($r.Amt) { $mc = $r.MinCur; if (-not $mc) { $mc = $r.Cur }; $l3 = "최저 $(Format-Amt $r.Min) $(Get-CurText $mc) · 매물 $($r.Total)개 · $(Get-ServerName $pc.Srv)"; if ($r.Loose) { $l3 += ' · 비슷한 옵션 기준' } }
+        else { $l3 = "검색 결과 $($r.Total)개 · $(Get-ServerName $pc.Srv)" }
+    }
+    $hT = $tg.MeasureString($title, $fT, ($W - 2 * $pad)).Height; $hP = $tg.MeasureString($l2, $fP, ($W - 2 * $pad)).Height; $hS = $fS.GetHeight($tg)
+    $tg.Dispose(); $tmp.Dispose()
+    $H = [int]($pad + $hT + 4 + $hP + 4 + $hS + $pad)
+    $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit; $g.Clear([Drawing.Color]::Transparent)
+    $rr = New-Object Drawing.Drawing2D.GraphicsPath; $rad = 10; $rw = $W - 1; $rh = $H - 1
+    $rr.AddArc(0, 0, 2 * $rad, 2 * $rad, 180, 90); $rr.AddArc($rw - 2 * $rad, 0, 2 * $rad, 2 * $rad, 270, 90); $rr.AddArc($rw - 2 * $rad, $rh - 2 * $rad, 2 * $rad, 2 * $rad, 0, 90); $rr.AddArc(0, $rh - 2 * $rad, 2 * $rad, 2 * $rad, 90, 90); $rr.CloseFigure()
+    $bg = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(238, 24, 19, 14)); $g.FillPath($bg, $rr); $bg.Dispose()
+    $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 150, 105, 50), 1); $g.DrawPath($pen, $rr); $pen.Dispose(); $rr.Dispose()
+    $col = @{ unique = [Drawing.Color]::FromArgb(255, 232, 162, 77); rare = [Drawing.Color]::FromArgb(255, 242, 208, 75); magic = [Drawing.Color]::FromArgb(255, 143, 180, 255); gem = [Drawing.Color]::FromArgb(255, 94, 200, 180) }[$it.Rarity]
+    if (-not $col) { $col = [Drawing.Color]::FromArgb(255, 220, 224, 230) }
+    $y = $pad
+    $b1 = New-Object Drawing.SolidBrush($col); $g.DrawString($title, $fT, $b1, (New-Object Drawing.RectangleF($pad, $y, ($W - 2 * $pad), $hT))); $b1.Dispose(); $y += $hT + 4
+    $pcol = [Drawing.Color]::FromArgb(255, 110, 215, 145); if ($pc.Stage -eq 'error') { $pcol = [Drawing.Color]::FromArgb(255, 255, 140, 130) } elseif ($pc.Stage -ne 'done') { $pcol = [Drawing.Color]::FromArgb(255, 200, 205, 215) } elseif (-not $pc.Result.Amt) { $pcol = [Drawing.Color]::FromArgb(255, 200, 205, 215) }
+    $b2 = New-Object Drawing.SolidBrush($pcol); $g.DrawString($l2, $fP, $b2, (New-Object Drawing.RectangleF($pad, $y, ($W - 2 * $pad), $hP))); $b2.Dispose(); $y += $hP + 4
+    $b3 = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 176, 160, 138)); $g.DrawString($l3, $fS, $b3, $pad, $y); $b3.Dispose()
+    $fT.Dispose(); $fP.Dispose(); $fS.Dispose(); $g.Dispose()
+    $bmp
+}
+function Show-PricePopup($pcShow) {
+    if (-not $pcShow) { $pcShow = $script:PC }
+    if (-not $script:Cfg.PricePopup -or -not $pcShow) { return }
+    try {
+        if (-not $script:PcOv) { if (-not ('P2Overlay' -as [type])) { return }; $script:PcOv = New-Object P2Overlay; [void]$script:PcOv.Handle }
+        $bmp = Draw-PriceBitmap $pcShow
+        $cur = [Windows.Forms.Cursor]::Position; $scr = [Windows.Forms.Screen]::FromPoint($cur).Bounds
+        $x = $cur.X - $bmp.Width - 28; if ($x -lt $scr.Left + 4) { $x = $cur.X + 28 }
+        $y = $cur.Y - [int]($bmp.Height / 2); $y = [Math]::Max($scr.Top + 4, [Math]::Min($y, $scr.Bottom - $bmp.Height - 4))
+        if ($script:PcPos -and $pcShow.Started -eq $script:PcPosAt) { $x = $script:PcPos.X; $y = $script:PcPos.Y } else { $script:PcPos = New-Object Drawing.Point($x, $y); $script:PcPosAt = $pcShow.Started }
+        if (-not $script:PcOv.Visible) { $script:PcOv.Show() }
+        $script:PcOv.SetBitmap($bmp, (Get-OvAlphaByte), $x, $y); $bmp.Dispose()
+        $script:PcOvUntil = (Get-Date).AddSeconds(12)
+    } catch {}
+}
+
+# ---- 패널 [시세 확인] 탭
+function Render-Price {
+    $srv = Get-TradeServer; $auto = -not $script:Cfg.TradeServer -or $script:Cfg.TradeServer -eq 'auto'
+    $o = '<div class="col pricev">'
+    $onC = 'btn'; $onT = '시세 확인 켜기'; if ($script:Cfg.PriceOn) { $onC = 'btn on'; $onT = '시세 확인 켜짐' }
+    $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
+    $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>F2</b></span>$(Help-Btn 'price')</div>"
+    $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>F2</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
+        '<li><b>대략 값</b>: 거래소에서 비슷한 매물을 싼 순서로 찾아, 너무 싼 미끼 매물을 피한 앞쪽 값이에요. 매물이 적으면 정확하지 않아요.</li>' +
+        '<li>F2는 게임 창이 앞에 있을 때만 이 프로그램이 써요. F2를 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
+        '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소 요청 제한 때문에 연속으로 누르면 몇 초 기다려요.</li>' +
+        '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
+        '<li>리그를 <b>자동</b>으로 두면 새 시즌 리그가 열리는 대로 그 리그 시세로 바뀌어요.</li>' +
+        '<li>게임 안 단축키: <b>F2</b> 시세 · <b>Ctrl+Shift+P</b> 시세 창 켜기/끄기 · <b>Ctrl+Shift+↑ / ↓</b> 밝기 (지도 오버레이와 같이)</li></ul>')
+    $o += "<div class=""cmprow""><a class=""$onC"" href=""javascript:go('app://price/toggle')"">$onT</a><a class=""$ppC"" href=""javascript:go('app://price/popup')"">$ppT</a>"
+    $o += '<span class="sub" style="margin-left:10px">거래소</span><select class="zsel" onchange="go(''app://price/srv:''+this.value)">'
+    foreach ($op in @(@('auto', "자동 (카카오 클라이언트면 카카오) → 지금: $(Get-ServerName $srv)"), @('kakao', '카카오 (poe.kakaogames.com)'), @('intl', '국제 (pathofexile.com)'))) { $sel = ''; if (($auto -and $op[0] -eq 'auto') -or (-not $auto -and $script:Cfg.TradeServer -eq $op[0])) { $sel = ' selected' }; $o += "<option value=""$($op[0])""$sel>$(Esc $op[1])</option>" }
+    $o += '</select><span class="sub" style="margin-left:10px">리그</span><select class="zsel" onchange="if(this.value==''__custom''){var v=prompt(''리그 이름 (거래소 주소에 나오는 이름)'','''');if(v)go(''app://price/league:''+encodeURIComponent(v))}else go(''app://price/league:''+encodeURIComponent(this.value))">'
+    $lg = Get-TradeLeague; $lgAuto = (-not $script:Cfg.TradeLeague -or $script:Cfg.TradeLeague -eq 'auto')
+    $nl = Get-NewLeague; $autoT = '자동 (새 시즌 리그가 열리면 그 리그) → 지금: '; if ($nl) { $autoT += "$($nl.Text) ($($nl.Id))" } else { $autoT += '스탠다드 (새 리그 아직 없음)' }
+    $sel = ''; if ($lgAuto) { $sel = ' selected' }; $o += "<option value=""auto""$sel>$(Esc $autoT)</option>"
+    $lgs = @(Get-LeagueList); if (-not $lgs.Count) { $lgs = @([pscustomobject]@{ Id = 'Standard'; Text = '스탠다드' }, [pscustomobject]@{ Id = 'Hardcore'; Text = '하드코어' }) }
+    if (-not $lgAuto -and -not ($lgs | Where-Object { $_.Id -eq $lg })) { $lgs += [pscustomobject]@{ Id = $lg; Text = $lg } }
+    foreach ($l in $lgs) { $sel = ''; if (-not $lgAuto -and $l.Id -eq $lg) { $sel = ' selected' }; $t = $l.Text; if ($t -ne $l.Id) { $t += " ($($l.Id))" }; $o += "<option value=""$(Esc $l.Id)""$sel>$(Esc $t)</option>" }
+    $o += '<option value="__custom">직접 입력…</option></select></div>'
+    $o += "<div class=""cmprow"" style=""margin-top:8px""><span class=""sub"">게임 위 창 밝기 <b>$([int]([double]$script:Cfg.OvAlpha * 100))%</b></span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a></div>"
+    if ($script:F2Fail) { $o += '<div class="impmsg bad" style="margin-top:8px">다른 프로그램이 F2를 쓰고 있어서 단축키를 못 잡았어요. 그 프로그램을 끄거나 Ctrl+C로 복사해 주세요.</div>' }
+    $o += '</div>'
+
+    $pc = $script:PC
+    if ($pc) {
+        $it = $pc.Item; $r = $pc.Result
+        $rc = @{ unique = 'c-u'; rare = 'c-r'; magic = 'c-m'; gem = 'c-g' }[$it.Rarity]
+        $o += '<div class="card"><div class="zh">방금 확인한 아이템</div>'
+        $o += "<div class=""pnm $rc"">$(Esc $it.Name)</div>"; if ($it.Base -and $it.Base -ne $it.Name) { $o += "<div class=""sub"">$(Esc $it.Base)$(if ($it.Ilvl) { " · 아이템 레벨 $($it.Ilvl)" })</div>" }
+        $cls = 'pbig'; if ($pc.Stage -eq 'error') { $cls += ' bad' } elseif ($pc.Stage -ne 'done' -or -not $r.Amt) { $cls += ' dim' }
+        $o += "<div class=""$cls"">$(Esc $pc.Msg)</div>"
+        if ($r -and $r.Amt) {
+            $o += "<div class=""sub"">최저 $(Format-Amt $r.Min) $(Esc (Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))) · 싼 순서 앞쪽 매물 기준 · 전체 매물 $($r.Total)개$(if ($r.Loose) { ' · 똑같은 옵션이 없어 비슷한 옵션 기준' })</div>"
+            $o += '<div class="chips" style="margin-top:6px">'; foreach ($p in $r.Prices) { $o += "<span class=""chip"">$(Format-Amt $p.Amt) $(Esc (Get-CurText $p.Cur))</span>" }; $o += '</div>'
+        }
+        if ($it.Mods.Count) {
+            $o += '<div class="zh" style="margin-top:12px">찾을 때 쓴 옵션</div><ul class="pmods">'
+            $n = 0; foreach ($m in $it.Mods) { $n++; $use = ($m.Type -ne 'rune' -and $m.Type -ne 'enchant' -and ($n -le 8)); $tg = @{ implicit = '고정'; rune = '룬'; enchant = '인챈트'; fractured = '분열'; desecrated = '훼손'; crafted = '제작' }[$m.Type]; $liC = ''; if (-not $use) { $liC = ' class="off"' }; $tgH = ''; if ($tg) { $tgH = '<span class="t">' + $tg + '</span>' }; $o += "<li$liC>$tgH$(Esc $m.Text)</li>" }
+            $o += '</ul>'
+        }
+        if ($pc.Url) { $o += "<div style=""margin-top:10px""><a class=""btn go"" href=""javascript:go('app://price/open')"">거래소에서 보기</a></div>" }
+        $o += '</div>'
+    } else {
+        $o += '<div class="hero"><b>아직 확인한 아이템이 없어요</b>게임에서 아이템에 마우스를 올리고 F2를 눌러 보세요.</div>'
+    }
+
+    if ($script:PCHist.Count) {
+        $o += '<div class="card"><div class="zh">확인한 아이템 목록 <span class="sub">(보관함 아이템에 하나씩 F2를 누르면 여기 쌓이고 합계가 나와요)</span></div><table class="cmptbl"><thead><tr><th>시각</th><th>아이템</th><th>대략 값</th><th>최저</th><th>매물</th></tr></thead><tbody>'
+        $sum = @{}
+        foreach ($h in $script:PCHist) {
+            $v = '<span class="sub">없음</span>'; $mn = ''
+            if ($h.Amt) {
+                $q = 1; if ($h.Kind -eq 'exchange' -and $h.Stack -gt 1) { $q = $h.Stack }
+                $v = "$(Format-Amt ($h.Amt * $q)) $(Esc (Get-CurText $h.Cur))"; if ($q -gt 1) { $v += " <span class=""sub"">($($q)개)</span>" }
+                $mc = $h.MinCur; if (-not $mc) { $mc = $h.Cur }; $mn = "$(Format-Amt ($h.Min * $q)) $(Esc (Get-CurText $mc))"
+                if (-not $sum.ContainsKey($h.Cur)) { $sum[$h.Cur] = 0.0 }; $sum[$h.Cur] += $h.Amt * $q
+            }
+            $rc = @{ unique = 'c-u'; rare = 'c-r'; magic = 'c-m'; gem = 'c-g' }[$h.Rarity]
+            $o += "<tr><td>$($h.Time.ToString('HH:mm:ss'))</td><td class=""$rc"">$(Esc $h.Name)</td><td>$v</td><td>$mn</td><td>$($h.Total)</td></tr>"
+        }
+        $o += '</tbody></table>'
+        if ($sum.Count) { $o += '<div class="psum">합계 (대략): ' + ((@($sum.Keys | Sort-Object { -$sum[$_] }) | ForEach-Object { "<b>$(Format-Amt $sum[$_])</b> $(Esc (Get-CurText $_))" }) -join ' + ') + '</div>' }
+        $o += "<div style=""margin-top:8px""><a class=""btn"" href=""javascript:go('app://price/clear')"">목록 비우기</a></div></div>"
+    }
+    $o + '</div>'
+}
+
+Init-ZoneGuide
+if ($script:Cfg.PriceOn) { Prefetch-TradeData }
+if ($script:P2WSearch.Count) { $script:Guide = Get-GuideData $script:Cfg.Target }
+
+# ---------------------------------------------------------------- 빌드 탭
+
+$SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '스왑 무기'; 'Weapon 2 Swap' = '스왑 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트' }
+$SlotOrder = @('Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Belt', 'Ring 1', 'Ring 2', 'Ring 3', 'Weapon 1 Swap', 'Weapon 2 Swap')
+
+function Test-PobFilled($p) { $p -and ($p.Skills.Count -or $p.Items.Count -or $p.Nodes.Count) }
+
+# 비어 있는 단계는 가까운 앞 단계(없으면 뒤 단계) 내용을 대신 씀
+function Get-StageView($g, [int]$i) {
+    $st = $g.Stages[$i]; $p = $st.Pob; $from = ''
+    if (-not (Test-PobFilled $p) -and -not ($st.Lines -and $st.Lines.Count)) {
+        $fb = $null
+        for ($k = $i - 1; $k -ge 0; $k--) { if (Test-PobFilled $g.Stages[$k].Pob) { $fb = $g.Stages[$k]; break } }
+        if (-not $fb) { for ($k = $i + 1; $k -lt $g.Stages.Count; $k++) { if (Test-PobFilled $g.Stages[$k].Pob) { $fb = $g.Stages[$k]; break } } }
+        if ($fb) { $p = $fb.Pob; $from = $fb.Title }
+    }
+    $items = @(); $itemFrom = ''
+    if ($p) { $items = @($p.Items) }
+    if (-not $items.Count) { for ($k = $i - 1; $k -ge 0; $k--) { $q = $g.Stages[$k].Pob; if ($q -and $q.Items.Count) { $items = @($q.Items); $itemFrom = $g.Stages[$k].Title; break } } }
+    [pscustomobject]@{ Stage = $st; Pob = $p; From = $from; Items = $items; ItemFrom = $itemFrom }
+}
+
+# ---- 내 캐릭터와 비교 (예전 빌드비교 프로그램을 패널 안으로)
+$MyPobFile = Join-Path $DataDir '내캐릭터.xml'
+$script:CmpCache = @{}; $script:CmpMsg = $null
+function Get-PobSavedList { if (Test-Path -LiteralPath $PobBuildsDir) { @(Get-ChildItem -LiteralPath $PobBuildsDir -Filter *.xml -Recurse -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending) } else { @() } }
+function Get-MySources {
+    $l = @()
+    if (Test-Path -LiteralPath $MyPobFile) { $l += [pscustomobject]@{ Key = 'clip'; Name = "붙여 넣은 내 캐릭터 ($((Get-Item -LiteralPath $MyPobFile).LastWriteTime.ToString('M/d HH:mm')))"; Path = $MyPobFile } }
+    foreach ($f in (Get-PobSavedList)) { $l += [pscustomobject]@{ Key = 'pob:' + $f.Name; Name = 'POB 저장 빌드: ' + $f.BaseName; Path = $f.FullName } }
+    $l
+}
+function Get-MySource {
+    $src = @(Get-MySources)
+    if (-not $src.Count) { return $null }
+    $pick = @($src | Where-Object { $_.Key -eq $script:Cfg.CmpMe })
+    if ($pick.Count) { return $pick[0] }
+    $src[0]
+}
+function Get-TargetPobPath([string]$name) {
+    if (-not $name) { return $null }
+    $safe = ($name -replace '[\\/:*?"<>|]', ' ').Trim()
+    $p = [IO.Path]::Combine($TargetsDir, "$safe.xml")
+    if ([IO.File]::Exists($p)) { return $p }
+    $null
+}
+# 비교 도구가 읽은 빌드를 게임 한국어 표기로 바꿈
+function Convert-BuildKo($b) {
+    $b.Ascend = Tr $b.Ascend; $c = Tr $b.Class; if ($c -eq $b.Class -and $ClassKoFallback.ContainsKey($c)) { $c = $ClassKoFallback[$c] }; $b.Class = $c; $b.MainSkill = Tr $b.MainSkill
+    foreach ($g in $b.Skills) { $g.Active = Tr $g.Active; $g.Supports = @($g.Supports | ForEach-Object { Tr $_ }) }
+    foreach ($it in @(@($b.Items | ForEach-Object { $_.Item }) + @($b.Jewels))) {
+        if (-not $it) { continue }
+        $it.Name = Tr $it.Name; $it.Base = Tr $it.Base
+        foreach ($m in $it.Mods) { $m.Text = Tr-Mod $m.Text }
+    }
+    $b
+}
+# 노드 이름도 한국어로 (비교 도구의 함수를 덮어씀)
+function Get-NodeInfo($nodes, [string]$id) {
+    if (-not $nodes -or -not $nodes.ContainsKey($id)) { return $null }
+    $n = $nodes[$id]
+    $isN = $n.ContainsKey('isNotable') -and $n['isNotable']
+    $isK = $n.ContainsKey('isKeystone') -and $n['isKeystone']
+    $asc = $n.ContainsKey('ascendancyName') -and $n['ascendancyName']
+    if ($isK) { $kind = 'key' } elseif ($asc -and $isN) { $kind = 'asc' } elseif ($isN) { $kind = 'not' } else { $kind = 'small' }
+    $stats = ''
+    if ($n.ContainsKey('stats') -and $n['stats']) { $stats = (@($n['stats']) | ForEach-Object { Tr-Mod ([string]$_) }) -join ' / ' }
+    [pscustomobject]@{ Id = $id; Kind = $kind; Name = (Tr-Node $id ([string]$n['name'])); Stats = $stats }
+}
+function Read-BuildKo([string]$path, [string]$label) {
+    $key = "$path|$((Get-Item -LiteralPath $path).LastWriteTime.Ticks)"
+    if ($script:CmpCache.ContainsKey($key)) { return $script:CmpCache[$key] }
+    $b = Convert-BuildKo (Read-PobBuild ([IO.File]::ReadAllText($path)) $label)
+    $script:CmpCache[$key] = $b
+    $b
+}
+function Import-MyPob([string]$text) {
+    $text = $text.Trim()
+    if (-not $text) { throw '클립보드가 비어 있어요. POB에서 [Export] → [복사]한 코드를 먼저 복사해 주세요.' }
+    $xml = Get-PobXmlFromCode $text
+    $b = Read-PobBuild $xml '내 캐릭터'
+    [IO.File]::WriteAllText($MyPobFile, $xml, (New-Object Text.UTF8Encoding($false)))
+    $script:Cfg.CmpMe = 'clip'; Save-Cfg
+    "내 캐릭터를 넣었어요: $(Tr $b.Ascend) Lv $($b.Level)"
+}
+function Render-Compare {
+    $me = Get-MySource
+    $tgPath = Get-TargetPobPath $script:Cfg.Target
+    $o = '<div class="cmpv">'
+    # 위쪽: 내 캐릭터 고르기
+    $o += '<div class="card cmptop"><div class="zh">내 캐릭터</div><div class="cmprow">'
+    $src = @(Get-MySources)
+    if ($src.Count) {
+        $o += '<select class="zsel" style="max-width:520px" onchange="go(''app://cmpme/''+encodeURIComponent(this.value))">'
+        foreach ($s in $src) { $sel = ''; if ($me -and $s.Key -eq $me.Key) { $sel = ' selected' }; $o += "<option value=""$(Esc $s.Key)""$sel>$(Esc $s.Name)</option>" }
+        $o += '</select>'
+    } else { $o += '<span class="sub">아직 내 캐릭터가 없어요 →</span>' }
+    $o += "<a class=""btn go"" href=""javascript:go('app://cmpclip')"">클립보드에서 내 캐릭터 가져오기</a></div>"
+    $o += '<div class="sub" style="margin-top:6px">POB에서 [Import/Export Build] → 내 캐릭터 불러오기 → [Generate] → [Copy] 한 뒤 위 버튼을 누르세요. POB에 저장한 빌드도 목록에 나와요.</div>'
+    if ($script:CmpMsg) { $cls = 'impmsg'; if (-not $script:CmpMsg.Ok) { $cls += ' bad' }; $o += "<div class=""$cls"" style=""margin-top:8px"">$(Esc $script:CmpMsg.Text)</div>" }
+    $o += '</div>'
+
+    # 목표 전체 한눈에
+    $tgs = @(Get-ChildItem -LiteralPath $TargetsDir -Filter *.xml -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    $meB = $null
+    if ($me) { try { $meB = Read-BuildKo $me.Path '내 캐릭터' } catch { $o += "<div class=""note"">내 캐릭터를 읽지 못했어요: $(Esc $_.Exception.Message)</div>" } }
+    if ($meB -and $tgs.Count) {
+        $o += '<div class="card"><div class="zh">저장된 목표 빌드 한눈에 <span class="sub">(이름을 누르면 아래에 자세히)</span></div><table class="cmptbl"><thead><tr><th>목표 빌드</th><th>전직</th><th>메인 스킬</th><th>DPS</th><th>EHP (내 것 대비)</th><th>최저 원소 저항</th><th>없는 스킬</th><th>찍어야 할 주요 노드</th></tr></thead><tbody>'
+        $setM = @{}; foreach ($n in $meB.Nodes) { $setM[$n] = 1 }
+        $ehpM = $meB.Stats['TotalEHP']
+        foreach ($t in $tgs) {
+            try {
+                $b = Read-BuildKo $t.FullName $t.BaseName; $st = $b.Stats
+                $tn = Get-TreeNodes $b.TreeVersion
+                $missNot = @($b.Nodes | Where-Object { -not $setM.ContainsKey($_) } | ForEach-Object { Get-NodeInfo $tn $_ } | Where-Object { $_ -and $_.Kind -ne 'small' }).Count
+                $missSkill = @($b.Skills | Where-Object { $a = $_.Active; -not ($meB.Skills | Where-Object { $_.Active -eq $a }) }).Count
+                $ehp = $st['TotalEHP']; $ehpTxt = Format-Stat $ehp 'int'
+                if ($ehp -and $ehpM) { $ehpTxt += " <span class=""sub"">($('{0:N0}' -f ($ehp / $ehpM * 100))%)</span>" }
+                $res = @('FireResist', 'ColdResist', 'LightningResist' | ForEach-Object { $st[$_] } | Where-Object { $null -ne $_ })
+                $minRes = $null; if ($res.Count) { $minRes = ($res | Measure-Object -Minimum).Minimum }
+                $rc = ''; if ($null -ne $minRes) { if ($minRes -ge 75) { $rc = 'good' } else { $rc = 'bad' } }
+                $nodeTxt = "$($missNot)개"; if (-not $tn) { $nodeTxt = '<span class="sub">POB 업데이트 필요</span>' }
+                $cur = ''; if ($t.BaseName -eq ($script:Cfg.Target -replace '[\\/:*?"<>|]', ' ').Trim()) { $cur = ' class="cur"' }
+                $o += "<tr$cur><td><a href=""javascript:go('app://target/$([uri]::EscapeDataString($t.BaseName))')"">$(Esc $t.BaseName)</a></td><td>$(Esc $b.Ascend)</td><td>$(Esc $b.MainSkill)</td><td>$(Format-Stat $st['DPS'] 'int')</td><td>$ehpTxt</td><td class=""$rc"">$(Format-Stat $minRes 'pct')</td><td>$($missSkill)개</td><td>$nodeTxt</td></tr>"
+            } catch { $o += "<tr><td>$(Esc $t.BaseName)</td><td colspan=""7"" class=""bad"">읽기 실패: $(Esc $_.Exception.Message)</td></tr>" }
+        }
+        $o += '</tbody></table><div class="sub" style="margin-top:6px">DPS는 각 빌드의 메인 스킬 기준이라 스킬이 다르면 단순 비교가 어려워요.</div></div>'
+    }
+
+    # 자세히: 지금 고른 목표
+    if (-not $meB) { $o += '<div class="hero"><b>내 캐릭터를 먼저 넣어 주세요</b>POB 코드를 복사한 뒤 [클립보드에서 내 캐릭터 가져오기]</div>' }
+    elseif (-not $tgPath) {
+        $o += '<div class="hero"><b>지금 고른 목표는 POB 형식이 아니라서 수치 비교를 못 해요</b>게임 빌드 플래너 파일에는 DPS·저항 같은 계산 결과가 없어요.<br>poe.ninja의 <b>Import Code for Path of Building</b>으로 넣은 빌드(위 표)를 고르면 자세히 비교돼요.</div>'
+    } else {
+        try {
+            $tgB = Read-BuildKo $tgPath $script:Cfg.Target
+            $tgB.Label = $script:Cfg.Target
+            $html = New-Report $meB $tgB
+            $a = $html.IndexOf('<div class="wrap">'); $z = $html.LastIndexOf('</div></body>')
+            if ($a -ge 0 -and $z -gt $a) { $html = $html.Substring($a + 18, $z - $a - 18) }
+            $html = [regex]::Replace($html, '(?s)<nav>.*?</nav>', '')
+            $html = $html.Replace('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">', '<div class="pgrid">')
+            $html = $html.Replace('<h1>빌드 비교</h1>', "<h1>내 캐릭터 ↔ $(Esc $script:Cfg.Target)</h1>")
+            $o += "<div class=""rep"">$html</div>"
+        } catch { $o += "<div class=""note"">비교하지 못했어요: $(Esc $_.Exception.Message)</div>" }
+    }
+    $o + '</div>'
+}
+
+function Render-BuildTop {
+    $names = Get-TargetNames
+    $o = '<div class="bsel"><select onchange="go(''app://target/''+encodeURIComponent(this.value))">'
+    if (-not $names.Count) { $o += '<option value="">(따라할 빌드 없음)</option>' }
+    else {
+        if (-not $script:Cfg.Target) { $o += '<option value="" selected>따라할 빌드를 고르세요</option>' }
+        foreach ($n in $names) { $sel = ''; if ($n -eq $script:Cfg.Target) { $sel = ' selected' }; $o += "<option value=""$(Esc $n)""$sel>$(Esc $n)</option>" }
+    }
+    $lv = Get-CurLevel; $lvShow = '–'; if ($lv) { $lvShow = $lv }
+    $o += "</select><span class=""lvctl"">레벨 미리보기 Lv $lvShow<a href=""javascript:go('app://lvl/down')"">−</a><a href=""javascript:go('app://lvl/up')"">+</a><a href=""javascript:go('app://lvl/auto')"" title=""게임 레벨 따라가기"">↺</a></span>"
+    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; if ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
+    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
+    $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
+    $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
+    if ($script:ImportOpen) {
+        $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="POB 코드, pobb.in 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
+              "<a class=""btn go"" href=""javascript:go('app://import')"">추가</a><a class=""btn"" href=""javascript:go('app://importclip')"">클립보드에서 가져오기</a><a class=""btn bf"" href=""javascript:go('app://importbuild')"">다운로드한 플래너 파일 넣기</a></div>" +
+              (Help-Btn 'imp') + '</div>' +
+              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
+    }
+    if ($script:ImportMsg) {
+        $cls = 'impmsg'; if (-not $script:ImportMsg.Ok) { $cls += ' bad' }
+        $o += "<div class=""impwrap""><div class=""$cls"">$(Esc $script:ImportMsg.Text)</div></div>"
+    }
+
+    $g = $script:Guide
+    if ($script:Cfg.Target -and $g -and $g.Stages.Count) {
+        $si = Select-Stage $g $lv
+        $saved = $script:StageOverride; $script:StageOverride = -1; $auto = Select-Stage $g $lv; $script:StageOverride = $saved
+        $o += '<div class="steps">'
+        for ($i = 0; $i -lt $g.Stages.Count; $i++) {
+            $s = $g.Stages[$i]
+            $cls = 'step'
+            if ($i -lt $auto) { $cls += ' past' } elseif ($i -eq $auto) { $cls += ' cur' }
+            if ($i -eq $si -and $si -ne $auto) { $cls += ' view' }
+            $rng = ''; if ($s.Range) { $rng = "Lv $($s.Range[0])~$($s.Range[1])" }
+            $pb = ''
+            if ($i -eq $auto -and $s.Range -and $lv) {
+                $span = [Math]::Max(1, $s.Range[1] - $s.Range[0]); $pct = [Math]::Max(0, [Math]::Min(100, [Math]::Round(($lv - $s.Range[0]) / $span * 100)))
+                $pb = "<div class=""pb""><span style=""width:$pct%""></span></div>"
+            }
+            $tag = $i + 1; if ($i -eq $auto) { $tag = "$($i + 1) · 지금" } elseif ($i -eq $si) { $tag = "$($i + 1) · 보는 중" }
+            $o += "<a class=""$cls"" href=""javascript:go('app://stage/$i')"" title=""$(Esc $s.Title)""><div class=""n"">$tag · $rng</div><div class=""st"">$(Esc $s.Title)</div>$pb</a>"
+        }
+        $o += '</div>'
+        if ($script:StageOverride -ge 0) { $o += '<div style="padding:0 16px 10px"><a class="btn on" href="javascript:go(''app://stage/auto'')">← 내 레벨 단계로 돌아가기</a></div>' }
+    }
+    $o
+}
+
+function Render-GuideLines($lines) {
+    $s = ''; $inList = $false
+    foreach ($l in $lines) {
+        $t = $l.Trim()
+        $isLi = $t -match '^[-*]\s+(.+)$'
+        $txt = $t; if ($isLi) { $txt = $Matches[1] }
+        $body = Esc $txt
+        if ($body -match '^([^:：]{1,20})[:：]\s*(.+)$') { $body = "<span class=""k"">$($Matches[1]):</span> $($Matches[2])" }
+        if ($isLi) { if (-not $inList) { $s += '<ul>'; $inList = $true }; $s += "<li>$body</li>" }
+        else { if ($inList) { $s += '</ul>'; $inList = $false }; $s += "<p>$body</p>" }
+    }
+    if ($inList) { $s += '</ul>' }
+    $s
+}
+
+function Render-Build {
+    if ($script:Cfg.BView -eq 'cmp') { return "<div class=""col"" id=""c1"">$(Render-Compare)</div>" }
+    $g = $script:Guide
+    if (-not $script:Cfg.Target -or -not $g) {
+        return '<div class="col"><div class="hero"><b>따라할 빌드를 골라 주세요</b>위 목록에는 게임 빌드 플래너 파일, [+ 빌드 추가]로 넣은 POB 빌드,<br>목표빌드 폴더의 가이드 메모가 함께 나와요.</div></div>'
+    }
+    $err = ''; if ($g.Error) { $err = "<div class=""note"">$(Esc $g.Error)</div>" }
+    if (-not $g.Stages.Count) { return "<div class=""col"">$err<div class=""hero""><b>표시할 단계가 없어요</b></div></div>" }
+
+    $lv = Get-CurLevel
+    $si = Select-Stage $g $lv
+    $v = Get-StageView $g $si
+    $prev = $null; if ($si -gt 0) { $prev = Get-StageView $g ($si - 1) }
+    $p = $v.Pob
+    if ($script:Cfg.BView -eq 'tree') { return (Render-Tree $p $prev $v) }
+    $note = $err
+    if ($v.From) { $note += "<div class=""note"">이 단계는 파일 내용이 비어 있어서 <b>$(Esc $v.From)</b> 단계 구성을 대신 보여줘요. 세부 변경은 가이드 원문을 확인하세요.</div>" }
+
+    # ---- 1단: 스킬
+    $c1 = ''
+    if ($p -and $p.Skills.Count) {
+        $prevNames = @(); if ($prev -and $prev.Pob -and $prev.Pob -ne $p) { $prevNames = @($prev.Pob.Skills | ForEach-Object { $_.Active }) }
+        $curNames = @($p.Skills | ForEach-Object { $_.Active })
+        $rows = ''
+        foreach ($s in $p.Skills) {
+            $tag = ''; if ($prevNames.Count -and $prevNames -notcontains $s.Active) { $tag = '<span class="tag new">새로 추가</span>' }
+            $n = 0; $sup = ($s.Supports | ForEach-Object { $n++; "<span class=""chip""><span class=""i"">$n</span>$(Esc $_)</span>" }) -join ''
+            if (-not $sup) { $sup = '<span class="sub">서포트 없음</span>' }
+            $rows += "<div class=""sk""><div class=""an"">$(Esc $s.Active)$tag</div><div>$sup</div></div>"
+        }
+        foreach ($pn in $prevNames) { if ($curNames -notcontains $pn) { $rows += "<div class=""sk gone""><div class=""an"">$(Esc $pn)<span class=""tag gone"">이번 단계에서 뺌</span></div></div>" } }
+        $c1 += Card '스킬 · 서포트' "$($p.Skills.Count)개" $rows
+    } else { $c1 += Card '스킬 · 서포트' '' '<div class="empty">이 단계에는 스킬 정보가 없어요.</div>' }
+
+    # ---- 2단: 장비
+    $c2 = ''
+    if ($v.Items.Count) {
+        $prevBy = @{}; if ($prev) { foreach ($it in $prev.Items) { $prevBy[$it.Slot] = $it.Item.Name } }
+        $sorted = @($v.Items | Where-Object { $_.Slot -notmatch '^(Flask|Charm)' } | Sort-Object { $ix = [array]::IndexOf($SlotOrder, $_.Slot); if ($ix -lt 0) { 99 } else { $ix } })
+        $cells = ''
+        foreach ($it in $sorted) {
+            $x = $it.Item
+            $lbl = $it.Slot; if ($SlotKoShort.ContainsKey($it.Slot)) { $lbl = $SlotKoShort[$it.Slot] }
+            $chg = ''; if ($prevBy.Count -and $prevBy.ContainsKey($it.Slot) -and $prevBy[$it.Slot] -ne $x.Name -and -not $v.ItemFrom) { $chg = '<span class="tag chg">교체</span>' }
+            $mods = @($x.Mods | Where-Object { $_.Tag -notin 'enchant', 'rune' } | Select-Object -First 5 | ForEach-Object { $ko = Tr-Mod $_.Text; "<span title=""$(Esc $_.Text)"">$(Esc $ko)</span>" }) -join '<br>'
+            $bs = ''; if ($x.Base) { $bs = "<div class=""bs"">$(Esc (Tr $x.Base))</div>" }
+            $md = ''; if ($mods) { $md = "<div class=""md"">$mods</div>" }
+            $nm = Tr $x.Name; if (-not $nm) { $nm = '(이름 없음)' }
+            $cells += "<div class=""slot""><div class=""in $($x.Rarity)""><div class=""sl"">$lbl$chg</div><div class=""nm"">$(Esc $nm)</div>$bs$md</div></div>"
+        }
+        $right = "$($sorted.Count)칸"; if ($v.ItemFrom) { $right = "$(Esc $v.ItemFrom) 단계 장비 유지" }
+        $c2 += Card '장비' $right "<div class=""gear"">$cells</div>"
+    } else { $c2 += Card '장비' '' '<div class="empty">이 단계에는 장비 정보가 없어요.</div>' }
+
+    # ---- 3단: 지금 할 일 · 패시브 · 메모
+    $c3 = ''
+    $st = $v.Stage
+    $head = "<div style=""font-size:18px;font-weight:bold;color:#fff"">$(Esc $st.Title)</div>"
+    if ($st.Range) { $head += "<span class=""pill"">Lv $($st.Range[0])~$($st.Range[1])</span>" }
+    if ($si + 1 -lt $g.Stages.Count) {
+        $nx = $g.Stages[$si + 1]; $left = ''
+        if ($nx.Range -and $lv) { $gap = $nx.Range[0] - $lv; if ($gap -gt 0) { $left = " · <b>$($gap)레벨</b> 남음" } else { $left = ' · <b class="mid">지금 넘어가도 돼요</b>' } }
+        $at = ''; if ($nx.Range) { $at = "Lv $($nx.Range[0])에 " }
+        $head += "<div class=""sub"" style=""margin-top:6px"">다음: $at$(Esc $nx.Title)$left</div>"
+    } else { $head += '<div class="sub" style="margin-top:6px">마지막 단계예요.</div>' }
+    if ($g.Intro.Count) { $head += "<div class=""sub"" style=""margin-top:6px"">$(Esc ($g.Intro -join ' '))</div>" }
+    if ($g.Link) { $head += "<div style=""margin-top:8px""><a class=""btn"" href=""$(Esc $g.Link)"">가이드 원문 열기 ↗</a></div>" }
+    $c3 += Card '지금 단계' "$($si + 1) / $($g.Stages.Count)" $head
+    if ($st.Lines -and $st.Lines.Count) { $c3 += Card '가이드 메모' '' "<div class=""guide"">$(Render-GuideLines $st.Lines)</div>" }
+
+    if ($p -and -not $p.Nodes.Count -and $p.PSObject.Properties['PlannerPassives'] -and $p.PlannerPassives) {
+        $c3 += Card '패시브' "$($p.PlannerPassives)포인트" '<div class="sub" style="line-height:1.7">게임 안 패시브 트리 → [빌드 플래너]에서 이 빌드를 불러오면 찍을 위치가 표시돼요.</div>'
+    } elseif ($p -and $p.Nodes.Count) {
+        $tn = Get-TreeNodes $p.TreeVersion
+        if (-not $tn) { $c3 += Card '패시브' "$($p.Nodes.Count)포인트" '<div class="empty">이 트리 버전 데이터가 POB에 없어요. POB를 업데이트하면 노드 이름이 보여요.</div>' }
+        else {
+            $prevIds = @{}; if ($prev -and $prev.Pob -and $prev.Pob -ne $p) { foreach ($n in $prev.Pob.Nodes) { $prevIds[$n] = 1 } }
+            $infos = @($p.Nodes | ForEach-Object { Get-NodeInfo $tn $_ } | Where-Object { $_ -and $_.Kind -ne 'small' } | Sort-Object { @{ key = 0; asc = 1; not = 2 }[$_.Kind] }, Name)
+            $chips = ''
+            foreach ($n in $infos) {
+                $c = 'chip'; if ($n.Kind -eq 'key') { $c += ' key' } elseif ($n.Kind -eq 'asc') { $c += ' asc' }
+                if ($prevIds.Count -and -not $prevIds.ContainsKey($n.Id)) { $c += ' nw' }
+                $tip = (@($n.Stats -split ' / ' | ForEach-Object { Tr-Mod $_ }) -join ' / ')
+                $chips += "<span class=""$c"" title=""$(Esc $tip)"">$(Esc (Tr-Node $n.Id $n.Name))</span>"
+            }
+            $legend = '<div class="sub" style="margin-top:8px"><span class="chip key">키스톤</span><span class="chip asc">전직</span><span class="chip nw">이번 단계 새로 찍기</span> · 마우스를 올리면 효과가 보여요</div>'
+            $c3 += Card '패시브 주요 노드' "$($p.Nodes.Count)포인트" "<div class=""nodes"">$chips</div>$legend"
+        }
+    }
+    if ($g.Notes) { $c3 += Card 'POB 작성자 메모' '' "<div class=""notes"">$(Esc $g.Notes)</div>" }
+
+    "<div class=""col"" id=""c1"">$note$c1</div><div class=""col w2"" id=""c2"">$c2</div><div class=""col"" id=""c3"">$c3</div>"
+}
+
+# ---------------------------------------------------------------- 패시브 트리 (POB 트리 데이터 위치 계산 → 캔버스로 그림)
+$script:TreeLayout = @{}
+function Get-TreeLayout([string]$ver) {
+    $root = Join-Path $PobAppDir 'TreeData'
+    if (-not (Test-Path -LiteralPath $root)) { return $null }
+    $dir = $null
+    if ($ver) { $dir = Join-Path $root $ver; if (-not (Test-Path -LiteralPath (Join-Path $dir 'tree.json'))) { return $null } }
+    else {
+        $cand = Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -match '^\d+_\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'tree.json')) } |
+            Sort-Object { [int]($_.Name.Split('_')[0]) }, { [int]($_.Name.Split('_')[1]) } | Select-Object -Last 1
+        if (-not $cand) { return $null }; $dir = $cand.FullName
+    }
+    if ($script:TreeLayout.ContainsKey($dir)) { return $script:TreeLayout[$dir] }
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; $ser.RecursionLimit = 1000
+    $j = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $dir 'tree.json')))
+    $groups = $j['groups']; $nodes = $j['nodes']; $cst = $j['constants']
+    $radii = @($cst['orbitRadii']); $per = @($cst['skillsPerOrbit']); $angles = $cst['orbitAnglesByOrbit']
+    $pos = @{}; $sbN = New-Object Text.StringBuilder; $idx = @{}; $i = 0; $names = New-Object Text.StringBuilder; $starts = @(); $byName = @{}
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    foreach ($id in $nodes.Keys) {
+        $n = $nodes[$id]
+        if ($n['ascendancyName'] -or $null -eq $n['group'] -or $n['isProxy']) { continue }
+        $gi = [int]$n['group'] - 1; if ($gi -lt 0 -or $gi -ge $groups.Count -or -not $groups[$gi]) { continue }   # 그룹 번호는 1부터 시작
+        $gr = $groups[$gi]; $o = [int]$n['orbit']; $oi = [int]$n['orbitIndex']
+        $r = [double]$radii[$o]
+        $a = 0.0
+        if ($angles -and $o -lt $angles.Count -and $oi -lt @($angles[$o]).Count) { $a = [double]@($angles[$o])[$oi] } else { $a = 2 * [Math]::PI * $oi / [Math]::Max(1, [int]$per[$o]) }
+        $x = [double]$gr['x'] + $r * [Math]::Sin($a); $y = [double]$gr['y'] - $r * [Math]::Cos($a)
+        $tp = 0
+        if ($n['isKeystone']) { $tp = 2 } elseif ($n['isNotable']) { $tp = 1 } elseif ($n['isJewelSocket']) { $tp = 3 } elseif ($n['classesStart'] -or $n['classStartIndex'] -ne $null) { $tp = 4 }
+        if ($n['classesStart']) { $starts += [pscustomobject]@{ Id = [string]$id; Classes = @($n['classesStart']); X = $x; Y = $y } }
+        $nmEn = [string]$n['name']; if ($nmEn -and ($tp -eq 1 -or $tp -eq 2) -and -not $byName.ContainsKey($nmEn)) { $byName[$nmEn] = [string]$id }
+        if ($i) { [void]$sbN.Append(',') }
+        [void]$sbN.Append('[' + $id + ',' + [Math]::Round($x).ToString($inv) + ',' + [Math]::Round($y).ToString($inv) + ',' + $tp + ']')
+        $idx[[string]$id] = $i; $i++
+        if ($tp -eq 1 -or $tp -eq 2) {
+            $nm = Tr-Node ([string]$id) ([string]$n['name'])
+            [void]$names.Append('"' + $id + '":"' + ($nm -replace '\\', '' -replace '"', "'") + '",')
+        }
+    }
+    $sbE = New-Object Text.StringBuilder; $seen = @{}; $e = 0
+    foreach ($id in $nodes.Keys) {
+        if (-not $idx.ContainsKey([string]$id)) { continue }
+        foreach ($c in @($nodes[$id]['connections'])) {
+            if (-not $c) { continue }
+            $to = [string]$c['id']; if (-not $idx.ContainsKey($to)) { continue }
+            $a1 = $idx[[string]$id]; $b1 = $idx[$to]
+            $k = if ($a1 -lt $b1) { "$a1-$b1" } else { "$b1-$a1" }
+            if ($seen.ContainsKey($k)) { continue }; $seen[$k] = 1
+            if ($e) { [void]$sbE.Append(',') }; [void]$sbE.Append("[$a1,$b1]"); $e++
+        }
+    }
+    $js = 'var TN=[' + $sbN.ToString() + '];var TE=[' + $sbE.ToString() + '];var TNM={' + $names.ToString().TrimEnd(',') + '};'
+    $classes = @(foreach ($c in @($j['classes'])) { [pscustomobject]@{ Name = [string]$c['name']; Asc = @(@($c['ascendancies']) | ForEach-Object { [string]$_['name'] }) } })
+    $res = @{ Js = $js; Nodes = $nodes; Dir = $dir; Starts = $starts; Classes = $classes; ByName = $byName }
+    $script:TreeLayout[$dir] = $res
+    $res
+}
+
+# 트리 부가 정보: 시작 노드·직업, 주얼, 연결 없이 찍은 노드, 목걸이 부여, 무기 세트, 속성 선택
+$ClassKoFallback = @{ Warrior = '워리어'; Ranger = '레인저'; Huntress = '헌트리스'; Mercenary = '머서너리'; Druid = '드루이드'; Witch = '위치'; Sorceress = '소서리스'; Monk = '몽크'; Duelist = '듀얼리스트'; Shadow = '섀도우'; Marauder = '머라우더'; Templar = '템플러' }
+function Get-TreeExtras($p, $lay, $alloc) {
+    $nodes = $lay.Nodes
+    $al = @{}; foreach ($x in $alloc) { $al[[string]$x] = 1 }
+    $an = @(); foreach ($nm in @($p.Anoints)) { if ($lay.ByName.ContainsKey($nm)) { $id = $lay.ByName[$nm]; $an += $id; $al[$id] = 1 } }
+    $isStart = @{}; foreach ($s in $lay.Starts) { $isStart[$s.Id] = $s }
+    # 연결 (양쪽 방향)
+    $adj = @{}
+    foreach ($id in @($al.Keys + $isStart.Keys)) {
+        if (-not $nodes.ContainsKey($id)) { continue }
+        foreach ($c in @($nodes[$id]['connections'])) {
+            if (-not $c) { continue }; $to = [string]$c['id']
+            if (-not ($al.ContainsKey($to) -or $isStart.ContainsKey($to))) { continue }
+            if (-not $adj.ContainsKey($id)) { $adj[$id] = New-Object Collections.ArrayList }; [void]$adj[$id].Add($to)
+            if (-not $adj.ContainsKey($to)) { $adj[$to] = New-Object Collections.ArrayList }; [void]$adj[$to].Add($id)
+        }
+    }
+    $startId = $null
+    foreach ($s in $lay.Starts) { if ($al.ContainsKey($s.Id)) { $startId = $s.Id; break } }
+    if (-not $startId) { foreach ($s in $lay.Starts) { if ($adj.ContainsKey($s.Id) -and @($adj[$s.Id] | Where-Object { $al.ContainsKey($_) }).Count) { $startId = $s.Id; break } } }
+    # 직업 · 전직
+    $ascEn = ''
+    $ac = @($alloc | ForEach-Object { [string]$nodes[[string]$_]['ascendancyName'] } | Where-Object { $_ } | Group-Object | Sort-Object Count -Descending)
+    if ($ac.Count) { $ascEn = $ac[0].Name }
+    $clsEn = [string]$p.Class
+    if (-not $ascEn -and $p.Ascend) {
+        $ascEn = [string]$p.Ascend
+        if ($ascEn -match '^([A-Za-z]+?)(\d)$') { $c = @($lay.Classes | Where-Object { $_.Name -eq $Matches[1] }); $k = [int]$Matches[2]; if ($c.Count -and $c[0].Asc.Count -ge $k) { $clsEn = $c[0].Name; $ascEn = $c[0].Asc[$k - 1] } }
+    }
+    if (-not $clsEn -and $ascEn) { $c = @($lay.Classes | Where-Object { $_.Asc -contains $ascEn }); if ($c.Count) { $clsEn = $c[0].Name } }
+    if (-not $clsEn -and $startId) {
+        $cands = @($isStart[$startId].Classes); $known = @($cands | Where-Object { ($lay.Classes | ForEach-Object { $_.Name }) -contains $_ }); $unknown = @($cands | Where-Object { ($lay.Classes | ForEach-Object { $_.Name }) -notcontains $_ })
+        if ($ascEn -and $unknown.Count) { $clsEn = $unknown[0] } elseif ($known.Count) { $clsEn = $known[0] } elseif ($cands.Count) { $clsEn = $cands[0] }
+    }
+    $clsKo = ''; if ($clsEn) { $clsKo = Tr $clsEn; if ($clsKo -eq $clsEn -and $ClassKoFallback.ContainsKey($clsEn)) { $clsKo = $ClassKoFallback[$clsEn] } }
+    $ascKo = ''; if ($ascEn) { $ascKo = Tr $ascEn; if ($ascKo -eq $ascEn -and $ascEn -match '-') { $ascKo = (($ascEn -split '-') | ForEach-Object { if ($_.Length) { $_.Substring(0, 1).ToUpper() + $_.Substring(1) } }) -join ' ' } }
+    # 연결 없이 찍은 노드
+    $disc = @()
+    if ($startId) {
+        $seen = @{ $startId = 1 }; $q = New-Object Collections.Queue; $q.Enqueue($startId)
+        while ($q.Count) { $c = $q.Dequeue(); if ($adj.ContainsKey($c)) { foreach ($to in $adj[$c]) { if (-not $seen.ContainsKey($to) -and $al.ContainsKey($to)) { $seen[$to] = 1; $q.Enqueue($to) } } } }
+        $disc = @($al.Keys | Where-Object { -not $seen.ContainsKey($_) -and $nodes.ContainsKey($_) -and -not $nodes[$_]['ascendancyName'] -and $an -notcontains $_ })
+    }
+    # 주얼
+    $tj = New-Object Text.StringBuilder; $fromNothing = @()
+    foreach ($sid in @($p.Sockets.Keys)) {
+        $jw = $p.Sockets[$sid]; if (-not $jw) { continue }
+        $mods = @($jw.Mods | ForEach-Object { $tt = [string]$_.Text; if ($tt -match 'Passives in Radius of (.+?) can be Allocated') { $fromNothing += $Matches[1] }; Tr-Mod $tt }) -join '<br>'
+        $nm = $jw.Name; if (-not $nm) { $nm = $jw.Base }; $nm = Tr $nm; $bs = ''; if ($jw.Base -and $jw.Name) { $bs = Tr $jw.Base }
+        [void]$tj.Append('"' + $sid + '":["' + (($nm -replace '"', "'") -replace '\\', '') + '","' + $jw.Rarity + '","' + (($bs -replace '"', "'") -replace '\\', '') + '","' + (($mods -replace '"', "'") -replace '[\r\n]+', ' ' -replace '\\', '') + '"],')
+    }
+    $attr = New-Object Text.StringBuilder; foreach ($k in @($p.Attr.Keys)) { [void]$attr.Append('"' + $k + '":"' + $p.Attr[$k].Substring(0, 1) + '",') }
+    $tc = 'null'
+    if ($lay.Starts.Count) {
+        $cx = ($lay.Starts | Measure-Object X -Average).Average; $cy = ($lay.Starts | Measure-Object Y -Average).Average
+        $tc = '{x:' + [Math]::Round($cx) + ',y:' + [Math]::Round($cy) + ',a:"' + ($ascKo -replace '"', '') + '",c:"' + ($clsKo -replace '"', '') + '"}'
+    }
+    $js = 'var TSI=' + $(if ($startId) { $startId } else { 0 }) + ';var TC=' + $tc + ';var TD=[' + ($disc -join ',') + '];var TAN=[' + ($an -join ',') + '];var TW1=[' + (@($p.WS1) -join ',') + '];var TW2=[' + (@($p.WS2) -join ',') + '];var TJ={' + $tj.ToString().TrimEnd(',') + '};var TAT={' + $attr.ToString().TrimEnd(',') + '};var TSN="' + ($clsKo -replace '"', '') + '";'
+    $lg = ''
+    if ($tj.Length) { $lg += ' <span class="dot jw"></span>주얼' }
+    if ($disc.Count) { $lg += " <span class=""dot dc""></span>연결 없이 찍은 노드 $($disc.Count)개" }
+    if ($an.Count) { $lg += ' <span class="dot an"></span>목걸이 부여' }
+    if (@($p.WS1).Count -or @($p.WS2).Count) { $lg += ' <span class="dot w1"></span>무기 세트 I <span class="dot w2"></span>무기 세트 II' }
+    if ($p.Attr.Count) { $lg += ' · 속성 노드: <span style="color:#ff8a80">힘</span>/<span style="color:#7fdc8a">민첩</span>/<span style="color:#86a8ff">지능</span>' }
+    $nt = ''
+    if ($disc.Count) {
+        $why = '주얼이나 목걸이 효과로 트리에 연결하지 않고 찍은 노드예요.'
+        if ($fromNothing.Count) { $why = "<b>무에서(From Nothing)</b> 주얼 효과: <b>$(Esc (Tr-Node '' $fromNothing[0]))</b> 주변 노드는 연결 없이 찍을 수 있어요." }
+        $nt += "<div class=""sub"" style=""margin-top:4px""><span style=""color:#4fd1c5"">●</span> $why</div>"
+    }
+    if ($an.Count) { $nt += "<div class=""sub"" style=""margin-top:2px""><span style=""color:#ff7ad9"">●</span> 목걸이 부여: " + (($p.Anoints | ForEach-Object { Esc (Tr $_) }) -join ', ') + '</div>' }
+    if ($p.Missing) { $nt += "<div class=""sub"" style=""margin-top:2px"">플래너 파일의 노드 $($p.Missing)개는 지금 트리 데이터에 없어서 빠졌어요 (1.0에서 바뀐 노드일 수 있어요).</div>" }
+    [pscustomobject]@{ Js = $js; Legend = $lg; Notes = $nt; StartId = $startId; Disc = $disc; Class = $clsKo; Ascend = $ascKo }
+}
+
+function Render-Tree($p, $prev, $v) {
+    $lay = $null; if ($p) { $lay = Get-TreeLayout $p.TreeVersion }
+    if (-not $p -or -not $p.Nodes.Count) {
+        return '<div class="col"><div class="hero"><b>이 단계에는 패시브 정보가 없어요</b>POB 빌드나 패시브가 들어 있는 빌드 플래너 파일이면 트리가 보여요.</div></div>'
+    }
+    if (-not $lay) {
+        return "<div class=""col""><div class=""hero""><b>패시브 트리 데이터가 없어요</b>POB(Path of Building PoE2)를 실행해서 업데이트하면 트리 데이터($(Esc $p.TreeVersion))가 받아져요.</div></div>"
+    }
+    $nodes = $lay.Nodes
+    $alloc = @($p.Nodes | Where-Object { $nodes.ContainsKey([string]$_) })
+    $prevSet = @{}; if ($prev -and $prev.Pob -and $prev.Pob -ne $p) { foreach ($n in $prev.Pob.Nodes) { $prevSet[[string]$n] = 1 } }
+    $new = @(); if ($prevSet.Count) { $new = @($alloc | Where-Object { -not $prevSet.ContainsKey([string]$_) }) }
+    # 찍은 노드 정보(한글 이름·효과)
+    $info = New-Object Text.StringBuilder
+    $asc = @()
+    foreach ($id in $alloc) {
+        $n = $nodes[[string]$id]
+        $nm = Tr-Node ([string]$id) ([string]$n['name'])
+        $st = (@($n['stats']) | Where-Object { $_ } | ForEach-Object { Tr-Mod ([string]$_) }) -join '<br>'
+        if ($n['ascendancyName']) { if ($n['isNotable']) { $asc += $nm }; continue }
+        [void]$info.Append('"' + $id + '":["' + ($nm -replace '\\', '' -replace '"', "'") + '","' + (($st -replace '"', "'") -replace '[\r\n]+', ' ') + '"],')
+    }
+    $tx = Get-TreeExtras $p $lay $alloc
+    $data = $lay.Js + 'var TA=[' + (($alloc | ForEach-Object { $_ }) -join ',') + '];var TW=[' + ($new -join ',') + '];var TI={' + $info.ToString().TrimEnd(',') + '};var TV="' + (Esc $script:Cfg.TreeView) + '";' + $tx.Js
+    $mainCount = @($alloc | Where-Object { -not $nodes[[string]$_]['ascendancyName'] }).Count
+    $ascHtml = ''; if ($asc.Count) { $ascHtml = '<div class="tl2"><b>전직</b> ' + (($asc | ForEach-Object { "<span class=""chip asc"">$(Esc $_)</span>" }) -join '') + '</div>' }
+    $newTxt = ''; if ($prevSet.Count) { $newTxt = " · <span style=""color:#9aa6ff"">이번 단계 새로 $($new.Count)개</span>" }
+    @"
+<div class="col" id="treecol" style="padding:0;overflow:hidden;position:relative">
+<canvas id="cv" style="display:block;background:#0b0e13;border-radius:10px;cursor:grab"></canvas>
+<div class="tov">
+ <div style="font-weight:bold;color:#fff;font-size:15px">$(Esc $v.Stage.Title) · 패시브 $($mainCount)포인트$newTxt</div>
+ <div class="lg"><span class="dot a"></span>찍은 노드 <span class="dot w"></span>이번 단계 새로 찍기 <span class="dot k"></span>키스톤 <span class="dot n"></span>주요 노드 <span class="dot st"></span>시작 위치$($tx.Legend)</div>
+ $ascHtml$($tx.Notes)
+ <div style="margin-top:6px"><a class="btn" href="#" onclick="zoomBy(1.4);return false">확대 +</a><a class="btn" href="#" onclick="zoomBy(1/1.4);return false">축소 −</a><a class="btn" href="#" onclick="fitAlloc();return false">내 노드에 맞춤</a><a class="btn" href="#" onclick="fitAll();return false">전체 보기</a></div>
+ <div class="sub" style="margin-top:4px">마우스 휠: 확대·축소 · 드래그: 이동 · 노드에 마우스를 올리면 효과가 보여요</div>
+</div>
+<div id="tip" class="ttip"></div>
+</div>
+<script>$data
+$TreeJs
+</script>
+"@
+}
+
+$TreeJs = @'
+var cv,ctx,W,H,sc=0.05,ox=0,oy=0,A={},NW={},drag=null,hov=-1,saveT=null;
+var D={},AN={},W1={},W2={};
+function nodeColor(n,id,jw){if(NW[id])return '#f0b25e';if(D[id])return '#4fd1c5';if(AN[id])return '#ff7ad9';if(n[3]==3){if(!jw)return '#3a4a55';if(jw[1]=='UNIQUE')return '#e0873a';if(jw[1]=='RARE')return '#e8d36a';if(jw[1]=='MAGIC')return '#7fa2ff';return '#d9cfbf'}if(id==TSI)return '#7fd7ff';var at=TAT[id];if(at=='s')return '#e06c62';if(at=='d')return '#62c46f';if(at=='i')return '#6f93f2';if(n[3]==2)return '#ffb347';if(n[3]==1)return '#ffd27a';return '#e2bd63'}
+function initTree(){cv=document.getElementById('cv');if(!cv)return;ctx=cv.getContext('2d');for(var i=0;i<TA.length;i++)A[TA[i]]=1;for(i=0;i<TW.length;i++)NW[TW[i]]=1;
+ for(i=0;i<TD.length;i++)D[TD[i]]=1;for(i=0;i<TAN.length;i++){AN[TAN[i]]=1;A[TAN[i]]=1}for(i=0;i<TW1.length;i++)W1[TW1[i]]=1;for(i=0;i<TW2.length;i++)W2[TW2[i]]=1;if(TSI)A[TSI]=1;
+ sizeTree();var ok=false;if(TV){var p=TV.split(',');if(p.length==3){ox=+p[0];oy=+p[1];sc=+p[2];ok=sc>0}}if(!ok)fitAlloc();else draw();
+ cv.onmousedown=function(e){e=e||window.event;drag={x:e.clientX,y:e.clientY,ox:ox,oy:oy};cv.style.cursor='grabbing';return false};
+ document.onmousemove=function(e){e=e||window.event;if(drag){ox=drag.ox+(e.clientX-drag.x);oy=drag.oy+(e.clientY-drag.y);draw();return false}hover(e)};
+ document.onmouseup=function(){if(drag){drag=null;cv.style.cursor='grab';saveView()}};
+ cv.onmousewheel=function(e){e=e||window.event;var r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.wheelDelta>0?1.2:1/1.2);if(e.preventDefault)e.preventDefault();e.returnValue=false;return false};
+ window.onresize=function(){layout();sizeTree();draw()};}
+function sizeTree(){var m=document.getElementById('main'),c=document.getElementById('treecol');W=Math.max(300,c.clientWidth);H=Math.max(300,m.clientHeight-16);c.style.height=H+'px';cv.width=W;cv.height=H}
+function zoomAt(px,py,f){var ns=Math.max(0.008,Math.min(1.2,sc*f));ox=px-(px-ox)*ns/sc;oy=py-(py-oy)*ns/sc;sc=ns;draw();saveView()}
+function zoomBy(f){zoomAt(W/2,H/2,f)}
+function fitBox(x0,y0,x1,y1){var w=Math.max(800,x1-x0),h=Math.max(800,y1-y0);sc=Math.min(W/w,H/h)*0.85;ox=W/2-(x0+x1)/2*sc;oy=H/2-(y0+y1)/2*sc;draw();saveView()}
+function fitAll(){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(var i=0;i<TN.length;i++){var n=TN[i];if(n[1]<x0)x0=n[1];if(n[1]>x1)x1=n[1];if(n[2]<y0)y0=n[2];if(n[2]>y1)y1=n[2]}fitBox(x0,y0,x1,y1)}
+function fitAlloc(){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,c=0;if(TC){x0=x1=TC.x;y0=y1=TC.y}for(var i=0;i<TN.length;i++){var n=TN[i];if(!A[n[0]])continue;c++;if(n[1]<x0)x0=n[1];if(n[1]>x1)x1=n[1];if(n[2]<y0)y0=n[2];if(n[2]>y1)y1=n[2]}if(!c){fitAll();return}fitBox(x0,y0,x1,y1)}
+function saveView(){if(saveT)clearTimeout(saveT);saveT=setTimeout(function(){go('app://treeview/'+Math.round(ox)+','+Math.round(oy)+','+sc.toFixed(5))},600)}
+function draw(){if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b0e13';ctx.fillRect(0,0,W,H);
+ var i,n,a,b,X=function(v){return v*sc+ox},Y=function(v){return v*sc+oy};
+ ctx.lineWidth=Math.max(1,6*sc);ctx.strokeStyle='#232a36';ctx.beginPath();
+ for(i=0;i<TE.length;i++){a=TN[TE[i][0]];b=TN[TE[i][1]];if(A[a[0]]&&A[b[0]])continue;ctx.moveTo(X(a[1]),Y(a[2]));ctx.lineTo(X(b[1]),Y(b[2]))}ctx.stroke();
+ ctx.lineWidth=Math.max(2.5,14*sc);ctx.strokeStyle='#c9a24a';ctx.beginPath();
+ for(i=0;i<TE.length;i++){a=TN[TE[i][0]];b=TN[TE[i][1]];if(!(A[a[0]]&&A[b[0]]))continue;ctx.moveTo(X(a[1]),Y(a[2]));ctx.lineTo(X(b[1]),Y(b[2]))}ctx.stroke();
+ ctx.lineWidth=Math.max(2.5,14*sc);ctx.strokeStyle='#f0b25e';ctx.beginPath();
+ for(i=0;i<TE.length;i++){a=TN[TE[i][0]];b=TN[TE[i][1]];if(!(A[a[0]]&&A[b[0]])||!(NW[a[0]]||NW[b[0]]))continue;ctx.moveTo(X(a[1]),Y(a[2]));ctx.lineTo(X(b[1]),Y(b[2]))}ctx.stroke();
+ var R=[22,38,52,34,60];
+ for(var pass=0;pass<2;pass++){for(i=0;i<TN.length;i++){n=TN[i];var al=A[n[0]]?1:0;if(al!=pass)continue;var x=X(n[1]),y=Y(n[2]);if(x<-60||y<-60||x>W+60||y>H+60)continue;
+  var id=n[0],r=Math.max(n[3]==0?1.6:(n[3]==2?5:3.2),R[n[3]]*sc),jw=TJ[id];ctx.beginPath();
+  if(n[3]==3){var q=r*1.25;ctx.moveTo(x,y-q);ctx.lineTo(x+q,y);ctx.lineTo(x,y+q);ctx.lineTo(x-q,y);ctx.closePath()}else{ctx.arc(x,y,r,0,6.2832)}
+  if(al){ctx.fillStyle=nodeColor(n,id,jw)}
+  else{ctx.fillStyle=n[3]==2?'#6b4f2a':(n[3]==1?'#5e5244':(n[3]==3?'#2f5d5a':(n[3]==4?'#5b4b7a':'#2c3442')))}
+  ctx.fill();if(al&&(n[3]>=1||jw)){ctx.lineWidth=2;ctx.strokeStyle=(n[3]==3&&!jw)?'#9fb4c4':'#fff';ctx.stroke()}
+  if(al&&(W1[id]||W2[id])){ctx.beginPath();ctx.arc(x,y,r+Math.max(2,5*sc)+1,0,6.2832);ctx.lineWidth=Math.max(1.5,6*sc);ctx.strokeStyle=W1[id]?'#ff9b5e':'#5ec8ff';ctx.stroke()}
+  if(id==TSI){ctx.beginPath();ctx.arc(x,y,r+Math.max(5,14*sc),0,6.2832);ctx.lineWidth=Math.max(2,8*sc);ctx.strokeStyle='#7fd7ff';ctx.stroke()}
+  if(i==hov){ctx.beginPath();ctx.arc(x,y,r+2,0,6.2832);ctx.lineWidth=2;ctx.strokeStyle='#ffffff';ctx.stroke()}}}
+ if(TC){var cx=X(TC.x),cy=Y(TC.y),fs=Math.max(13,Math.min(46,520*sc));ctx.textAlign='center';ctx.fillStyle='rgba(127,215,255,0.10)';ctx.beginPath();ctx.arc(cx,cy,Math.max(30,1150*sc),0,6.2832);ctx.fill();
+  ctx.font='bold '+fs+'px "Malgun Gothic"';ctx.fillStyle='#e8f6ff';ctx.fillText(TC.a||TC.c||'',cx,cy+(TC.a&&TC.c?-fs*0.15:fs*0.35));
+  if(TC.a&&TC.c){ctx.font=Math.round(fs*0.55)+'px "Malgun Gothic"';ctx.fillStyle='#9fc9e0';ctx.fillText(TC.c,cx,cy+fs*0.75)}}
+ if(TSI){for(i=0;i<TN.length;i++){if(TN[i][0]!=TSI)continue;var sx=X(TN[i][1]),sy=Y(TN[i][2]);ctx.font='bold 13px "Malgun Gothic"';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#0b0e13';var lab='시작'+(TSN?' · '+TSN:'');ctx.strokeText(lab,sx,sy+Math.max(22,80*sc));ctx.fillStyle='#7fd7ff';ctx.fillText(lab,sx,sy+Math.max(22,80*sc));break}}
+ if(sc>0.045){ctx.font='bold '+(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';for(i=0;i<TN.length;i++){n=TN[i];var j2=TJ[n[0]];if(!j2||!A[n[0]])continue;var jx=X(n[1]),jy=Y(n[2]);if(jx<0||jy<0||jx>W||jy>H)continue;ctx.lineWidth=3;ctx.strokeStyle='#0b0e13';ctx.strokeText(j2[0],jx,jy+Math.max(16,60*sc));ctx.fillStyle=j2[1]=='UNIQUE'?'#f0a060':'#f0e08a';ctx.fillText(j2[0],jx,jy+Math.max(16,60*sc))}}
+ if(sc>0.045){ctx.font=(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';
+  for(i=0;i<TN.length;i++){n=TN[i];if(n[3]!=1&&n[3]!=2)continue;var al2=A[n[0]];if(!al2&&sc<0.09)continue;var x2=X(n[1]),y2=Y(n[2]);if(x2<0||y2<0||x2>W||y2>H)continue;var nm=TNM[n[0]];if(!nm)continue;
+   ctx.fillStyle=al2?(NW[n[0]]?'#c7ccff':'#ffe3a3'):'#968a78';ctx.fillText(nm,x2,y2-Math.max(8,R[n[3]]*sc)-4)}}}
+function hover(e){if(!cv)return;var r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,tip=document.getElementById('tip');
+ if(mx<0||my<0||mx>W||my>H){if(hov!=-1){hov=-1;tip.style.display='none';draw()}return}
+ var best=-1,bd=14*14;for(var i=0;i<TN.length;i++){var n=TN[i],dx=n[1]*sc+ox-mx,dy=n[2]*sc+oy-my,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i}}
+ if(best!=hov){hov=best;draw()}
+ if(best<0){tip.style.display='none';return}var id=TN[best][0],inf=TI[id],nm=inf?inf[0]:(TNM[id]||'일반 노드'),st=inf?inf[1]:'',jw=TJ[id],ex='';
+ if(id==TSI){nm='시작 위치'+(TSN?' · '+TSN:'')}
+ if(TN[best][3]==3){nm=jw?jw[0]:'주얼 슬롯';if(jw){st=(jw[2]?'<span style="color:#a09482">'+jw[2]+'</span><br>':'')+jw[3]}else if(A[id]){st='빈 주얼 슬롯'}}
+ if(D[id])ex+='<div style="color:#4fd1c5;margin-top:3px">주얼·목걸이 효과로 연결 없이 찍은 노드</div>';if(AN[id])ex+='<div style="color:#ff7ad9;margin-top:3px">목걸이 부여로 찍힘</div>';
+ if(W1[id])ex+='<div style="color:#ff9b5e;margin-top:3px">무기 세트 I 전용</div>';if(W2[id])ex+='<div style="color:#5ec8ff;margin-top:3px">무기 세트 II 전용</div>';
+ if(TAT[id])ex+='<div style="margin-top:3px">속성 선택: '+({s:'힘',d:'민첩',i:'지능'})[TAT[id]]+'</div>';
+ tip.innerHTML='<b>'+nm+'</b>'+(A[id]?(NW[id]?' <span style="color:#9aa6ff">· 이번 단계 새로</span>':' <span style="color:#ffd27a">· 찍음</span>'):'')+(st?'<div style="margin-top:3px;color:#d9cfbf">'+st+'</div>':'')+ex;
+ tip.style.display='block';tip.style.left=Math.min(mx+16,W-300)+'px';tip.style.top=Math.min(my+16,H-80)+'px'}
+if(window.attachEvent){window.attachEvent('onload',initTree)}else{window.addEventListener('load',initTree)}
+'@
+
+# ---------------------------------------------------------------- 질문하기 (Claude Code로 질문, 게임 상황 자동 첨부)
+$ClaudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+if (-not (Test-Path -LiteralPath $ClaudeExe)) { $c = Get-Command claude -ErrorAction SilentlyContinue; if ($c) { $ClaudeExe = $c.Source } }
+$ChatDir = Join-Path $PanelDir '채팅'
+$ChatFile = Join-Path $ChatDir '채팅기록.json'
+$script:Chat = New-Object Collections.ArrayList
+$script:AskProc = $null; $script:AskOut = $null; $script:AskErr = $null; $script:AskStart = $null
+try {
+    if (Test-Path -LiteralPath $ChatFile) {
+        $saved = Get-Content -LiteralPath $ChatFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($m in @($saved.Messages)) { [void]$script:Chat.Add([pscustomobject]@{ Role = $m.Role; Text = $m.Text; Time = $m.Time }) }
+        $script:ChatSession = [string]$saved.Session; $script:ChatStarted = [bool]$saved.Started
+    }
+} catch {}
+if (-not $script:ChatSession) { $script:ChatSession = [guid]::NewGuid().ToString(); $script:ChatStarted = $false }
+
+function Save-Chat {
+    try {
+        if (-not (Test-Path -LiteralPath $ChatDir)) { New-Item -ItemType Directory -Path $ChatDir | Out-Null }
+        $keep = @($script:Chat | Select-Object -Last 60)
+        @{ Session = $script:ChatSession; Started = $script:ChatStarted; Messages = $keep } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $ChatFile -Encoding UTF8
+    } catch {}
+}
+
+$ChatSystem = @'
+너는 패스 오브 엑자일 2(PoE2) 게임 도우미야. 플레이어는 한국 카카오 서버에서 게임을 하면서 보조 모니터의 POEEUNE 패널로 짧게 질문해.
+- 한국어로, 게임 한국어판 공식 용어를 써. 결론부터 말하고 보통 3~8줄로 짧게 답해. 게임하면서 읽는 거라 장황하면 안 돼.
+- 질문 앞의 [게임 상황]은 패널이 게임 로그와 따라하는 빌드에서 자동으로 붙인 정보야. 그걸 근거로 구체적으로 답해.
+- 1.0 버전은 2026년 12월 12일에 막 출시돼서 바뀐 내용이 많아. 확실하지 않은 수치나 사실은 추측하지 말고 모른다고 하거나 확인 방법을 알려줘. 필요하면 웹 검색을 써도 돼.
+- 표나 긴 머리말 없이, 필요하면 "- " 목록과 **굵게** 정도만 써.
+'@
+
+function Get-GameContext {
+    $L = New-Object Collections.ArrayList
+    $lv = Get-CurLevel
+    if ($script:Char.Name) { [void]$L.Add("캐릭터: $($script:Char.Name) ($($script:Char.Class)) Lv $lv") } elseif ($lv) { [void]$L.Add("캐릭터 레벨: $lv") }
+    if ($script:Area) {
+        $a = $script:Area; $act = ''; if ($a.Act) { $act = " · 액트 $($a.Act)" }
+        [void]$L.Add("현재 지역: $($a.Name)$act · 몬스터 레벨 $($script:AreaLevel) · 이 지역에서 $(if ($script:AreaSince) { [int]((Get-Date) - $script:AreaSince).TotalMinutes } else { 0 })분")
+    }
+    $rs = Get-RunStart
+    if ($rs -ge 0) { [void]$L.Add("캠페인 진행 시간: $(Fmt-Span ((Get-Date) - $script:Visits[$rs].Time)) · 이번 실행 사망 $(Get-Deaths)회") }
+    $g = $script:Guide
+    if ($script:Cfg.Target -and $g -and $g.Stages.Count) {
+        $si = Select-Stage $g $lv; $v = Get-StageView $g $si; $st = $v.Stage
+        $rng = ''; if ($st.Range) { $rng = " (Lv $($st.Range[0])~$($st.Range[1]))" }
+        [void]$L.Add("따라하는 빌드: $($script:Cfg.Target) · 지금 단계 $($si + 1)/$($g.Stages.Count): $($st.Title)$rng")
+        if ($si + 1 -lt $g.Stages.Count) { $nx = $g.Stages[$si + 1]; $at = ''; if ($nx.Range) { $at = " (Lv $($nx.Range[0])부터)" }; [void]$L.Add("다음 단계: $($nx.Title)$at") }
+        $p = $v.Pob
+        if ($p -and $p.Skills.Count) {
+            [void]$L.Add('스킬 구성: ' + ((@($p.Skills) | ForEach-Object { $sup = ''; if ($_.Supports.Count) { $sup = ' [' + ($_.Supports -join ', ') + ']' }; "$($_.Active)$sup" }) -join ' / '))
+        }
+        if ($v.Items.Count) {
+            $gear = @($v.Items | Where-Object { $_.Slot -notmatch '^(Flask|Charm)' } | ForEach-Object {
+                $lbl = $_.Slot; if ($SlotKoShort.ContainsKey($_.Slot)) { $lbl = $SlotKoShort[$_.Slot] }
+                $m = @($_.Item.Mods | Select-Object -First 3 | ForEach-Object { Tr-Mod $_.Text }) -join ', '
+                $mm = ''; if ($m) { $mm = " ($m)" }
+                "$($lbl): $(Tr $_.Item.Name)$mm" })
+            [void]$L.Add('빌드 장비: ' + ($gear -join ' / '))
+        }
+        if ($p -and $p.Nodes.Count) {
+            $tn = Get-TreeNodes $p.TreeVersion
+            if ($tn) {
+                $nk = @($p.Nodes | ForEach-Object { Get-NodeInfo $tn $_ } | Where-Object { $_ -and $_.Kind -ne 'small' } | ForEach-Object { Tr-Node $_.Id $_.Name })
+                [void]$L.Add("패시브: $($p.Nodes.Count)포인트 · 주요 노드: " + (($nk | Select-Object -First 40) -join ', '))
+            }
+        }
+        if ($st.Lines -and $st.Lines.Count) { [void]$L.Add('가이드 메모: ' + ($st.Lines -join ' ')) }
+    } else { [void]$L.Add('따라하는 빌드: 아직 고르지 않음') }
+    if ($script:Area -and $script:Area.Act) {
+        $left = @($script:Rewards | Where-Object { $_.Act -eq $script:Area.Act -and $script:Cfg.Checks -notcontains $_.Id } | ForEach-Object { "$($_.Where) $($_.T) → $($_.R)" })
+        if ($left.Count) { [void]$L.Add("이번 액트에서 아직 체크 안 한 영구 보상: " + ($left -join ' / ')) }
+    }
+    $L -join "`n"
+}
+
+function Quote-Arg([string]$s) { $s = $s -replace '"', "'"; if ($s.EndsWith('\')) { $s += ' ' }; '"' + $s + '"' }
+
+function Start-Ask([string]$q) {
+    if ($script:AskProc) { return }
+    [void]$script:Chat.Add([pscustomobject]@{ Role = 'user'; Text = $q; Time = (Get-Date).ToString('HH:mm') })
+    if (-not (Test-Path -LiteralPath $ClaudeExe)) {
+        [void]$script:Chat.Add([pscustomobject]@{ Role = 'err'; Text = 'Claude Code(claude.exe)를 찾지 못했어요.'; Time = (Get-Date).ToString('HH:mm') })
+        Save-Chat; Push-Answer; return
+    }
+    if (-not (Test-Path -LiteralPath $ChatDir)) { New-Item -ItemType Directory -Path $ChatDir | Out-Null }
+    $prompt = "[게임 상황]`n" + (Get-GameContext) + "`n`n[질문]`n" + $q
+    $sess = if ($script:ChatStarted) { "--resume $($script:ChatSession)" } else { "--session-id $($script:ChatSession)" }
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $ClaudeExe
+    $psi.Arguments = '-p ' + (Quote-Arg $prompt) + ' --model sonnet --output-format text --tools WebSearch --allowedTools WebSearch --append-system-prompt ' + (Quote-Arg $ChatSystem) + ' ' + $sess
+    $psi.WorkingDirectory = $ChatDir
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Text.Encoding]::UTF8; $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
+    try {
+        $script:AskProc = [Diagnostics.Process]::Start($psi)
+        $script:AskOut = $script:AskProc.StandardOutput.ReadToEndAsync()
+        $script:AskErr = $script:AskProc.StandardError.ReadToEndAsync()
+        $script:AskStart = Get-Date
+        $askTimer.Start()
+    } catch {
+        $script:AskProc = $null
+        [void]$script:Chat.Add([pscustomobject]@{ Role = 'err'; Text = "질문을 보내지 못했어요: $($_.Exception.Message)"; Time = (Get-Date).ToString('HH:mm') })
+        Save-Chat; Push-Answer
+    }
+}
+
+function Format-Answer([string]$t) {
+    $out = @()
+    foreach ($l in ($t.Trim() -split '\r?\n')) {
+        $x = Esc $l
+        $x = [regex]::Replace($x, '\*\*(.+?)\*\*', '<b>$1</b>')
+        $x = [regex]::Replace($x, '`([^`]+)`', '<b>$1</b>')
+        $x = [regex]::Replace($x, '\[([^\]]+)\]\((https?://[^)\s]+)\)', '<a href="$2" style="color:#9aa6ff">$1</a>')
+        if ($x -match '^\s*#{1,4}\s*(.+)$') { $x = "<b>$($Matches[1])</b>" }
+        elseif ($x -match '^\s*[-*]\s+(.+)$') { $x = "• $($Matches[1])" }
+        $out += $x
+    }
+    ($out -join '<br>') -replace '(<br>){3,}', '<br><br>'
+}
+
+function Render-Msg($m) {
+    switch ($m.Role) {
+        'user' { "<div class=""msg me""><div class=""bub"">$(Esc $m.Text)</div></div>" }
+        'ai'   { "<div class=""msg ai""><div class=""bub"">$(Format-Answer $m.Text)</div><div class=""mt"">$(Esc $m.Time)</div></div>" }
+        default { "<div class=""msg ai""><div class=""bub err"">$(Esc $m.Text)</div></div>" }
+    }
+}
+
+# 답이 오면 화면 전체를 다시 그리지 않고 대화창에만 붙임 (입력 중인 글자 보호)
+function Push-Answer {
+    $m = $script:Chat[$script:Chat.Count - 1]
+    try { if ($wb -and $wb.Document) { [void]$wb.Document.InvokeScript('addAnswer', @((Render-Msg $m))) } } catch {}
+}
+
+function Poll-Ask {
+    if (-not $script:AskProc) { $askTimer.Stop(); return }
+    $done = $script:AskProc.HasExited -and $script:AskOut.IsCompleted
+    $tooLong = ((Get-Date) - $script:AskStart).TotalSeconds -gt 150
+    if (-not $done -and -not $tooLong) { return }
+    $askTimer.Stop()
+    if ($tooLong -and -not $script:AskProc.HasExited) {
+        try { $script:AskProc.Kill() } catch {}
+        [void]$script:Chat.Add([pscustomobject]@{ Role = 'err'; Text = '답이 너무 오래 걸려서 멈췄어요. 다시 물어봐 주세요.'; Time = (Get-Date).ToString('HH:mm') })
+    } else {
+        $txt = ''; try { $txt = $script:AskOut.Result.Trim() } catch {}
+        $err = ''; try { $err = $script:AskErr.Result.Trim() } catch {}
+        if ($script:AskProc.ExitCode -eq 0 -and $txt) {
+            $script:ChatStarted = $true
+            [void]$script:Chat.Add([pscustomobject]@{ Role = 'ai'; Text = $txt; Time = (Get-Date).ToString('HH:mm') })
+        } else {
+            $why = $err; if (-not $why) { $why = $txt }; if (-not $why) { $why = "종료 코드 $($script:AskProc.ExitCode)" }
+            if ($why -match '(?i)limit|usage|rate') { $why = "사용량 한도에 걸린 것 같아요. 초기화된 뒤 다시 물어봐 주세요. ($why)" }
+            if ($why -match '(?i)login|auth|unauthori') { $why = "Claude 로그인이 필요해요. 터미널에서 claude 를 한 번 실행해 로그인해 주세요. ($why)" }
+            [void]$script:Chat.Add([pscustomobject]@{ Role = 'err'; Text = $why; Time = (Get-Date).ToString('HH:mm') })
+        }
+    }
+    $script:AskProc = $null
+    Save-Chat
+    Push-Answer
+}
+
+function Render-Chat {
+    if (-not $script:Cfg.ChatOpen) { return '' }
+    $msgs = (@($script:Chat | Select-Object -Last 40) | ForEach-Object { Render-Msg $_ }) -join ''
+    if (-not $msgs) { $msgs = '<div class="sub" style="padding:10px 4px;line-height:1.7">게임 상황(레벨·지역·빌드 단계·스킬·장비·패시브)이 질문에 자동으로 붙어요. 짧게 물어보세요.</div>' }
+    $pending = ''
+    if ($script:AskProc) { $pending = "<div class=""msg ai"" id=""pend""><div class=""bub""><span class=""dots"">생각 중</span> <span data-since=""$(To-Ms $script:AskStart)""></span></div></div>" }
+    $quick = @('지금 뭐 하면 돼?', '다음에 찍을 패시브는?', '장비에서 제일 먼저 바꿀 건?', '이 지역 조심할 거 있어?', '저항이나 방어 부족한 거 있어?')
+    $qh = ($quick | ForEach-Object { "<a class=""qk"" href=""#"" onclick=""ask('$_');return false"">$_</a>" }) -join ''
+    $draft = Esc $script:Draft
+@"
+<div id="chat"><div class="chh"><b>질문하기</b><span class="sub"> · Claude가 답해요</span><span style="float:right"><a class="btn" href="javascript:go('app://chat/new')">새 대화</a><a class="btn" href="javascript:go('app://chat/toggle')">닫기</a></span></div>
+<div id="msgs">$msgs$pending</div>
+<div class="qks">$qh</div>
+<div class="inp"><textarea id="q" rows="2" placeholder="질문 입력 후 Enter (줄바꿈은 Shift+Enter)" onkeydown="return qkey(event)">$draft</textarea><a class="send" href="#" onclick="send();return false">보내기</a></div>
+</div>
+"@
+}
+
+$ChatJs = @'
+var busy=false;
+function scrollMsgs(){var m=document.getElementById('msgs');if(m)m.scrollTop=m.scrollHeight}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function ask(t){if(!t||busy)return;var m=document.getElementById('msgs');if(!m)return;busy=true;
+ m.innerHTML+='<div class="msg me"><div class="bub">'+esc(t)+'</div></div><div class="msg ai" id="pend"><div class="bub"><span class="dots">생각 중</span> <span data-since="'+new Date().getTime()+'"></span></div></div>';scrollMsgs();
+ go('app://ask/'+encodeURIComponent(t))}
+function send(){var q=document.getElementById('q');if(!q)return;var t=q.value.replace(/^\s+|\s+$/g,'');if(!t)return;q.value='';ask(t);q.focus()}
+function qkey(e){e=e||window.event;if(e.keyCode==13&&!e.shiftKey){send();return false}return true}
+function addAnswer(h){var p=document.getElementById('pend');if(p)p.parentNode.removeChild(p);var m=document.getElementById('msgs');if(m){m.innerHTML+=h;scrollMsgs()}busy=false}
+function getDraft(){var q=document.getElementById('q');if(!q)return '';return (document.activeElement==q?'1':'0')+q.value}
+function chatInit(){scrollMsgs();if(document.getElementById('pend'))busy=true;if(window.QF){var q=document.getElementById('q');if(q){q.focus();try{var r=q.createTextRange();r.collapse(false);r.select()}catch(e){}}}}
+if(window.attachEvent){window.attachEvent('onload',chatInit)}else{window.addEventListener('load',chatInit)}
+'@
+
+$ChatCss = @'
+#chat{position:absolute;right:0;bottom:0;width:440px;background:#15120f;border-left:1px solid #322b23;display:flex;flex-direction:column}
+.chh{padding:10px 12px;border-bottom:1px solid #322b23;font-size:14px;color:#fff}
+#msgs{flex:1 1 0%;overflow-y:auto;padding:10px 12px;scrollbar-face-color:#3a3229;scrollbar-track-color:#15120f;scrollbar-arrow-color:#706657}
+.msg{margin:6px 0;overflow:hidden}
+.msg .bub{display:inline-block;max-width:92%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.6;word-break:break-all}
+.msg.me{text-align:right}.msg.me .bub{background:#45311a;color:#fff;text-align:left}
+.msg.ai .bub{background:#221e19;color:#efe7da}
+.msg .bub.err{background:#3d1717;color:#fecaca}
+.msg .mt{font-size:10px;color:#706657;margin:2px 4px}
+.dots{color:#9aa6ff}
+.qks{padding:6px 10px 0;border-top:1px solid #322b23}
+.qk{display:inline-block;font-size:12px;padding:3px 9px;margin:0 4px 6px 0;border-radius:12px;background:#221e19;border:1px solid #40372d;color:#d9cfbf}
+.qk:hover{border-color:#e8a04a;color:#fff}
+.inp{display:flex;padding:6px 10px 10px}
+.inp textarea{flex:1 1 0%;resize:none;background:#100e0c;color:#fff;border:1px solid #40372d;border-radius:8px;padding:7px 9px;font-family:"Malgun Gothic";font-size:13px}
+.send{margin-left:6px;align-self:stretch;display:flex;align-items:center;padding:0 14px;border-radius:8px;background:#b06a22;color:#fff;font-weight:bold}
+@media (max-width:1100px){ #chat{width:100%;left:0} }
+'@
+
+function Render-Page {
+    $body = if ($script:Cfg.Tab -eq 'build') { Render-Build } elseif ($script:Cfg.Tab -eq 'price') { Render-Price } else { Render-Act }
+    $bc = ''; if ($script:Cfg.ChatOpen) { $bc = ' class="chaton"' }
+    $qf = 'false'; if ($script:QFocus) { $qf = 'true' }
+    "<!DOCTYPE html><html><head><meta http-equiv=""X-UA-Compatible"" content=""IE=edge""><meta charset=""utf-8""><style>$PanelCss$ChatCss</style><script>$PanelJs`nvar QF=$qf;`n$ChatJs</script></head><body$bc>$(Render-Top)<div id=""main"">$body</div>$(Render-Chat)</body></html>"
+}
+
+# ================================================================ 테스트 모드
+if ($Test) {
+    if ($TestBuildFile) { Import-PlannerFile; "import: ok=$($script:ImportMsg.Ok) $($script:ImportMsg.Text)"; "target now: $($script:Cfg.Target) stages=$($script:Guide.Stages.Count)"; return }
+    if ($TestImport) { $code = [IO.File]::ReadAllText($TestImport); if ($TestImportUrl) { Import-Build $TestImportUrl $code } else { Import-Build $code }; "import: ok=$($script:ImportMsg.Ok) $($script:ImportMsg.Text)"; "target now: $($script:Cfg.Target) stages=$($script:Guide.Stages.Count)"; return }
+    if ($TestLog) { $script:Cfg.LogPath = $TestLog; $script:Cfg.Char = ''; $script:Cfg.MyChars = @(); $script:Cfg.PerChar = @{}; $script:Cfg.Target = '빌드A'; $script:Cfg.Checks = @('a1_beira') }
+    Initialize-Log
+    "mine: " + ((@($script:Chars.Values | Where-Object { $_.Level -and (Test-MyChar $_.Name) } | Sort-Object { $_.Seen }) | ForEach-Object { "$($_.Name)/$($_.Class)/Lv$($_.Level)" }) -join ' | ')
+    "others: " + ((@($script:Chars.Values | Where-Object { $_.Level -and -not (Test-MyChar $_.Name) }) | ForEach-Object { $_.Name }) -join ', ')
+    "game cfg: " + ($script:GameCfgChars -join ', ')
+    $show = { "  active=$($script:Cfg.Char) Lv$($script:Char.Level) mine=[$($script:Cfg.MyChars -join ',')] target=$($script:Cfg.Target) checks=[$($script:Cfg.Checks -join ',')] runstart=$(Get-RunStart) myVisits=$(@($script:Visits | Where-Object { Test-Mine $_ } | ForEach-Object { $_.Id }) -join ',') deaths=$(Get-Deaths)" }
+    "after load:"; & $show
+    if ($TestLog -and (Test-Path -LiteralPath "$TestLog.more")) {
+        $script:SessionStart = (Get-Date).AddYears(-5)
+        foreach ($blk in ([IO.File]::ReadAllText("$TestLog.more", [Text.Encoding]::UTF8) -split '(?m)^----\s*(.*)$')) {
+            if ($blk -match '^\s*!(\w+)\s*(.*)$') { $c = $Matches[1]; $a = $Matches[2].Trim()
+                if ($c -eq 'pick') { Switch-Char $a } elseif ($c -eq 'target') { $script:Cfg.Target = $a } elseif ($c -eq 'check') { $script:Cfg.Checks = @($script:Cfg.Checks) + $a }
+                "! $c $a"; & $show; continue }
+            if (-not $blk.Trim()) { continue }
+            [IO.File]::AppendAllText($TestLog, ($blk.Trim() + "`n"), (New-Object Text.UTF8Encoding($false)))
+            [void](Poll-Log); "+ " + (($blk.Trim() -split "`n" | ForEach-Object { $_ -replace '^.*\] : ', '' -replace '^.*Generating level (\d+) area "([^"]+)".*$', 'area $2' }) -join ' / '); & $show
+        }
+    }
+    Wait-Fetches
+    if ($TestMap) {
+        $script:Area = Get-AreaInfo $TestMap
+        $zv = Get-ZoneView; "zone: ch=$($zv.Ch.Title) idx=$($zv.Ch.Idx) map=$($zv.MapId) next=$($zv.Next.Title) hi=$($zv.Hi -join ',')"
+        [void](Get-MapData $zv.MapId); Wait-Fetches
+        foreach ($h in @($zv.Hi)) { [void](Get-MapData $h) }
+        $md = Get-MapData $zv.MapId; "map: $($md.Name) objs=$($md.Objs.Count) icons=$($md.Icons.Count) pathPts=$($md.Path.PointCount)"
+        $bmp = Draw-Map $md 760 0 (Get-MapXf $zv.MapId) $zv.Hi $false; $bmp.Save((Join-Path $TestOut "map_$TestMap.png")); $bmp.Dispose()
+        $ob = Draw-OverlayBitmap $zv 420 $true
+        $bg = New-Object Drawing.Bitmap(($ob.Width + 80), ($ob.Height + 80)); $gg = [Drawing.Graphics]::FromImage($bg); $gg.Clear([Drawing.Color]::FromArgb(255, 70, 90, 60)); $gg.DrawImage($ob, 40, 40, $ob.Width, $ob.Height); $gg.Dispose()
+        $bg.Save((Join-Path $TestOut "overlay_$TestMap.png")); $bg.Dispose(); $ob.Dispose()
+    }
+    if ($Target) { $script:Cfg.Target = $Target; $script:Guide = Get-GuideData $Target }
+    if ($TestPrice) {
+        Wait-Fetches
+        foreach ($pf in ($TestPrice -split ';')) {
+            $txt = [IO.File]::ReadAllText($pf, [Text.Encoding]::UTF8)
+            $ok = Start-PriceCheck $txt; "price start: $ok"
+            $it = $script:PC.Item; "  parsed: lang=$($it.Lang) rarity=$($it.Rarity) name=$($it.Name) base=$($it.Base) ilvl=$($it.Ilvl) stack=$($it.Stack) mods=$($it.Mods.Count) kind=$($script:PC.Kind)"
+            foreach ($m in $it.Mods) { "    $($m.Type) $($m.Id) v=$($m.Value) | $($m.Text)" }
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            while ($script:PC.Stage -notin 'done', 'error' -and $sw.Elapsed.TotalSeconds -lt 60) { [void](Step-PriceCheck); Start-Sleep -Milliseconds 200 }
+            "  stage=$($script:PC.Stage) msg=$($script:PC.Msg) total=$($script:PC.Total) url=$($script:PC.Url)"
+            if ($script:PC.Result) { "  prices: " + (($script:PC.Result.Prices | ForEach-Object { "$($_.Amt) $($_.Cur)" }) -join ', ') }
+            $pb = Draw-PriceBitmap $script:PC; $pb.Save((Join-Path $TestOut ("price_" + [IO.Path]::GetFileNameWithoutExtension($pf) + ".png"))); $pb.Dispose()
+        }
+        $script:Cfg.Tab = 'price'
+        [IO.File]::WriteAllText((Join-Path $TestOut 'panel_price.html'), (Render-Page), (New-Object Text.UTF8Encoding($true)))
+        return
+    }
+    if ($TestMyPob) { $MyPobFile = $TestMyPob; $script:Cfg.CmpMe = 'clip'; $script:Cfg.BView = 'cmp'; $script:Cfg.Tab = 'build' }
+    if ($TestTree) {
+        foreach ($st in $script:Guide.Stages) {
+            $p = $st.Pob; if (-not $p -or -not $p.Nodes.Count) { "stage $($st.Title): no nodes"; continue }
+            $lay = Get-TreeLayout $p.TreeVersion; $nodes = $lay.Nodes
+            $al = @{}; foreach ($x in $p.Nodes) { $al[[string]$x] = 1 }
+            $missing = @($p.Nodes | Where-Object { -not $nodes.ContainsKey([string]$_) })
+            $adj = @{}; foreach ($id in $al.Keys) { if (-not $nodes.ContainsKey($id)) { continue }; foreach ($c in @($nodes[$id]['connections'])) { if ($c) { $to = [string]$c['id']; if ($al.ContainsKey($to)) { if (-not $adj[$id]) { $adj[$id] = @() }; $adj[$id] += $to; if (-not $adj[$to]) { $adj[$to] = @() }; $adj[$to] += $id } } } }
+            $starts = @($nodes.Keys | Where-Object { $nodes[$_]['classesStart'] })
+            $seen = @{}; $q = New-Object Collections.Queue; foreach ($s in $starts) { $seen[$s] = 1; $q.Enqueue($s) }
+            while ($q.Count) { $c = $q.Dequeue(); foreach ($to in @($adj[$c])) { if ($to -and -not $seen.ContainsKey($to)) { $seen[$to] = 1; $q.Enqueue($to) } } }
+            $disc = @($al.Keys | Where-Object { $nodes.ContainsKey($_) -and -not $seen.ContainsKey($_) -and -not $nodes[$_]['ascendancyName'] })
+            "stage $($st.Title): ver=$($p.TreeVersion) alloc=$($p.Nodes.Count) plannerPassives=$($p.PlannerPassives) notInTree=$($missing.Count) disconnected=$($disc.Count) startAlloc=$(@($starts | Where-Object { $al.ContainsKey($_) }) -join ',')"
+            foreach ($d in ($disc | Select-Object -First 25)) { $n = $nodes[$d]; "   $d $($n['name']) notable=$([bool]$n['isNotable']) jewel=$([bool]$n['isJewelSocket']) attr=$([bool]$n['isAttribute']) unlock=$($n['unlockConstraint']) conns=$(@($n['connections']).Count) allocNeighbors=$(@($adj[$d]).Count)" }
+        }
+        return
+    }
+    if ($TestLevel) { $script:ManualLevel = $TestLevel }
+    "log: $($script:Cfg.LogPath)"; "char: $($script:Char.Name) $($script:Char.Class) Lv$($script:Char.Level)"; "area: $($script:Area.Id) $($script:Area.Name) Lv$($script:AreaLevel)"; "visits: $($script:Visits.Count)"
+    Set-Content -LiteralPath (Join-Path $TestOut 'context.txt') -Value (Get-GameContext) -Encoding UTF8
+    $tabs = @('act', 'build', 'tree', 'chat'); if ($TestMyPob) { $tabs += 'cmp' }
+    foreach ($tab in $tabs) {
+        $script:Cfg.ChatOpen = ($tab -eq 'chat'); if ($tab -eq 'chat') { $tab = 'build_chat' }
+        $script:Cfg.Tab = $tab; $script:Cfg.BView = 'info'; $script:ImportOpen = ($tab -eq 'build'); if ($tab -eq 'build_chat') { $script:Cfg.Tab = 'build' }; if ($tab -eq 'tree') { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'tree'; $script:Cfg.TreeView = '' }; if ($tab -eq 'cmp') { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'cmp' }
+        $f = Join-Path $TestOut "panel_$tab.html"
+        [IO.File]::WriteAllText($f, (Render-Page), (New-Object Text.UTF8Encoding($true)))
+        $f
+    }
+    return
+}
+
+# ================================================================ 창
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+
+# IE11 엔진으로 표시 (기본은 IE7 모드라 화면이 깨짐)
+try {
+    $exe = [IO.Path]::GetFileName([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
+    $k = 'HKCU:\Software\Microsoft\Internet Explorer\Main\FeatureControl\FEATURE_BROWSER_EMULATION'
+    if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+    Set-ItemProperty -Path $k -Name $exe -Value 11001 -Type DWord
+} catch {}
+
+$form = New-Object Windows.Forms.Form
+$form.Text = 'POEEUNE'
+$form.BackColor = [Drawing.Color]::FromArgb(16, 14, 12)
+$form.TopMost = [bool]$script:Cfg.TopMost
+$form.StartPosition = 'Manual'
+
+$form.MinimumSize = New-Object Drawing.Size(420, 420)
+$form.Icon = [Drawing.SystemIcons]::Information
+
+# 기본 위치: 보조 모니터(없으면 주 모니터). 창 모드 크기는 기억해 둔 값, 없으면 오른쪽 끝 세로 패널.
+$screens = [Windows.Forms.Screen]::AllScreens
+$scr = $screens | Where-Object { -not $_.Primary } | Select-Object -First 1
+if (-not $scr) { $scr = [Windows.Forms.Screen]::PrimaryScreen }
+$wa = $scr.WorkingArea
+$defaultBounds = New-Object Drawing.Rectangle(($wa.Right - 560), $wa.Top, 560, $wa.Height)
+$normal = $defaultBounds
+if ($null -ne $script:Cfg.X -and $null -ne $script:Cfg.Y -and $script:Cfg.H -and $script:Cfg.W) {
+    $cand = New-Object Drawing.Rectangle([int]$script:Cfg.X, [int]$script:Cfg.Y, [int]$script:Cfg.W, [int]$script:Cfg.H)
+    foreach ($s in $screens) { if ($s.WorkingArea.IntersectsWith($cand)) { $normal = $cand } }
+}
+$form.Bounds = $normal
+if ($null -eq $script:Cfg.Fill) { $script:Cfg.Fill = ($screens.Count -gt 1) }   # 처음 실행: 모니터가 2개면 보조 모니터를 꽉 채우고, 1개면 오른쪽 세로 패널로
+if ($script:Cfg.Fill) { $form.WindowState = 'Maximized' }
+$script:IsFilled = [bool]$script:Cfg.Fill
+
+$wb = New-Object Windows.Forms.WebBrowser
+$wb.Dock = 'Fill'; $wb.ScriptErrorsSuppressed = $true; $wb.IsWebBrowserContextMenuEnabled = $false; $wb.AllowWebBrowserDrop = $false
+$form.Controls.Add($wb)
+
+# 다시 그릴 때 각 칸의 스크롤 위치 유지
+$script:Scroll = @{}
+function Update-View {
+    try { foreach ($id in 'main', 'c0', 'cm', 'c1', 'c2', 'c3') { $el = $wb.Document.GetElementById($id); if ($el) { $script:Scroll[$id] = $el.ScrollTop } } } catch {}
+    # 질문 입력 중이던 글자와 커서 위치 보존
+    try { if ($wb.Document -and $wb.Document.GetElementById('q')) { $d = [string]$wb.Document.InvokeScript('getDraft'); if ($d) { $script:QFocus = ($d[0] -eq '1'); $script:Draft = $d.Substring(1) } } } catch {}
+    $wb.DocumentText = Render-Page
+}
+$wb.Add_DocumentCompleted({
+    if ($script:FocusImp) { $script:FocusImp = $false; try { $wb.Document.GetElementById('imp').Focus() } catch {} }
+    try { foreach ($id in @($script:Scroll.Keys)) { $el = $wb.Document.GetElementById($id); if ($el -and $script:Scroll[$id] -gt 0) { $el.ScrollTop = $script:Scroll[$id] } } } catch {}
+})
+
+# 최대화/복원 상태가 바뀌면 버튼 글자를 맞춰 줌 (제목 표시줄로 바꿔도 반영)
+$form.Add_Resize({
+    $f = ($form.WindowState -eq 'Maximized')
+    if ($form.WindowState -ne 'Minimized' -and $f -ne $script:IsFilled) { $script:IsFilled = $f; $script:Cfg.Fill = $f; if ($wb.Document) { Update-View } }
+})
+
+function Queue-Command([string]$u) {
+    if ($u -notmatch '^app://([^/]+)/?(.*)$') { return }
+    $script:PendingCmd = @($Matches[1], [Uri]::UnescapeDataString($Matches[2]))
+    $cmdTimer.Start()
+}
+# 화면 클릭 → 페이지 제목을 'cmd|번호|app://...'로 바꿈 → 여기서 받아 처리 (IE 내장 브라우저에서 가장 확실한 방법)
+$wb.Add_DocumentTitleChanged({
+    $tt = $wb.DocumentTitle
+    if ($tt -match '^cmd\|\d+\|(.+)$') { Queue-Command $Matches[1] }
+})
+$wb.Add_Navigating({
+    param($s, $e)
+    $u = $e.Url.OriginalString
+    if ($u -eq 'about:blank') { return }
+    $e.Cancel = $true
+    if ($u -match '^https?://') { Start-Process $u; return }
+    Queue-Command $u
+})
+
+# 클릭 처리는 탐색 이벤트가 끝난 뒤에 (이벤트 안에서 화면을 바꾸면 불안정함)
+$cmdTimer = New-Object Windows.Forms.Timer
+$cmdTimer.Interval = 30
+$cmdTimer.Add_Tick({
+    $cmdTimer.Stop()
+    if (-not $script:PendingCmd) { return }
+    $cmd = $script:PendingCmd[0]; $arg = $script:PendingCmd[1]; $script:PendingCmd = $null
+        try {
+            if ($cmd -eq 'treeview') { $script:Cfg.TreeView = $arg; return }
+            if ($cmd -eq 'ask') { $script:Draft = ''; Start-Ask $arg; return }   # 화면은 JS가 이미 바꿔 둠
+            if ($cmd -eq 'chat') {
+                if ($arg -eq 'new') { if (-not $script:AskProc) { $script:Chat.Clear(); $script:ChatSession = [guid]::NewGuid().ToString(); $script:ChatStarted = $false; Save-Chat } }
+                else { $script:Cfg.ChatOpen = -not $script:Cfg.ChatOpen; $script:QFocus = [bool]$script:Cfg.ChatOpen }
+                Save-Cfg; Update-View; return
+            }
+            switch ($cmd) {
+                'bview'  { $script:Cfg.BView = $arg; $script:Scroll = @{} }
+                'importopen' { $script:ImportOpen = -not $script:ImportOpen; $script:ImportMsg = $null; if ($script:ImportOpen) { $script:FocusImp = $true } }
+                'import' {
+                    $val = ''; try { $val = [string]$wb.Document.GetElementById('imp').GetAttribute('value') } catch {}
+                    $clip = ''; if ($val -match 'poe\.ninja') { try { $clip = [Windows.Forms.Clipboard]::GetText() } catch {} }
+                    Import-Build $val $clip
+                }
+                'importbuild' { Import-PlannerFile }
+                'cmpme' { $script:Cfg.CmpMe = $arg; $script:CmpMsg = $null }
+                'cmpclip' {
+                    $clip = ''; try { $clip = [Windows.Forms.Clipboard]::GetText() } catch {}
+                    try { $script:CmpMsg = @{ Ok = $true; Text = (Import-MyPob $clip) } } catch { $script:CmpMsg = @{ Ok = $false; Text = $_.Exception.Message } }
+                }
+                'importclip' {
+                    $clip = ''; try { $clip = [Windows.Forms.Clipboard]::GetText() } catch {}
+                    $val = ''; try { $val = [string]$wb.Document.GetElementById('imp').GetAttribute('value') } catch {}
+                    if ($val -match '^https?://(?:www\.)?poe\.ninja/') { Import-Build $val $clip } else { Import-Build $clip }
+                }
+                'char'   {
+                    if ($arg -eq '__others') { $script:Cfg.ShowOthers = -not $script:Cfg.ShowOthers }
+                    elseif ($arg -eq '__forget') {
+                        $gone = $script:Cfg.Char
+                        $next = @($script:Chars.Values | Where-Object { $_.Level -and $_.Name -ne $gone -and (Test-MyChar $_.Name) } | Sort-Object { $_.Seen } | Select-Object -Last 1)
+                        if ($next.Count) {
+                            Switch-Char $next[0].Name
+                            $script:Cfg.MyChars = @($script:Cfg.MyChars | Where-Object { $_ -ne $gone }); $script:Cfg.NotMine = @($script:Cfg.NotMine) + $gone
+                            [void]$script:Cfg.PerChar.Remove($gone)
+                        }
+                    } else { Switch-Char $arg; $script:Cfg.ShowOthers = $false }
+                    $script:Scroll = @{}
+                }
+                'tab'    { $script:Cfg.Tab = $arg; $script:Scroll = @{} }
+                'guide'  {
+                    $aidNow = ''; if ($script:Area) { $aidNow = $script:Area.Id }
+                    if ($arg -eq 'auto') { $script:GuidePick = -1 }
+                    elseif ($script:AG) {
+                        $cur = Get-GuideChapter; $ci = -1; if ($cur) { $ci = $cur.Idx }
+                        if ($arg -eq 'prev') { $ni = [Math]::Max(0, $ci - 1) } elseif ($arg -eq 'next') { $ni = [Math]::Min($script:AG.Count - 1, $ci + 1) } else { $ni = [int]$arg }
+                        $script:GuidePick = $ni; $script:GuidePickArea = $aidNow
+                        $nc = $script:AG[$ni]; if ($nc.Regions.Count) { [void](Get-MapData $nc.Regions[0]) }
+                    }
+                }
+                'mapxf'  {
+                    $zv = Get-ZoneView; $mid = $zv.MapId
+                    if ($mid) {
+                        $xf = Get-MapXf $mid; $r = $xf.Rot; $fx = $xf.FX; $fy = $xf.FY
+                        switch ($arg) { 'fx' { $fx = -not $fx } 'fy' { $fy = -not $fy } 'rl' { $r = ($r + 270) % 360 } 'rr' { $r = ($r + 90) % 360 } 'reset' { $r = 0; $fx = $false; $fy = $false } }
+                        if ($r -eq 0 -and -not $fx -and -not $fy) { [void]$script:Cfg.MapXf.Remove($mid) } else { $script:Cfg.MapXf[$mid] = "$r,$([int]$fx),$([int]$fy)" }
+                    }
+                }
+                'ov'     {
+                    if ($arg -eq 'toggle') { $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false }
+                    elseif ($arg -eq 'text') { $script:Cfg.OvText = -not $script:Cfg.OvText }
+                    elseif ($arg -like 'pos:*') { $script:Cfg.OvPos = $arg.Substring(4) }
+                    elseif ($arg -eq 'size:+') { $script:Cfg.OvSize = [Math]::Min(900, [int]$script:Cfg.OvSize + 60) }
+                    elseif ($arg -eq 'size:-') { $script:Cfg.OvSize = [Math]::Max(240, [int]$script:Cfg.OvSize - 60) }
+                    elseif ($arg -eq 'alpha:+') { $script:Cfg.OvAlpha = [Math]::Round([Math]::Min(1.0, [double]$script:Cfg.OvAlpha + 0.1), 1); if ($script:PcOv -and $script:PcOv.Visible) { Show-PricePopup } }
+                    elseif ($arg -eq 'alpha:-') { $script:Cfg.OvAlpha = [Math]::Round([Math]::Max(0.2, [double]$script:Cfg.OvAlpha - 0.1), 1); if ($script:PcOv -and $script:PcOv.Visible) { Show-PricePopup } }
+                }
+                'update' {
+                    $bat = Join-Path (Split-Path -Parent $PanelDir) 'POEEUNE.bat'
+                    if (Test-Path -LiteralPath $bat) { Start-Process -FilePath $bat -WorkingDirectory (Split-Path -Parent $bat); $form.Close() }
+                }
+                'help'   { if ($script:HelpOpen.ContainsKey($arg)) { $script:HelpOpen.Remove($arg) } else { $script:HelpOpen[$arg] = 1 } }
+                'price'  {
+                    if ($arg -eq 'toggle') { $script:Cfg.PriceOn = -not $script:Cfg.PriceOn; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber(); if ($script:Cfg.PriceOn) { Prefetch-TradeData } }
+                    elseif ($arg -eq 'popup') { $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } }
+                    elseif ($arg -like 'srv:*') { $script:Cfg.TradeServer = $arg.Substring(4) }
+                    elseif ($arg -like 'league:*') { $v = $arg.Substring(7).Trim(); if ($v) { $script:Cfg.TradeLeague = $v } }
+                    elseif ($arg -eq 'open') { if ($script:PC -and $script:PC.Url) { Start-Process $script:PC.Url } }
+                    elseif ($arg -eq 'clear') { $script:PCHist.Clear(); $script:PC = $null }
+                }
+                'target' { $script:Cfg.TreeView = ''; $script:Cfg.Target = $arg; $script:StageOverride = -1; $script:Guide = Get-GuideData $arg; $script:Scroll = @{} }
+                'fill'   {
+                    if ($form.WindowState -eq 'Maximized') { $form.WindowState = 'Normal' }
+                    else { $form.WindowState = 'Maximized' }
+                    $script:IsFilled = ($form.WindowState -eq 'Maximized'); $script:Cfg.Fill = $script:IsFilled
+                }
+                'stage'  { if ($arg -eq 'auto') { $script:StageOverride = -1 } else { $script:StageOverride = [int]$arg } }
+                'check'  { if ($script:Cfg.Checks -contains $arg) { $script:Cfg.Checks = @($script:Cfg.Checks | Where-Object { $_ -ne $arg }) } else { $script:Cfg.Checks = @($script:Cfg.Checks) + $arg } }
+                'topmost' { $script:Cfg.TopMost = -not $script:Cfg.TopMost; $form.TopMost = [bool]$script:Cfg.TopMost }
+                'lvl'    {
+                    $cur = Get-CurLevel
+                    if ($arg -eq 'up') { $script:ManualLevel = [Math]::Min(100, [Math]::Max(1, $cur) + 1) }
+                    elseif ($arg -eq 'down') { $script:ManualLevel = [Math]::Max(1, $cur - 1) }
+                    else { $script:ManualLevel = 0 }
+                }
+                'reload' { $script:FetchFail = @{}; $script:NoMap = @{}; $script:MapCache = @{}; $script:MapImg = @{}; Init-ZoneGuide; $script:AreaNames = Load-AreaNames; $script:Rewards = @(Load-Rewards); $script:Guide = Get-GuideData $script:Cfg.Target; Initialize-Log }
+                'openfolder' { Start-Process explorer.exe $TargetsDir }
+                'logpick' {
+                    $dlg = New-Object Windows.Forms.OpenFileDialog
+                    $dlg.Filter = '게임 로그 (*.txt)|*.txt'; $dlg.Title = 'POE2 logs 폴더의 KakaoClient.txt 또는 Client.txt'
+                    if ($dlg.ShowDialog() -eq 'OK') { $script:Cfg.LogPath = $dlg.FileName; Initialize-Log }
+                }
+            }
+            Save-Cfg
+            Update-View
+            Update-Overlay -Force
+        } catch { [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'POEEUNE') }
+})
+
+$askTimer = New-Object Windows.Forms.Timer
+$askTimer.Interval = 300
+$askTimer.Add_Tick({ try { Poll-Ask } catch { $askTimer.Stop(); $script:AskProc = $null } })
+
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 1000
+$timer.Add_Tick({
+    try {
+        if (-not $script:Cfg.LogPath -and ((Get-Date) - $script:LogSearchAt).TotalSeconds -ge 5) { $script:LogSearchAt = Get-Date; $lp = Find-GameLog; if ($lp) { $script:Cfg.LogPath = $lp; Save-Cfg; Initialize-Log; Update-View } }
+        Check-Update
+        $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
+        $changed = Poll-Log
+        if ($changed -and $oldLv -ne "$($script:Char.Name)|$($script:Char.Level)" -and $script:ManualLevel -gt 0) { $script:ManualLevel = 0 }
+        if (Poll-Fetches) { $changed = $true }
+        if ($changed) { Update-View }
+        Update-Overlay
+    } catch {}
+})
+# 게임 위 지도 단축키 (Ctrl+Shift+M)
+$ovTimer = New-Object Windows.Forms.Timer
+$ovTimer.Interval = 150
+$ovTimer.Add_Tick({
+    try { if ($script:Ov -and $script:Ov.HotkeyHits -ne $script:OvHits) { $script:OvHits = $script:Ov.HotkeyHits; $script:OvHidden = -not $script:OvHidden; Update-Overlay -Force } } catch {}
+    try { if (Poll-Price) { Update-View } } catch {}
+    try { Poll-OvKeys } catch {}
+})
+
+$form.Add_FormClosing({
+    $timer.Stop(); $askTimer.Stop(); $ovTimer.Stop(); if ($script:AskProc) { try { $script:AskProc.Kill() } catch {} }
+    if ($script:Ov) { try { $script:Ov.Close(); $script:Ov.Dispose() } catch {} }
+    if ($script:PcOv) { try { $script:PcOv.Close(); $script:PcOv.Dispose() } catch {} }
+    if ($script:Http) { try { $script:Http.Dispose() } catch {} }
+    $b = $form.Bounds; if ($form.WindowState -ne 'Normal') { $b = $form.RestoreBounds }
+    if ($b.Width -gt 0) { $script:Cfg.X = $b.X; $script:Cfg.Y = $b.Y; $script:Cfg.W = $b.Width; $script:Cfg.H = $b.Height }
+    $script:Cfg.Fill = ($form.WindowState -eq 'Maximized')
+    Save-Cfg
+})
+
+$form.Add_Shown({ Initialize-Log; Init-Overlay; Update-View; $timer.Start(); $ovTimer.Start(); Update-Overlay -Force })
+
+if ($SelfTestLog) {
+    # 개발용: 화면의 링크/버튼을 실제 클릭처럼 눌러 보고(click 이벤트) 상태를 기록
+    $script:Steps = New-Object Collections.Queue
+    foreach ($u in @('tab/build', 'bview/tree', 'ZOOM', 'stage/3', 'bview/info', 'SELECT', 'stage/0', 'lvl/down', 'stage/auto', 'fill', 'fill', 'tab/act', 'check/a1_beira', 'check/a1_beira', 'done')) { $script:Steps.Enqueue($u) }
+    if ($env:PANEL_OVTEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'AREA:G1_4', 'OVSNAP', 'HOTKEY', 'OVSTATE', 'HOTKEY', 'OVSTATE', 'CLICKTEXT:좌우 반전', 'OVSNAP', 'CLICKTEXT:초기화', 'CLICKTEXT:▶', 'OVSTATE', 'SNAP', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_BFTEST) { $script:Steps.Clear(); foreach ($u in @('tab/build', 'importopen', 'CLICKTEXT:다운로드한 플래너 파일 넣기', 'SNAP', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_IMPTEST) { $script:Steps.Clear(); foreach ($u in @('tab/build', 'importopen', 'CLICKTEXT:클립보드에서 가져오기', 'importopen', 'SETIMP:https://poe.ninja/poe2/builds/standard/character/Babalao-2774/NoGrimFeast', 'CLICKTEXT:추가', 'SNAP', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_UITEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'SNAPN:ui_act', 'help/zone', 'help/ov', 'SNAPN:ui_act_help', 'tab/price', 'help/price', 'SNAPN:ui_price_help', 'tab/build', 'help/imp', 'SNAPN:ui_build_help', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_KEYTEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'KEY:9', 'OVQ', 'KEY:9', 'OVQ', 'KEY:11', 'KEY:11', 'KEY:10', 'KEY:12', 'KEY:12', 'tab/price', 'SNAPN:price_theme', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_F2TEST) { $script:Steps.Clear(); foreach ($u in @('tab/price', 'CLIPCHECK', 'F2', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'CLIPCHECK', 'SNAPN:f2_live', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_PRICETEST) { $script:Steps.Clear(); foreach ($u in @('tab/price', 'CLIP:uniq', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'PCSNAP', 'SNAPN:price_live', 'CLIP:cur', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'SNAPN:price_live2', 'tab/build', 'bview/cmp', 'SNAPN:cmp_live', 'bview/info', 'tab/act', 'SNAPN:act_live', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_CHARTEST) { $cn = @($env:PANEL_CHARTEST -split ','); $script:Steps.Clear(); foreach ($u in @('tab/act', "CHAR:$($cn[0])", 'CHAR:__others', 'SNAP', 'CHAR:__others', "CHAR:$($cn[-1])", 'done')) { $script:Steps.Enqueue($u) } }
+    if ($ChatTest) { $script:Steps.Clear(); foreach ($u in @('tab/build', 'chat/toggle', 'TYPE', 'reload', 'ASK', 'WAIT', 'SNAP', 'chat/new', 'chat/toggle', 'done')) { $script:Steps.Enqueue($u) } }
+    $st = New-Object Windows.Forms.Timer; $st.Interval = 1500
+    $st.Add_Tick({
+        if ($script:Steps.Peek() -eq 'WAIT' -and $script:AskProc) { Add-Content -Path $SelfTestLog -Value "  waiting $([int]((Get-Date) - $script:AskStart).TotalSeconds)s" -Encoding UTF8; return }
+        $u = $script:Steps.Dequeue()
+        $state = "tab=$($script:Cfg.Tab) target=$($script:Cfg.Target) lv=$(Get-CurLevel) stage=$($script:StageOverride) checks=$($script:Cfg.Checks -join ',') state=$($form.WindowState) char=$($script:Cfg.Char) imp=$($script:ImportOpen) msg=$($script:ImportMsg.Text)"
+        Add-Content -Path $SelfTestLog -Value "$u | before: $state" -Encoding UTF8
+        if ($u -eq 'done') { $st.Stop(); $form.Close(); return }
+        try {
+            if ($u -like 'CLICKTEXT:*') {
+                $want = $u.Substring(10); $hit = $null; foreach ($el in $wb.Document.GetElementsByTagName('a')) { if ($el.InnerText -eq $want) { $hit = $el; break } }
+                if ($hit) { [void]$hit.InvokeMember('click') } else { Add-Content -Path $SelfTestLog -Value "  (no link: $want)" -Encoding UTF8 }
+            } elseif ($u -like 'SETIMP:*') {
+                $el = $wb.Document.GetElementById('imp'); if ($el) { $el.SetAttribute('value', $u.Substring(7)) } else { Add-Content -Path $SelfTestLog -Value '  (no input box)' -Encoding UTF8 }
+            } elseif ($u -like 'CHAR:*') {
+                $val = $u.Substring(5)
+                [void]$wb.Document.InvokeScript('eval', @("var s=document.getElementsByTagName('select')[0]; for(var i=0;i<s.options.length;i++){ if(s.options[i].value=='$val'){ s.selectedIndex=i } } s.onchange();"))
+                Add-Content -Path $SelfTestLog -Value "  options: $(@($wb.Document.GetElementsByTagName('option')).Count) groups: $((@($wb.Document.GetElementsByTagName('optgroup')) | ForEach-Object { $_.GetAttribute('label') }) -join ' | ')" -Encoding UTF8
+            } elseif ($u -like 'AREA:*') {
+                $script:Area = Get-AreaInfo $u.Substring(5); $script:GuidePick = -1; Update-View; Update-Overlay -Force
+            } elseif ($u -eq 'HOTKEY') { $script:Ov.TestHotkey()
+            } elseif ($u -eq 'OVSTATE') {
+                $zv = Get-ZoneView
+                Add-Content -Path $SelfTestLog -Value "  overlay visible=$($script:Ov.Visible) hidden=$($script:OvHidden) keyOk=$($script:OvKeyOk) bounds=$($script:Ov.Bounds) chapter=$($zv.Ch.Title) map=$($zv.MapId) xf=$((Get-MapXf $zv.MapId).Key)" -Encoding UTF8
+            } elseif ($u -eq 'OVSNAP') {
+                $b = $script:Ov.Bounds
+                Add-Content -Path $SelfTestLog -Value "  overlay visible=$($script:Ov.Visible) bounds=$b exstyle-clickthrough=$((([Int64]$script:Ov.GetType().GetProperty('CreateParams', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($script:Ov).ExStyle) -band 0x20) -ne 0)" -Encoding UTF8
+                if ($b.Width -gt 10) { $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose(); $n = 1; while (Test-Path (Join-Path (Split-Path $SelfTestLog) "ov_live$n.png")) { $n++ }; $bmp.Save((Join-Path (Split-Path $SelfTestLog) "ov_live$n.png")); $bmp.Dispose() }
+            } elseif ($u -eq 'TYPE') {
+                [void]$wb.Document.InvokeScript('eval', @('var q=document.getElementById("q");q.value="입력중인 글자";q.focus();'))
+            } elseif ($u -eq 'reload') {
+                $hit = $null; foreach ($el in $wb.Document.GetElementsByTagName('a')) { if ($el.GetAttribute('href') -like "*app://reload'*") { $hit = $el } }; [void]$hit.InvokeMember('click')
+                $st.Interval = 4000
+            } elseif ($u -eq 'ASK') {
+                $st.Interval = 1500
+                Add-Content -Path $SelfTestLog -Value "  draft after reload: [$($wb.Document.GetElementById('q').GetAttribute('value'))] focus=$($script:QFocus)" -Encoding UTF8
+                [void]$wb.Document.InvokeScript('eval', @('document.getElementById("q").value="지금 내 상황에서 제일 먼저 할 일 두 가지만 짧게";'))
+                foreach ($el in $wb.Document.GetElementsByTagName('a')) { if ($el.InnerText -eq '보내기') { [void]$el.InvokeMember('click'); break } }
+            } elseif ($u -eq 'WAIT') {
+                $last = $script:Chat[$script:Chat.Count - 1]
+                Add-Content -Path $SelfTestLog -Value "  answer [$($last.Role)] in $([int]((Get-Date) - $script:AskStart).TotalSeconds)s: $($last.Text)" -Encoding UTF8
+                Add-Content -Path $SelfTestLog -Value "  bubbles on page: $(@($wb.Document.GetElementById('msgs').GetElementsByTagName('div') | Where-Object { $_.GetAttribute('className') -like 'msg*' }).Count) pending=$([bool]$wb.Document.GetElementById('pend'))" -Encoding UTF8
+            } elseif ($u -like 'CLIP:*') {
+                [Windows.Forms.Clipboard]::SetText([IO.File]::ReadAllText((Join-Path $env:PANEL_PRICEDIR ($u.Substring(5) + '.txt')), [Text.Encoding]::UTF8))
+            } elseif ($u -like 'KEY:*') { $script:Ov.TestHotkeyId([int]$u.Substring(4)); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 400; [Windows.Forms.Application]::DoEvents(); Add-Content -Path $SelfTestLog -Value "  overlay=$($script:Cfg.Overlay) alpha=$($script:Cfg.OvAlpha) pricePopup=$($script:Cfg.PricePopup) keysOn=$($script:OvKeysOn) keysFail=$($script:OvKeysFail)" -Encoding UTF8
+            } elseif ($u -eq 'OVQ') { Add-Content -Path $SelfTestLog -Value "  later: overlay=$($script:Cfg.Overlay) visible=$($script:Ov.Visible) hits9=$($script:Ov.Hits[9]) seen=$($script:OvKeyHits[0])" -Encoding UTF8
+            } elseif ($u -eq 'F2') { $script:Ov.TestHotkeyId(8)
+            } elseif ($u -eq 'CLIPCHECK') {
+                $ct = ''; try { $ct = [Windows.Forms.Clipboard]::GetText() } catch {}; Add-Content -Path $SelfTestLog -Value "  clipboard now: [$($ct.Substring(0, [Math]::Min(40, $ct.Length)))] f2on=$($script:F2On) f2fail=$($script:F2Fail) league=$(Get-TradeLeague)" -Encoding UTF8
+            } elseif ($u -eq 'PCSTATE') {
+                Add-Content -Path $SelfTestLog -Value "  pc stage=$($script:PC.Stage) msg=$($script:PC.Msg) hist=$($script:PCHist.Count) popup=$(if ($script:PcOv) { "$($script:PcOv.Visible) $($script:PcOv.Bounds)" })" -Encoding UTF8
+            } elseif ($u -eq 'PCSNAP') {
+                if ($script:PcOv -and $script:PcOv.Visible) { $b = $script:PcOv.Bounds; $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose(); $bmp.Save((Join-Path (Split-Path $SelfTestLog) 'price_popup_live.png')); $bmp.Dispose() }
+            } elseif ($u -like 'SNAPN:*') {
+                $b = $form.Bounds; $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+                $bmp.Save((Join-Path (Split-Path $SelfTestLog) ($u.Substring(6) + '.png')), [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
+            } elseif ($u -eq 'SNAP') {
+                $b = $form.Bounds; $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+                $bmp.Save((Join-Path (Split-Path $SelfTestLog) 'chat_live.png'), [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
+            } elseif ($u -eq 'ZOOM') {
+                foreach ($el in $wb.Document.GetElementsByTagName('a')) { if ($el.InnerText -like '확대*') { [void]$el.InvokeMember('click'); break } }
+                Add-Content -Path $SelfTestLog -Value "  canvas: $(@($wb.Document.GetElementsByTagName('canvas')).Count)" -Encoding UTF8
+            } elseif ($u -eq 'SELECT') {
+                $sel = $wb.Document.GetElementsByTagName('select')
+                Add-Content -Path $SelfTestLog -Value "  selects on page: $($sel.Count)" -Encoding UTF8
+                if ($sel.Count) { [void]$wb.Document.InvokeScript('eval', @('var s=document.getElementsByTagName("select")[0]; for(var i=0;i<s.options.length;i++){ if(s.options[i].value.indexOf("Trinity")>=0){ s.selectedIndex=i } } s.onchange();')) }
+            } else {
+                $hit = $null
+                foreach ($el in $wb.Document.GetElementsByTagName('a')) { if ($el.GetAttribute('href') -like "*app://$u'*") { $hit = $el; break } }
+                if ($hit) { [void]$hit.InvokeMember('click') } else { Add-Content -Path $SelfTestLog -Value "  (link not on page: $u)" -Encoding UTF8 }
+            }
+        } catch { Add-Content -Path $SelfTestLog -Value "  ERR $($_.Exception.Message)" -Encoding UTF8 }
+    })
+    $st.Start()
+}
+[void]$form.ShowDialog()
