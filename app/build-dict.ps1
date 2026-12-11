@@ -41,6 +41,8 @@ function Add-Lines($enArr, $koArr) {
     for ($k = 0; $k -lt $en.Count; $k++) {
         $e = [string]$en[$k]; $o = [string]$ko[$k]
         if (-not $e -or -not $o) { continue }
+        # 한국어 문장 속 [영어|한국어] 키워드 짝 (예: [Grenade|유탄])
+        foreach ($mm in [regex]::Matches($o, '\[([^\]|]+)\|([^\]]+)\]')) { Add-Name $mm.Groups[1].Value.Trim() $mm.Groups[2].Value.Trim() }
         foreach ($pair in @(@($e -split "`n"), @($o -split "`n"))) { }
         $eL = @($e -split '\r?\n'); $oL = @($o -split '\r?\n')
         if ($eL.Count -ne $oL.Count) { continue }

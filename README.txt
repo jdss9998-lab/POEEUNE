@@ -1,4 +1,4 @@
-﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.1)
+﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.2)
 
 [받기]
 https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Download ZIP]
@@ -13,9 +13,10 @@ https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Down
 - 액트 가이드: 지금 있는 지역을 게임 로그로 알아내서 할 일과 지도를 보여줘요 (게임 위에도 띄움)
 - 빌드 가이드: POB 코드 / poe.ninja 빌드를 넣으면 스킬·장비·패시브를 한글로 보여주고 내 캐릭터와 비교
 - 시세 확인: 게임에서 아이템 위에 마우스를 올리고 F2 → 거래소 대략 시세
+- 오늘 획득: 얻은 아이템 위에 마우스를 올리고 F4 → 오늘 번 재화를 대략 값으로 합계
 
 [게임 안 단축키] (기본값 · 오른쪽 위 ⚙ 설정에서 원하는 키로 바꿀 수 있어요 · 게임 창이 앞에 있을 때만)
-F2 시세 확인 · F3 지도 켜기/끄기 · Ctrl+Shift+P 시세 창 켜기/끄기 · Ctrl+Shift+↑/↓ 밝기 · Ctrl+Shift+M 지도 잠깐 숨기기
+F2 시세 확인 · F4 오늘 획득에 기록 · F3 지도 켜기/끄기 · Ctrl+Shift+P 시세 창 켜기/끄기 · Ctrl+Shift+↑/↓ 밝기 · Ctrl+Shift+M 지도 잠깐 숨기기
 
 [업데이트]
 POEEUNE.bat 으로 켤 때마다 새 버전이 있으면 자동으로 받아요. 켜 둔 동안 새 버전이 나오면 오른쪽 위에 [새 버전 업데이트] 버튼이 떠요.

@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.1",
-    "date":  "2026-12-11 22:34",
+    "version":  "1.0.2",
+    "date":  "2026-12-11 22:59",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -10,13 +10,13 @@
                   },
                   {
                       "p":  "app/build-dict.ps1",
-                      "sha256":  "6aae412202b9807b72246ff45af36e89b4b4c8a900b5975faf519018cfad260c",
-                      "size":  5832
+                      "sha256":  "e08f4112e074a0ac3a317178b5c23bd403b0a0262e737480aec3452cc0a6afdf",
+                      "size":  6062
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "8e7c38accb676ace6a88c34b5180c20dd56a5f93482f7803db08423a15caca2b",
-                      "size":  270933
+                      "sha256":  "822a08569f4638237f74dc612eb9ae4f9e7fd5cf5bcf376a8d6d9f951c2b2cca",
+                      "size":  286269
                   },
                   {
                       "p":  "app/update.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/번역사전.json",
-                      "sha256":  "af44f50ba93fbf4620181d6394e62e7cd7108e103b0bcf082bf8a3774ead1a52",
-                      "size":  1760791
+                      "sha256":  "5f420c3064e4d1d791fd609b7e33996403d540bc353104d742b89d1572d875d3",
+                      "size":  2008157
                   },
                   {
                       "p":  "app/영구보상.txt",
@@ -45,7 +45,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "3567bded2a49c336283df085e0071a04774cc5938ac5688cb256ff17f38b40cc",
+                      "sha256":  "4dcd3d8dbc48a14713ae0eada48907d426e69ee0787a97e9b631f42df7937cc9",
                       "size":  19
                   }
               ]
