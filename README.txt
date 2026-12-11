@@ -1,4 +1,4 @@
-﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.0)
+﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.1)
 
 [받기]
 https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Download ZIP]
@@ -14,7 +14,7 @@ https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Down
 - 빌드 가이드: POB 코드 / poe.ninja 빌드를 넣으면 스킬·장비·패시브를 한글로 보여주고 내 캐릭터와 비교
 - 시세 확인: 게임에서 아이템 위에 마우스를 올리고 F2 → 거래소 대략 시세
 
-[게임 안 단축키] (게임 창이 앞에 있을 때만)
+[게임 안 단축키] (기본값 · 오른쪽 위 ⚙ 설정에서 원하는 키로 바꿀 수 있어요 · 게임 창이 앞에 있을 때만)
 F2 시세 확인 · F3 지도 켜기/끄기 · Ctrl+Shift+P 시세 창 켜기/끄기 · Ctrl+Shift+↑/↓ 밝기 · Ctrl+Shift+M 지도 잠깐 숨기기
 
 [업데이트]

@@ -46,6 +46,7 @@ try {
     }
 } catch {}
 $script:Cfg.Checks = @($script:Cfg.Checks)
+if ($script:Cfg.Tab -eq 'settings') { $script:Cfg.Tab = 'act' }
 # 캐릭터별로 따로 기억하는 것: 따라하는 빌드, 영구 보상 체크
 $pc = @{}
 if ($script:Cfg.PerChar) { foreach ($p in $script:Cfg.PerChar.PSObject.Properties) { $pc[$p.Name] = @{ Target = [string]$p.Value.Target; Checks = @($p.Value.Checks | Where-Object { $_ }) } } }
@@ -750,6 +751,20 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
+.hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
+.hud .ctl .brand .btn.gear.on{background:#b06a22;color:#fff}
+.setv{max-width:1200px;padding:18px 24px}.setv .card{padding:22px 28px}
+.sett{font-size:28px;font-weight:bold;color:#f0b25e;margin-bottom:6px}.sett span{font-size:20px;color:#efe7da;margin-left:8px}
+.setsub{font-size:15px;color:#bcb09e;line-height:1.7;margin-bottom:14px}.setsub b{color:#f0c27e}
+.setmsg{font-size:16px;padding:10px 14px;border-radius:8px;background:#1f3324;border:1px solid #2f6b3a;color:#bfe8c8;margin-bottom:12px}.setmsg.bad{background:#3a1d1a;border-color:#7f2d24;color:#f5c2b8}
+.keyrow{display:flex;flex-wrap:wrap;align-items:center;padding:16px 0;border-bottom:1px solid #2c2620}
+.keyrow .kn{width:330px;font-size:20px;font-weight:bold;color:#efe7da}
+.kchip{font-size:22px;font-weight:bold;color:#f0b25e;background:#2a241e;border:2px solid #6b5a44;border-radius:10px;padding:8px 18px;min-width:200px;text-align:center;margin-right:22px}
+select.ks{font-size:18px;padding:7px 8px;background:#1d1a16;color:#efe7da;border:1px solid #5e5244;border-radius:6px;min-width:150px}
+.kplus{font-size:22px;color:#968a78;margin:0 10px}
+.keyrow .btn.kdef{font-size:15px;padding:7px 12px;margin-left:16px}
+.kfail{width:100%;margin-top:8px;font-size:15px;color:#f5a99c}
+.setbtns{margin-top:22px}.setbtns .btn.big{font-size:18px;padding:10px 22px;margin:0 12px 0 0;font-weight:bold}
 .hud .ctl .btn{font-size:15px;padding:8px 16px;margin:0 0 6px 8px;border-radius:8px;font-weight:bold}
 .hud .time .lbl,.hud .zone .lbl,.hud .char .lbl{font-size:13px}
 .hud .time .sub{font-size:14px;color:#bcb09e;margin-top:2px}
@@ -1065,12 +1080,13 @@ function Render-Top {
     $pin = 'btn'; if ($script:Cfg.TopMost) { $pin += ' on' }
     $fillTxt = '모니터 꽉 채우기'; if ($script:IsFilled) { $fillTxt = '창 모드로' }
     $askC = 'btn ask'; if ($script:Cfg.ChatOpen) { $askC += ' on' }
+    $gearC = 'btn gear'; if ($script:Cfg.Tab -eq 'settings') { $gearC += ' on' }
     $askBtn = ''; if (Test-Path -LiteralPath $ClaudeExe) { $askBtn = "<a class=""$askC"" href=""javascript:go('app://chat/toggle')"">질문하기</a>" }
     $updBtn = ''; $nv = Get-NewVersion; if ($nv) { $updBtn = "<a class=""btn upd"" href=""javascript:go('app://update')"">새 버전 v$(Esc $nv) 업데이트</a>" }
     $verTxt = ''; if ($AppVersion) { $verTxt = " <span>v$(Esc $AppVersion)</span>" }
-    $ctl = "<div class=""brand"">POEEUNE$verTxt</div>$updBtn$askBtn<a class=""btn"" href=""javascript:go('app://fill')"">$fillTxt</a><a class=""$pin"" href=""javascript:go('app://topmost')"">항상 위</a><a class=""btn"" href=""javascript:go('app://reload')"">새로고침</a>"
+    $ctl = "<div class=""brand"">POEEUNE$verTxt<a class=""$gearC"" href=""javascript:go('app://tab/settings')"" title=""설정 (단축키)""><span class=""gi"">⚙</span> 설정</a></div>$updBtn$askBtn<a class=""btn"" href=""javascript:go('app://fill')"">$fillTxt</a><a class=""$pin"" href=""javascript:go('app://topmost')"">항상 위</a><a class=""btn"" href=""javascript:go('app://reload')"">새로고침</a>"
 
-    $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } else { $tabA += ' on' }
+    $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } elseif ($script:Cfg.Tab -ne 'settings') { $tabA += ' on' }
     $pcBadge = ''; if ($script:PC -and $script:PC.Result -and $script:PC.Result.Amt) { $pcBadge = " <span class=""pbadge"">$(Format-Amt $script:PC.Result.Amt) $(Esc (Get-CurText $script:PC.Result.Cur))</span>" }
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
@@ -1551,7 +1567,7 @@ function Render-ZoneGuide {
           "<span class=""sub"">크기</span><a class=""btn"" href=""javascript:go('app://ov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/size:+')"">+</a>" +
           "<span class=""sub"">밝기 $([int]([double]$script:Cfg.OvAlpha * 100))%</span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a>" +
           "<a class=""btn"" href=""javascript:go('app://ov/text')"">$txtBtn</a>$(Help-Btn 'ov')</div>" +
-          (Help-Box 'ov' '<ul><li>게임 화면 위에 지금 지역 지도를 띄워요. 마우스는 지도를 그대로 통과해서 게임 조작을 막지 않아요.</li><li>게임 화면 설정이 <b>창 모드 전체 화면</b>이어야 보여요 (전체 화면 모드에서는 안 보여요).</li><li>게임 안 단축키<br><b>F3</b> 지도 켜기/끄기 · <b>Ctrl+Shift+↑ / ↓</b> 밝기 (시세 창도 같이) · <b>Ctrl+Shift+M</b> 잠깐 숨기기</li></ul>')
+          (Help-Box 'ov' ('<ul><li>게임 화면 위에 지금 지역 지도를 띄워요. 마우스는 지도를 그대로 통과해서 게임 조작을 막지 않아요.</li><li>게임 화면 설정이 <b>창 모드 전체 화면</b>이어야 보여요 (전체 화면 모드에서는 안 보여요).</li><li>게임 안 단축키 (오른쪽 위 ⚙ 설정에서 바꿀 수 있어요)<br><b>' + (KL 'map') + '</b> 지도 켜기/끄기 · <b>' + (KL 'up') + ' / ' + (KL 'down') + '</b> 밝기 (시세 창도 같이) · <b>' + (KL 'hide') + '</b> 잠깐 숨기기</li></ul>'))
     $card1 = Card '지역 가이드' "POE2WAY · $n / $($script:AG.Count)" $body
     $card2 = Card "지도 · $(Esc (Get-AreaInfo $zv.MapId).Name)" '참고용' "$mapHtml$ov"
     , @($card1, $card2)
@@ -1602,7 +1618,7 @@ function Init-Overlay {
         if (-not ('P2Overlay' -as [type])) { Add-Type -TypeDefinition $OverlayCs -ReferencedAssemblies System.Windows.Forms, System.Drawing }
         $script:Ov = New-Object P2Overlay
         [void]$script:Ov.Handle
-        $script:OvKeyOk = $script:Ov.RegisterKey(0x4006, 0x4D)   # Ctrl+Shift+M
+        $k = Parse-Key (Get-Key 'hide'); $script:OvKeyOk = $script:Ov.RegisterKeyId(7, $k.Mods, $k.Vk); if (-not $script:OvKeyOk) { $script:KeyFail['hide'] = 1 }
         $script:OvHits = 0; $script:OvHidden = $false; $script:OvKey = ''
     } catch { $script:Ov = $null }
 }
@@ -2031,20 +2047,74 @@ function Finish-PriceCheck($pc, $prices) {
     while ($script:PCHist.Count -gt 40) { $script:PCHist.RemoveAt($script:PCHist.Count - 1) }
 }
 
+# ---- 단축키 (설정에서 바꿀 수 있음)
+$KeyDefs = [ordered]@{
+    price = @{ Id = 8;  Name = '시세 확인';                 Def = 'F2' }
+    map   = @{ Id = 9;  Name = '게임 위 지도 켜기/끄기';     Def = 'F3' }
+    pop   = @{ Id = 12; Name = '게임 위 시세 창 켜기/끄기';  Def = 'Ctrl+Shift+P' }
+    up    = @{ Id = 10; Name = '게임 위 창 밝게';            Def = 'Ctrl+Shift+Up' }
+    down  = @{ Id = 11; Name = '게임 위 창 어둡게';          Def = 'Ctrl+Shift+Down' }
+    hide  = @{ Id = 7;  Name = '지도 잠깐 숨기기';           Def = 'Ctrl+Shift+M' }
+}
+$KeyVk = [ordered]@{}
+for ($i = 1; $i -le 12; $i++) { $KeyVk["F$i"] = 0x6F + $i }
+foreach ($c in [char[]]'ABCDEFGHIJKLMNOPQRSTUVWXYZ') { $KeyVk[[string]$c] = [int]$c }
+for ($i = 0; $i -le 9; $i++) { $KeyVk["$i"] = 0x30 + $i }
+for ($i = 0; $i -le 9; $i++) { $KeyVk["Num$i"] = 0x60 + $i }
+foreach ($kv in @(@('Up', 0x26), @('Down', 0x28), @('Left', 0x25), @('Right', 0x27), @('Insert', 0x2D), @('Delete', 0x2E), @('Home', 0x24), @('End', 0x23), @('PageUp', 0x21), @('PageDown', 0x22), @('Pause', 0x13), @('ScrollLock', 0x91))) { $KeyVk[$kv[0]] = $kv[1] }
+$KeyMods = @('', 'Ctrl', 'Shift', 'Alt', 'Ctrl+Shift', 'Ctrl+Alt', 'Shift+Alt', 'Ctrl+Shift+Alt')
+$hk0 = $script:Cfg['Hotkeys']; if (-not ($hk0 -is [hashtable])) { $kh = @{}; if ($hk0) { foreach ($p in $hk0.PSObject.Properties) { $kh[$p.Name] = [string]$p.Value } }; $script:Cfg['Hotkeys'] = $kh }
+function Get-Key([string]$n) { $v = [string]$script:Cfg['Hotkeys'][$n]; if ($v -and (Parse-Key $v)) { $v } else { $KeyDefs[$n].Def } }
+# "Ctrl+Shift+Up" → @{ Mods; Vk; Mod; Key }
+function Parse-Key([string]$s) {
+    $parts = @($s -split '\+' | Where-Object { $_ }); if (-not $parts.Count) { return $null }
+    $key = $parts[-1]; if (-not $KeyVk.Contains($key)) { return $null }
+    $m = 0; $names = @()
+    foreach ($p in $parts[0..($parts.Count - 2)]) { if ($parts.Count -lt 2) { break }; switch ($p) { 'Ctrl' { $m = $m -bor 2 } 'Shift' { $m = $m -bor 4 } 'Alt' { $m = $m -bor 1 } default { return $null } } }
+    if ($m -band 2) { $names += 'Ctrl' }; if ($m -band 4) { $names += 'Shift' }; if ($m -band 1) { $names += 'Alt' }
+    @{ Mods = (0x4000 -bor $m); Vk = $KeyVk[$key]; Mod = ($names -join '+'); Key = $key }
+}
+function Key-Label([string]$s) {
+    $k = Parse-Key $s; if (-not $k) { return $s }
+    $lab = @{ Up = '↑'; Down = '↓'; Left = '←'; Right = '→'; PageUp = 'Page Up'; PageDown = 'Page Down'; ScrollLock = 'Scroll Lock' }[$k.Key]
+    if (-not $lab) { if ($k.Key -match '^Num(\d)$') { $lab = "숫자패드 $($Matches[1])" } else { $lab = $k.Key } }
+    if ($k.Mod) { "$($k.Mod)+$lab" } else { $lab }
+}
+function KL([string]$n) { Esc (Key-Label (Get-Key $n)) }
+$script:KeyFail = @{}
+# 바꾼 단축키를 바로 적용 (전부 풀고 다시 잡음)
+function Reset-Hotkeys {
+    if (-not $script:Ov) { return }
+    foreach ($i in 7..12) { $script:Ov.UnregisterKeyId($i) }
+    $script:F2On = $false; $script:OvKeysOn = $false; $script:KeyFail = @{}
+    $k = Parse-Key (Get-Key 'hide'); $script:OvKeyOk = $script:Ov.RegisterKeyId(7, $k.Mods, $k.Vk); if (-not $script:OvKeyOk) { $script:KeyFail['hide'] = 1 }
+}
+function Set-Key([string]$n, [string]$s) {
+    $script:KeyMsg = ''
+    if (-not $KeyDefs.Contains($n)) { return }
+    $k = Parse-Key $s; if (-not $k) { $script:KeyMsg = '그 키는 쓸 수 없어요.'; return }
+    if (-not $k.Mod -and $k.Key -match '^[A-Z0-9]$') { $script:KeyMsg = "글자/숫자 키만 단독으로 쓰면 게임 채팅에서 그 글자가 안 써져요. Ctrl, Shift, Alt 중 하나와 같이 골라 주세요."; return }
+    $norm = if ($k.Mod) { "$($k.Mod)+$($k.Key)" } else { $k.Key }
+    foreach ($o in $KeyDefs.Keys) { if ($o -ne $n -and (Get-Key $o) -eq $norm) { $script:KeyMsg = "$(Key-Label $norm)은(는) 이미 [$($KeyDefs[$o].Name)]에 쓰고 있어요."; return } }
+    $script:Cfg['Hotkeys'][$n] = $norm; Save-Cfg; Reset-Hotkeys
+    $script:KeyMsg = "[$($KeyDefs[$n].Name)] → $(Key-Label $norm) 로 바꿨어요."
+}
+
 # ---- 클립보드 지켜보기 (150ms마다)
-# F2: 게임 창이 앞에 있을 때만 단축키로 잡음 (다른 프로그램에서는 F2가 원래대로 동작)
+# 시세 키: 게임 창이 앞에 있을 때만 단축키로 잡음 (다른 프로그램에서는 그 키가 원래대로 동작)
 function Update-F2Key {
     if (-not $script:Ov) { return }
     if (((Get-Date) - $script:GamePidsAt).TotalSeconds -gt 3) { $script:GamePidsAt = Get-Date; $script:GamePids = @(Get-Process -Name 'PathOfExile*' -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id }) }
     $game = $script:GamePids.Count -gt 0 -and ($script:GamePids -contains [P2Clip]::ForegroundPid())
-    if ($env:PANEL_F2TEST -or $env:PANEL_KEYTEST) { $game = $true }
+    if ($env:PANEL_F2TEST -or $env:PANEL_KEYTEST -or $env:PANEL_SETTEST) { $game = $true }
     $want = [bool]$script:Cfg.PriceOn -and $game
-    if ($want -and -not $script:F2On) { $script:F2On = $script:Ov.RegisterKeyId(8, 0x4000, 0x71); $script:F2Fail = -not $script:F2On }
+    if ($want -and -not $script:F2On) { $k = Parse-Key (Get-Key 'price'); $script:F2On = $script:Ov.RegisterKeyId(8, $k.Mods, $k.Vk); $script:F2Fail = -not $script:F2On; if ($script:F2Fail) { $script:KeyFail['price'] = 1 } else { $script:KeyFail.Remove('price') } }
     elseif (-not $want -and $script:F2On) { $script:Ov.UnregisterKeyId(8); $script:F2On = $false }
     # 지도 오버레이: F3 켜기/끄기, Ctrl+Shift+↑/↓ 밝기 (게임 화면이 앞에 있을 때만)
     if ($game -and -not $script:OvKeysOn) {
-        $a = $script:Ov.RegisterKeyId(9, 0x4000, 0x72); $b = $script:Ov.RegisterKeyId(10, 0x4006, 0x26); $c = $script:Ov.RegisterKeyId(11, 0x4006, 0x28); [void]$script:Ov.RegisterKeyId(12, 0x4006, 0x50)
-        $script:OvKeysOn = $true; $script:OvKeysFail = -not ($a -and $b -and $c)
+        $allOk = $true
+        foreach ($n in 'map', 'up', 'down', 'pop') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
+        $script:OvKeysOn = $true; $script:OvKeysFail = -not $allOk
     } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
 }
 $script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0)
@@ -2071,8 +2141,6 @@ function On-F2 {
         elseif (@([Windows.Forms.Clipboard]::GetDataObject().GetFormats()).Count) { $script:ClipBeforeKind = 'other' }
     } catch { $script:ClipBeforeKind = 'other' }
     $script:F2At = Get-Date
-    if ($env:PANEL_UITEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'SNAPN:ui_act', 'help/zone', 'help/ov', 'SNAPN:ui_act_help', 'tab/price', 'help/price', 'SNAPN:ui_price_help', 'tab/build', 'help/imp', 'SNAPN:ui_build_help', 'done')) { $script:Steps.Enqueue($u) } }
-    if ($env:PANEL_KEYTEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'KEY:9', 'OVQ', 'KEY:9', 'OVQ', 'KEY:11', 'KEY:11', 'KEY:10', 'KEY:12', 'KEY:12', 'tab/price', 'SNAPN:price_theme', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_F2TEST) { [Windows.Forms.Clipboard]::SetText([IO.File]::ReadAllText($env:PANEL_F2TEST, [Text.Encoding]::UTF8)) }
     else { [P2Clip]::CopyKey() }
 }
@@ -2104,7 +2172,7 @@ function Poll-Price {
         }
         if ($script:F2At -and ((Get-Date) - $script:F2At).TotalSeconds -gt 1.2) {
             $script:F2At = $null; $script:ClipBefore = $null
-            Show-PricePopup ([pscustomobject]@{ Item = [pscustomobject]@{ Name = '아이템을 읽지 못했어요'; Base = ''; Rarity = '' }; Msg = '아이템 위에 마우스를 올리고 F2를 눌러 주세요'; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) })
+            Show-PricePopup ([pscustomobject]@{ Item = [pscustomobject]@{ Name = '아이템을 읽지 못했어요'; Base = ''; Rarity = '' }; Msg = "아이템 위에 마우스를 올리고 $(Key-Label (Get-Key 'price'))를 눌러 주세요"; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) })
         }
     }
     if ($script:PC) {
@@ -2164,19 +2232,39 @@ function Show-PricePopup($pcShow) {
 }
 
 # ---- 패널 [시세 확인] 탭
+# ---------------------------------------------------------------- 설정 (톱니바퀴)
+function Render-Settings {
+    $o = '<div class="col setv"><div class="card"><div class="sett">⚙ 설정 <span>단축키</span></div>'
+    $o += "<div class=""setsub"">게임 창이 앞에 있을 때만 동작해요. 다른 프로그램을 쓸 때는 그 키가 원래대로 동작해요. (<b>지도 잠깐 숨기기</b>만 항상 동작)</div>"
+    if ($script:KeyMsg) { $cls = 'setmsg'; if ($script:KeyMsg -notmatch '바꿨어요|돌렸어요') { $cls += ' bad' }; $o += "<div class=""$cls"">$(Esc $script:KeyMsg)</div>" }
+    foreach ($n in $KeyDefs.Keys) {
+        $k = Parse-Key (Get-Key $n)
+        $mo = ''; foreach ($m in $KeyMods) { $sel = ''; if ($m -eq $k.Mod) { $sel = ' selected' }; $lab = '(없음)'; if ($m) { $lab = $m }; $mo += "<option value=""$m""$sel>$lab</option>" }
+        $ko = ''; foreach ($kk in $KeyVk.Keys) { $sel = ''; if ($kk -eq $k.Key) { $sel = ' selected' }; $ko += "<option value=""$kk""$sel>$(Esc (Key-Label $kk))</option>" }
+        $js = "go('app://key/set:$($n):'+(document.getElementById('m_$n').value?document.getElementById('m_$n').value+'+':'')+document.getElementById('k_$n').value)"
+        $def = ''; if ((Get-Key $n) -ne $KeyDefs[$n].Def) { $def = "<a class=""btn kdef"" href=""javascript:go('app://key/def:$n')"">기본값 $(Esc (Key-Label $KeyDefs[$n].Def))</a>" }
+        $fail = ''; if ($script:KeyFail.ContainsKey($n)) { $fail = '<div class="kfail">다른 프로그램이 이 키를 쓰고 있어서 못 잡았어요. 다른 키로 바꿔 주세요.</div>' }
+        $o += "<div class=""keyrow""><div class=""kn"">$($KeyDefs[$n].Name)</div><div class=""kchip"">$(KL $n)</div>" +
+              "<select class=""ks"" id=""m_$n"" onchange=""$js"">$mo</select><span class=""kplus"">+</span><select class=""ks"" id=""k_$n"" onchange=""$js"">$ko</select>$def$fail</div>"
+    }
+    $back = 'act'; if ($script:PrevTab) { $back = $script:PrevTab }
+    $o += "<div class=""setbtns""><a class=""btn big"" href=""javascript:go('app://tab/$back')"">◀ 돌아가기</a><a class=""btn big"" href=""javascript:go('app://key/reset')"">모두 기본값으로</a></div></div></div>"
+    $o
+}
+
 function Render-Price {
     $srv = Get-TradeServer; $auto = -not $script:Cfg.TradeServer -or $script:Cfg.TradeServer -eq 'auto'
     $o = '<div class="col pricev">'
     $onC = 'btn'; $onT = '시세 확인 켜기'; if ($script:Cfg.PriceOn) { $onC = 'btn on'; $onT = '시세 확인 켜짐' }
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
-    $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>F2</b></span>$(Help-Btn 'price')</div>"
-    $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>F2</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
+    $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
+    $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
         '<li><b>대략 값</b>: 거래소에서 비슷한 매물을 싼 순서로 찾아, 너무 싼 미끼 매물을 피한 앞쪽 값이에요. 매물이 적으면 정확하지 않아요.</li>' +
-        '<li>F2는 게임 창이 앞에 있을 때만 이 프로그램이 써요. F2를 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
+        '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
         '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소 요청 제한 때문에 연속으로 누르면 몇 초 기다려요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
         '<li>리그를 <b>자동</b>으로 두면 새 시즌 리그가 열리는 대로 그 리그 시세로 바뀌어요.</li>' +
-        '<li>게임 안 단축키: <b>F2</b> 시세 · <b>Ctrl+Shift+P</b> 시세 창 켜기/끄기 · <b>Ctrl+Shift+↑ / ↓</b> 밝기 (지도 오버레이와 같이)</li></ul>')
+        '<li>게임 안 단축키 (오른쪽 위 ⚙ 설정에서 바꿀 수 있어요): <b>' + (KL 'price') + '</b> 시세 · <b>' + (KL 'pop') + '</b> 시세 창 켜기/끄기 · <b>' + (KL 'up') + ' / ' + (KL 'down') + '</b> 밝기 (지도 오버레이와 같이)</li></ul>')
     $o += "<div class=""cmprow""><a class=""$onC"" href=""javascript:go('app://price/toggle')"">$onT</a><a class=""$ppC"" href=""javascript:go('app://price/popup')"">$ppT</a>"
     $o += '<span class="sub" style="margin-left:10px">거래소</span><select class="zsel" onchange="go(''app://price/srv:''+this.value)">'
     foreach ($op in @(@('auto', "자동 (카카오 클라이언트면 카카오) → 지금: $(Get-ServerName $srv)"), @('kakao', '카카오 (poe.kakaogames.com)'), @('intl', '국제 (pathofexile.com)'))) { $sel = ''; if (($auto -and $op[0] -eq 'auto') -or (-not $auto -and $script:Cfg.TradeServer -eq $op[0])) { $sel = ' selected' }; $o += "<option value=""$($op[0])""$sel>$(Esc $op[1])</option>" }
@@ -2189,7 +2277,7 @@ function Render-Price {
     foreach ($l in $lgs) { $sel = ''; if (-not $lgAuto -and $l.Id -eq $lg) { $sel = ' selected' }; $t = $l.Text; if ($t -ne $l.Id) { $t += " ($($l.Id))" }; $o += "<option value=""$(Esc $l.Id)""$sel>$(Esc $t)</option>" }
     $o += '<option value="__custom">직접 입력…</option></select></div>'
     $o += "<div class=""cmprow"" style=""margin-top:8px""><span class=""sub"">게임 위 창 밝기 <b>$([int]([double]$script:Cfg.OvAlpha * 100))%</b></span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a></div>"
-    if ($script:F2Fail) { $o += '<div class="impmsg bad" style="margin-top:8px">다른 프로그램이 F2를 쓰고 있어서 단축키를 못 잡았어요. 그 프로그램을 끄거나 Ctrl+C로 복사해 주세요.</div>' }
+    if ($script:F2Fail) { $o += '<div class="impmsg bad" style="margin-top:8px">다른 프로그램이 ' + (KL 'price') + ' 키를 쓰고 있어서 단축키를 못 잡았어요. ⚙ 설정에서 다른 키로 바꾸거나 Ctrl+C로 복사해 주세요.</div>' }
     $o += '</div>'
 
     $pc = $script:PC
@@ -3005,7 +3093,7 @@ $ChatCss = @'
 '@
 
 function Render-Page {
-    $body = if ($script:Cfg.Tab -eq 'build') { Render-Build } elseif ($script:Cfg.Tab -eq 'price') { Render-Price } else { Render-Act }
+    $body = if ($script:Cfg.Tab -eq 'build') { Render-Build } elseif ($script:Cfg.Tab -eq 'price') { Render-Price } elseif ($script:Cfg.Tab -eq 'settings') { Render-Settings } else { Render-Act }
     $bc = ''; if ($script:Cfg.ChatOpen) { $bc = ' class="chaton"' }
     $qf = 'false'; if ($script:QFocus) { $qf = 'true' }
     "<!DOCTYPE html><html><head><meta http-equiv=""X-UA-Compatible"" content=""IE=edge""><meta charset=""utf-8""><style>$PanelCss$ChatCss</style><script>$PanelJs`nvar QF=$qf;`n$ChatJs</script></head><body$bc>$(Render-Top)<div id=""main"">$body</div>$(Render-Chat)</body></html>"
@@ -3083,9 +3171,9 @@ if ($Test) {
     if ($TestLevel) { $script:ManualLevel = $TestLevel }
     "log: $($script:Cfg.LogPath)"; "char: $($script:Char.Name) $($script:Char.Class) Lv$($script:Char.Level)"; "area: $($script:Area.Id) $($script:Area.Name) Lv$($script:AreaLevel)"; "visits: $($script:Visits.Count)"
     Set-Content -LiteralPath (Join-Path $TestOut 'context.txt') -Value (Get-GameContext) -Encoding UTF8
-    $tabs = @('act', 'build', 'tree', 'chat'); if ($TestMyPob) { $tabs += 'cmp' }
+    $tabs = @('act', 'build', 'tree', 'chat', 'settings'); if ($TestMyPob) { $tabs += 'cmp' }
     foreach ($tab in $tabs) {
-        $script:Cfg.ChatOpen = ($tab -eq 'chat'); if ($tab -eq 'chat') { $tab = 'build_chat' }
+        $script:Cfg.ChatOpen = ($tab -eq 'chat'); if ($tab -eq 'chat') { $tab = 'build_chat' }; if ($tab -eq 'settings') { $script:KeyMsg = '[시세 확인] → Ctrl+F5 로 바꿨어요.' }
         $script:Cfg.Tab = $tab; $script:Cfg.BView = 'info'; $script:ImportOpen = ($tab -eq 'build'); if ($tab -eq 'build_chat') { $script:Cfg.Tab = 'build' }; if ($tab -eq 'tree') { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'tree'; $script:Cfg.TreeView = '' }; if ($tab -eq 'cmp') { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'cmp' }
         $f = Join-Path $TestOut "panel_$tab.html"
         [IO.File]::WriteAllText($f, (Render-Page), (New-Object Text.UTF8Encoding($true)))
@@ -3220,7 +3308,12 @@ $cmdTimer.Add_Tick({
                     } else { Switch-Char $arg; $script:Cfg.ShowOthers = $false }
                     $script:Scroll = @{}
                 }
-                'tab'    { $script:Cfg.Tab = $arg; $script:Scroll = @{} }
+                'tab'    { if ($arg -eq 'settings' -and $script:Cfg.Tab -ne 'settings') { $script:PrevTab = $script:Cfg.Tab; $script:KeyMsg = '' }; $script:Cfg.Tab = $arg; $script:Scroll = @{} }
+                'key'    {
+                    if ($arg -eq 'reset') { $script:Cfg['Hotkeys'] = @{}; Save-Cfg; Reset-Hotkeys; $script:KeyMsg = '모든 단축키를 기본값으로 돌렸어요.' }
+                    elseif ($arg -like 'def:*') { $n = $arg.Substring(4); $script:Cfg['Hotkeys'].Remove($n); Save-Cfg; Reset-Hotkeys; if ($KeyDefs.Contains($n)) { $script:KeyMsg = "[$($KeyDefs[$n].Name)]을(를) 기본값으로 돌렸어요." } }
+                    elseif ($arg -match '^set:(\w+):(.+)$') { Set-Key $Matches[1] $Matches[2] }
+                }
                 'guide'  {
                     $aidNow = ''; if ($script:Area) { $aidNow = $script:Area.Id }
                     if ($arg -eq 'auto') { $script:GuidePick = -1 }
@@ -3338,6 +3431,7 @@ if ($SelfTestLog) {
     if ($env:PANEL_BFTEST) { $script:Steps.Clear(); foreach ($u in @('tab/build', 'importopen', 'CLICKTEXT:다운로드한 플래너 파일 넣기', 'SNAP', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_IMPTEST) { $script:Steps.Clear(); foreach ($u in @('tab/build', 'importopen', 'CLICKTEXT:클립보드에서 가져오기', 'importopen', 'SETIMP:https://poe.ninja/poe2/builds/standard/character/Babalao-2774/NoGrimFeast', 'CLICKTEXT:추가', 'SNAP', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_UITEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'SNAPN:ui_act', 'help/zone', 'help/ov', 'SNAPN:ui_act_help', 'tab/price', 'help/price', 'SNAPN:ui_price_help', 'tab/build', 'help/imp', 'SNAPN:ui_build_help', 'done')) { $script:Steps.Enqueue($u) } }
+    if ($env:PANEL_SETTEST) { $script:Steps.Clear(); foreach ($u in @('tab/price', 'tab/settings', 'KEYSTATE', 'SNAPN:set_1', 'key/set:price:Ctrl+F5', 'KEYSTATE', 'key/set:map:Q', 'KEYSTATE', 'key/set:up:F3', 'KEYSTATE', 'key/set:pop:Num5', 'KEYSTATE', 'SNAPN:set_2', 'KEY:8', 'KEYSTATE', 'key/def:pop', 'KEYSTATE', 'tab/price', 'help/price', 'SNAPN:set_price', 'tab/settings', 'key/reset', 'KEYSTATE', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_KEYTEST) { $script:Steps.Clear(); foreach ($u in @('tab/act', 'KEY:9', 'OVQ', 'KEY:9', 'OVQ', 'KEY:11', 'KEY:11', 'KEY:10', 'KEY:12', 'KEY:12', 'tab/price', 'SNAPN:price_theme', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_F2TEST) { $script:Steps.Clear(); foreach ($u in @('tab/price', 'CLIPCHECK', 'F2', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'CLIPCHECK', 'SNAPN:f2_live', 'done')) { $script:Steps.Enqueue($u) } }
     if ($env:PANEL_PRICETEST) { $script:Steps.Clear(); foreach ($u in @('tab/price', 'CLIP:uniq', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'PCSNAP', 'SNAPN:price_live', 'CLIP:cur', 'PCSTATE', 'PCSTATE', 'PCSTATE', 'SNAPN:price_live2', 'tab/build', 'bview/cmp', 'SNAPN:cmp_live', 'bview/info', 'tab/act', 'SNAPN:act_live', 'done')) { $script:Steps.Enqueue($u) } }
@@ -3387,6 +3481,7 @@ if ($SelfTestLog) {
             } elseif ($u -like 'CLIP:*') {
                 [Windows.Forms.Clipboard]::SetText([IO.File]::ReadAllText((Join-Path $env:PANEL_PRICEDIR ($u.Substring(5) + '.txt')), [Text.Encoding]::UTF8))
             } elseif ($u -like 'KEY:*') { $script:Ov.TestHotkeyId([int]$u.Substring(4)); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 400; [Windows.Forms.Application]::DoEvents(); Add-Content -Path $SelfTestLog -Value "  overlay=$($script:Cfg.Overlay) alpha=$($script:Cfg.OvAlpha) pricePopup=$($script:Cfg.PricePopup) keysOn=$($script:OvKeysOn) keysFail=$($script:OvKeysFail)" -Encoding UTF8
+            } elseif ($u -eq 'KEYSTATE') { Add-Content -Path $SelfTestLog -Value "  keys: $(($KeyDefs.Keys | ForEach-Object { "$_=$(Get-Key $_)" }) -join ' ') | msg=$($script:KeyMsg) | f2on=$($script:F2On) ovkeys=$($script:OvKeysOn) fail=$($script:KeyFail.Keys -join ',') saved=$(($script:Cfg['Hotkeys'].Keys | ForEach-Object { "$_=$($script:Cfg['Hotkeys'][$_])" }) -join ',')" -Encoding UTF8
             } elseif ($u -eq 'OVQ') { Add-Content -Path $SelfTestLog -Value "  later: overlay=$($script:Cfg.Overlay) visible=$($script:Ov.Visible) hits9=$($script:Ov.Hits[9]) seen=$($script:OvKeyHits[0])" -Encoding UTF8
             } elseif ($u -eq 'F2') { $script:Ov.TestHotkeyId(8)
             } elseif ($u -eq 'CLIPCHECK') {
@@ -3395,6 +3490,7 @@ if ($SelfTestLog) {
                 Add-Content -Path $SelfTestLog -Value "  pc stage=$($script:PC.Stage) msg=$($script:PC.Msg) hist=$($script:PCHist.Count) popup=$(if ($script:PcOv) { "$($script:PcOv.Visible) $($script:PcOv.Bounds)" })" -Encoding UTF8
             } elseif ($u -eq 'PCSNAP') {
                 if ($script:PcOv -and $script:PcOv.Visible) { $b = $script:PcOv.Bounds; $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose(); $bmp.Save((Join-Path (Split-Path $SelfTestLog) 'price_popup_live.png')); $bmp.Dispose() }
+            } elseif ($u -like 'key/*') { Queue-Command "app://$u"; Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
             } elseif ($u -like 'SNAPN:*') {
                 $b = $form.Bounds; $bmp = New-Object Drawing.Bitmap($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
                 $bmp.Save((Join-Path (Split-Path $SelfTestLog) ($u.Substring(6) + '.png')), [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
