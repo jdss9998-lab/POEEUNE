@@ -240,6 +240,17 @@ $GainRules = @(
     @(4, '플라스크\]', 'a4_prison'), @(4, '방어도|회피|보호막', 'a4_medicine'),
     @(5, '생명력 5% 증가', 'a5_vial'), @(5, '정신력\] \+40', 'a5_blight')
 )
+# 1.0은 저항·정신력·생명력 보상을 기록에 안 남김 → 쓰러질 때/통과할 때만 하는 대사로 알아냄 (지역, 대사, 보상 아이디)
+$TalkRules = @(
+    @('G1_12', '] 연무 속의 왕: 우리는 다시 만나게 될', 'a1_king'),
+    @('G4_4_2', '] 히네코라: 생명의 순환이 계속되', 'a4_tawhoa'), @('G4_4_2', '] 히네코라: 바다는 많은 비밀을', 'a4_tasalio'), @('G4_4_2', '] 히네코라: 칼데라로부터 새로 태어난', 'a4_ngamahu')
+)
+function Note-Talk([string]$line) {
+    if (-not $script:Visits.Count) { return $false }
+    $v = $script:Visits[$script:Visits.Count - 1]
+    foreach ($r in $TalkRules) { if ($v.Id -eq $r[0] -and $line.IndexOf($r[1]) -ge 0) { [void]$script:Gains.Add([pscustomobject]@{ Name = ''; Text = "ID:$($r[2])"; Visit = $v }); return $true } }
+    $false
+}
 function Note-Reward([string]$line) {
     $n = ''; $x = ''
     if ($line -match $reGotSet) { $x = 'SET' } elseif ($line -match $reGotBy) { $n = $Matches[1]; $x = $Matches[2] } else { return $false }
@@ -258,8 +269,10 @@ function Resolve-Gains {
         $i = [array]::IndexOf($mine, $e.Visit); if ($i -lt 0) { continue }
         $act = 0; for ($j = $i; $j -ge 0 -and -not $act; $j--) { if ($mine[$j].Id -match '^G(\d)_') { $act = [int]$Matches[1] } }
         $id = ''
-        if ($e.Text -eq 'SET') {   # 무기 세트 패시브: 지금 지역, 아니면 바로 전에 들른 지역의 패시브 보상
-            for ($j = $i; $j -ge 0 -and $j -ge $i - 6 -and -not $id; $j--) {
+        if ($e.Text -like 'ID:*') { $id = $e.Text.Substring(3) }
+        elseif ($e.Text -eq 'SET') {   # 무기 세트 패시브: 지금 지역부터 거꾸로, 아직 못 받은 패시브 보상이 있는 가장 가까운 지역
+            for ($j = $i; $j -ge 0 -and -not $id; $j--) {
+                if ($mine[$j].Id -notmatch '^G(\d)_' -or $Matches[1] -ne "$act") { continue }
                 $zn = @(Get-ZoneNames $mine[$j].Id); if (-not $zn.Count) { continue }
                 $r = @($script:Rewards | Where-Object { $_.Kind -eq '패시브' -and $_.Act -eq $act -and -not $got[$_.Id] -and $zn -contains ($_.Where -replace '\s', '') }); if ($r.Count) { $id = $r[0].Id }
             }
@@ -273,6 +286,7 @@ function Resolve-Gains {
 }
 
 function Process-Line([string]$line) {
+    if (($line.IndexOf('] 연무 속의 왕: ') -ge 0 -or $line.IndexOf('] 히네코라: ') -ge 0) -and (Note-Talk $line)) { return $true }
     if ($line.IndexOf('획득했습니다') -ge 0 -and (Note-Reward $line)) { if ($script:Live -and $line -match $reGainKo) { Note-Gain $Matches[1].Trim() }; return $true }
     if ($line -match $reArea) {
         $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
@@ -854,7 +868,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .setv{max-width:1200px;padding:18px 24px}.setv .card{padding:22px 28px}
 .sett{font-size:28px;font-weight:bold;color:#f0b25e;margin-bottom:6px}.sett span{font-size:20px;color:#efe7da;margin-left:8px}
 .setsub{font-size:15px;color:#bcb09e;line-height:1.7;margin-bottom:14px}.setsub b{color:#f0c27e}
-.missbox{border:2px solid #c8452f;background:#33140f;border-radius:8px;padding:12px 14px;margin-bottom:14px}.missbox .mt{font-size:17px;font-weight:bold;color:#ff8a70;margin-bottom:6px}.miss{color:#ff7a60;margin-left:6px}
+.missbox{border:2px solid #c8452f;background:#33140f;border-radius:8px;padding:12px 14px;margin-bottom:14px}.missbox .mt{font-size:17px;font-weight:bold;color:#ff8a70;margin-bottom:6px}.miss{color:#ff7a60;margin-left:6px}.unsure{color:#c9b48f;margin-left:6px}
 .setmsg{font-size:16px;padding:10px 14px;border-radius:8px;background:#1f3324;border:1px solid #2f6b3a;color:#bfe8c8;margin-bottom:12px}.setmsg.bad{background:#3a1d1a;border-color:#7f2d24;color:#f5c2b8}
 .keyrow{display:flex;flex-wrap:wrap;align-items:center;padding:16px 0;border-bottom:1px solid #2c2620}
 .keyrow .kn{width:330px;font-size:20px;font-weight:bold;color:#efe7da}
@@ -1246,7 +1260,7 @@ function Render-Act {
 
     # ---- 2단: 영구 보상
     $done = @($Rewards | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
-    $body = ''; $ms = @(Get-MissedRewards); $msIds = @($ms | ForEach-Object { $_.Id })
+    $body = ''; $ms = @(Get-MissedRewards); $msIds = @($ms | ForEach-Object { $_.Id }); $unIds = @(Get-MissedRewards -Unsure | ForEach-Object { $_.Id })
     foreach ($a in ($Rewards | ForEach-Object { $_.Act } | Sort-Object -Unique)) {
         $items = @($Rewards | Where-Object { $_.Act -eq $a })
         $dn = @($items | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
@@ -1256,7 +1270,7 @@ function Render-Act {
             $on = $script:Cfg.Checks -contains $r.Id
             $cls = 'chk'; $mark = ''; if ($on) { $cls += ' done'; $mark = '✓' }
             $kc = @{ '패시브' = 'k-sp'; '정신력' = 'k-spi'; '저항' = 'k-res'; '생명력' = 'k-life'; '선택' = 'k-ch' }[$r.Kind]; if (-not $kc) { $kc = 'k-ch' }
-            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)$(if ($msIds -contains $r.Id) { ' <b class="miss">⚠ 안 챙김</b>' })</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>"
+            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)$(if ($msIds -contains $r.Id) { ' <b class="miss">⚠ 안 챙김</b>' } elseif ($unIds -contains $r.Id) { ' <span class="unsure">받았으면 눌러 체크</span>' })</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>"
         }
         $body += '</div>'
     }
@@ -1268,7 +1282,7 @@ function Render-Act {
     }
     $sumTiles = "<div class=""tiles""><div class=""tile""><div class=""v"">$gotSp<span class=""sub""> / $sumSp</span></div><div class=""k"">무기 세트 패시브 포인트</div></div><div class=""tile""><div class=""v"">$gotSpi<span class=""sub""> / $sumSpi</span></div><div class=""k"">정신력</div></div></div>"
     $pct = [Math]::Round($done / [Math]::Max(1, $Rewards.Count) * 100)
-    $body = "$sumTiles<div class=""bar g"" style=""margin-bottom:14px""><span style=""width:$pct%""></span></div>$body<div class=""sub"" style=""line-height:1.7"">보상을 받으면 저절로 체크돼요. 직접 눌러서 바꿀 수도 있어요. 1.0 정복자 시즌 기준이에요. 바뀐 게 있으면 <b>영구보상.txt</b>를 고치고 [새로고침]을 누르세요.</div>"
+    $body = "$sumTiles<div class=""bar g"" style=""margin-bottom:14px""><span style=""width:$pct%""></span></div>$body<div class=""sub"" style=""line-height:1.7"">패시브 포인트는 받으면 저절로 체크돼요. 저항·정신력·생명력·선택 보상은 게임이 기록을 안 남겨서 대부분 직접 눌러 체크해야 해요. 1.0 정복자 시즌 기준이에요. 바뀐 게 있으면 <b>영구보상.txt</b>를 고치고 [새로고침]을 누르세요.</div>"
     $c2 = Card '놓치면 안 되는 영구 보상' "$done / $($Rewards.Count) 완료" $body
 
     # ---- 3단: 레벨 페이스 · 세션
@@ -1847,22 +1861,28 @@ function Get-GameScreen {
     $script:GameScr
 }
 # 이 지역에서 받는 놓치면 안 되는 보상
+$script:ZNCache = @{}
 # 지역 아이디 → 부를 수 있는 이름들 (띄어쓰기 없이). 5·6막은 액트 가이드 제목에서 찾음
 function Get-ZoneNames([string]$id) {
     if (-not $id) { return @() }
+    $ck = "$id|$(@($script:AG).Count)|$($script:AreaNames.Count)"; if ($script:ZNCache.ContainsKey($ck)) { return $script:ZNCache[$ck] }
     $n = @(); if ($script:AreaNames.ContainsKey($id)) { $n += $script:AreaNames[$id] }
     if ($script:P2WNames -and $script:P2WNames.ContainsKey($id)) { $n += $script:P2WNames[$id] }
     foreach ($c in @($script:AG)) { if ($c -and $c.Regions -contains $id) { $n += $c.Title } }
-    @($n | ForEach-Object { ([string]$_) -replace '\s', '' } | Where-Object { $_ } | Select-Object -Unique)
+    $n = @($n | ForEach-Object { ([string]$_) -replace '\s', '' } | Where-Object { $_ } | Select-Object -Unique); $script:ZNCache[$ck] = $n; $n
 }
-# 안 챙기고 지나온 필수 보상: 이번 막은 들렀다가 나온 지역만, 지난 막은 체크 안 된 것 전부. 지금 있는 지역 것은 뺌
-function Get-MissedRewards {
+# 안 챙기고 지나온 필수 보상. 게임이 받은 기록을 남기는 패시브 포인트만 "안 챙김"이라고 말함.
+# -Unsure: 들렀다 나왔지만 받았는지 기록으로 알 수 없는 보상 (저항·정신력·생명력·선택) → 경고하지 않고 직접 확인하라고만 함
+# 아예 안 들른 지역은 그 막을 이 컴퓨터에서 제대로 했을 때만 (6곳 이상 기록) 말함
+# 이번 캐릭터의 시작(강둑)이 로그에 없으면 앞부분을 모르는 것이므로 아무 말도 하지 않음
+function Get-MissedRewards([switch]$Unsure) {
     if (-not $script:Rewards -or -not $script:Area -or $script:Area.Id -notmatch '^G(\d+)_') { return @() }
-    $act = [int]$Matches[1]; $open = @($script:Rewards | Where-Object { $_.Act -le $act -and $script:Cfg.Checks -notcontains $_.Id }); if (-not $open.Count) { return @() }
-    $cur = @(Get-ZoneNames $script:Area.Id); $been = @{}; $ids = @{}
-    for ($i = [Math]::Max(0, (Get-RunStart)); $i -lt $script:Visits.Count; $i++) { $v = $script:Visits[$i]; if ($v.Id -match "^G$($act)_" -and (Test-Mine $v)) { $ids[$v.Id] = 1 } }
+    $act = [int]$Matches[1]; $open = @($script:Rewards | Where-Object { $_.Act -le $act -and $script:Cfg.Checks -notcontains $_.Id -and (($_.Kind -ne '패시브') -eq [bool]$Unsure) }); if (-not $open.Count) { return @() }
+    $rs = Get-RunStart; if ($rs -lt 0) { return @() }
+    $cur = @(Get-ZoneNames $script:Area.Id); $been = @{}; $ids = @{}; $acts = @{}
+    for ($i = $rs; $i -lt $script:Visits.Count; $i++) { $v = $script:Visits[$i]; if ($v.Id -match '^G(\d+)_' -and (Test-Mine $v)) { $va = [int]$Matches[1]; if (-not $ids[$v.Id] -and $v.Id -notmatch '_town$') { $acts[$va] = 1 + [int]$acts[$va] }; $ids[$v.Id] = 1 } }
     foreach ($id in $ids.Keys) { foreach ($n in @(Get-ZoneNames $id)) { $been[$n] = 1 } }
-    @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and ($_.Act -lt $act -or $been.ContainsKey($w)) })
+    @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and ($been.ContainsKey($w) -or (-not $Unsure -and $_.Act -lt $act -and $acts[$_.Act] -ge 6)) })
 }
 function Get-ZoneRewards($zv) {
     if (-not $zv -or -not $script:Rewards) { return @() }
@@ -1921,10 +1941,11 @@ function Get-OvRows($zv) {
             [void]$rows.Add(@('title', "$($act)막 꼭 챙길 보상"))
             $ms = @(Get-MissedRewards); $old = @($ms | Where-Object { $_.Act -lt $act }); $skip = @($ms | Where-Object { $_.Act -eq $act } | ForEach-Object { $_.Id })
             if ($ms.Count) { [void]$rows.Add(@('warn', "⚠ 안 챙기고 지나온 보상 $($ms.Count)개")); foreach ($r in $ms) { $an = ''; if ($r.Act -lt $act) { $an = "$($r.Act)막 " }; [void]$rows.Add(@('text', "{@red.$an$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) } }
+            $un = @(Get-MissedRewards -Unsure); $skip += @($un | ForEach-Object { $_.Id })
             $left = @($left | Where-Object { $skip -notcontains $_.Id }); if ($left.Count) { [void]$rows.Add(@('head', '앞으로 챙길 보상')) }
             foreach ($r in $left) { [void]$rows.Add(@('text', "{@yellow.$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) }
             if (@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count) { [void]$rows.Add(@('dim', "✔ 받음: $((@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }) | ForEach-Object { $_.Where }) -join ', ')")) }
-            if ($left.Count -or $ms.Count) { [void]$rows.Add(@('dim', '받았는데도 남아 있으면 POEEUNE에서 눌러 체크하세요')) }
+            $un = @($un | Where-Object { $_.Act -eq $act }); if ($un.Count) { [void]$rows.Add(@('dim', "들른 곳 (받았으면 POEEUNE에서 체크): $(@($un | ForEach-Object { $_.Where }) -join ', ')")) }
         }
         return , $rows
     }
@@ -1936,7 +1957,7 @@ function Get-OvRows($zv) {
     if ($script:Cfg.OvTodo -and $zv.Ch) { [void]$rows.Add(@('head', '할 일')); [void]$rows.Add(@('text', $zv.Ch.Purpose.Trim())) }
     $need = @(); if ($zv.Ch) { if (-not $rw.Count -and $zv.Ch.Rewards -match '\{@green') { $need += @($zv.Ch.Rewards -split "`n" | Where-Object { $_.Trim() }) }; $need += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'required' -and $_.Body -notmatch '보상 항목 참고' } | ForEach-Object { $_.Body }) }
     if ($rw.Count -or $need.Count) {
-        if (@($rw | Where-Object { $script:Cfg.Checks -notcontains $_.Id }).Count) { [void]$rows.Add(@('warn', '★ 이 지역 필수 보상 · 아직 안 챙겼어요')) } else { [void]$rows.Add(@('head', '★ 꼭 챙길 보상')) }
+        if (@($rw | Where-Object { $_.Kind -eq '패시브' -and $script:Cfg.Checks -notcontains $_.Id }).Count) { [void]$rows.Add(@('warn', '★ 이 지역 필수 보상 · 아직 안 챙겼어요')) } else { [void]$rows.Add(@('head', '★ 꼭 챙길 보상')) }
         foreach ($r in $rw) { if ($script:Cfg.Checks -contains $r.Id) { [void]$rows.Add(@('dim', "✔ 받음 · $($r.T)")) } else { [void]$rows.Add(@('text', "{@yellow.$(Clean-Rich $r.T)} → {@green.$(Clean-Rich $r.R)}")) } }
         foreach ($n in $need) { [void]$rows.Add(@('text', $n.Trim())) }
     }
