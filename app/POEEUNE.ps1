@@ -46,6 +46,7 @@ try {
     }
 } catch {}
 $script:Cfg.Checks = @($script:Cfg.Checks)
+$as = @{}; if ($script:Cfg.AutoSeen -is [hashtable]) { $as = $script:Cfg.AutoSeen } elseif ($script:Cfg.AutoSeen) { foreach ($p in $script:Cfg.AutoSeen.PSObject.Properties) { $as[$p.Name] = 1 } }; $script:Cfg.AutoSeen = $as
 if ($script:Cfg.Tab -eq 'settings') { $script:Cfg.Tab = 'act' }
 # 캐릭터별로 따로 기억하는 것: 따라하는 빌드, 영구 보상 체크
 $pc = @{}
@@ -189,7 +190,7 @@ function Switch-Char([string]$name) {
         if ($s.Target -ne $script:Cfg.Target) { $script:Cfg.Target = $s.Target; $script:Guide = Get-GuideData $s.Target; $script:Cfg.TreeView = '' }
     } else { $script:Cfg.Checks = @() }   # 처음 보는 캐릭터: 보상 체크는 새로, 빌드는 지금 것 유지
     $script:StageOverride = -1; $script:ManualLevel = 0
-    Sync-Char
+    Sync-Char; [void](Resolve-Gains)
 }
 function Note-Char([string]$name, [string]$cls, [int]$lv, [datetime]$t, [bool]$count = $true) {
     $c = $null; if ($script:Chars.ContainsKey($name)) { $c = $script:Chars[$name] }
@@ -226,7 +227,53 @@ $reLvEn  = '\] : (.+?) \((.+?)\) is now level (\d+)'
 $reDieKo = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) 님이 사망했습니다'
 $reDieEn = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) has been slain'
 
+# ---- 영구 보상 자동 체크: 게임 로그의 "획득했습니다" 줄로 알아냄 (로그에 없는 보상은 건드리지 않음)
+$script:Gains = New-Object Collections.ArrayList
+$reGotSet = '\] : 무기 세트 패시브 스킬 포인트를 \d+ 획득했습니다'
+$reGotBy  = '\] : (\S+) 님이 (.+)획득했습니다'
+# 막, 글 모양, 보상 아이디
+$GainRules = @(
+    @(1, '냉기\] 저항 \+10%', 'a1_beira'), @(1, '정신력\] \+30', 'a1_king'), @(1, '생명력.*\+20', 'a1_candle'),
+    @(2, '호신부\] 슬롯 \+1', 'a2_vows'), @(2, '번개\] 저항 \+10%', 'a2_garukhan'),
+    @(3, '정신력\] \+30', 'a3_ignagduk'), @(3, '화염\] 저항 \+10%', 'a3_blackjaw'), @(3, '기절|상태 이상|마나 재생', 'a3_venom'),
+    @(4, '마나 5% 증가', 'a4_mana'), @(4, '번개\] 저항 \+5%|민첩.*\+5', 'a4_tawhoa'), @(4, '냉기\] 저항 \+5%|지능.*\+5', 'a4_tasalio'), @(4, '화염\] 저항 \+5%|힘.*\+5', 'a4_ngamahu'),
+    @(4, '플라스크\]', 'a4_prison'), @(4, '방어도|회피|보호막', 'a4_medicine'),
+    @(5, '생명력 5% 증가', 'a5_vial'), @(5, '정신력\] \+40', 'a5_blight')
+)
+function Note-Reward([string]$line) {
+    $n = ''; $x = ''
+    if ($line -match $reGotSet) { $x = 'SET' } elseif ($line -match $reGotBy) { $n = $Matches[1]; $x = $Matches[2] } else { return $false }
+    if (-not $script:Visits.Count) { return $false }
+    [void]$script:Gains.Add([pscustomobject]@{ Name = $n; Text = $x; Visit = $script:Visits[$script:Visits.Count - 1] }); if ($script:Gains.Count -gt 400) { $script:Gains.RemoveRange(0, 100) }
+    $true
+}
+# 지금 캐릭터가 받은 보상을 찾아 체크. 한 번 자동 체크한 것은 다시 건드리지 않음 (직접 체크를 지운 경우 존중)
+function Resolve-Gains {
+    if (-not $script:Cfg.Char -or -not $script:Gains.Count -or -not $script:Rewards) { return $false }
+    $mine = @($script:Visits | Where-Object { Test-Mine $_ }); $rs = Get-RunStart; $from = [datetime]::MinValue; if ($rs -ge 0) { $from = $script:Visits[$rs].Time }
+    $got = @{}; $chg = $false
+    foreach ($e in $script:Gains) {
+        if ($e.Name -and $e.Name -ne $script:Cfg.Char) { continue }
+        if (-not (Test-Mine $e.Visit) -or $e.Visit.Time -lt $from) { continue }
+        $i = [array]::IndexOf($mine, $e.Visit); if ($i -lt 0) { continue }
+        $act = 0; for ($j = $i; $j -ge 0 -and -not $act; $j--) { if ($mine[$j].Id -match '^G(\d)_') { $act = [int]$Matches[1] } }
+        $id = ''
+        if ($e.Text -eq 'SET') {   # 무기 세트 패시브: 지금 지역, 아니면 바로 전에 들른 지역의 패시브 보상
+            for ($j = $i; $j -ge 0 -and $j -ge $i - 6 -and -not $id; $j--) {
+                $zn = @(Get-ZoneNames $mine[$j].Id); if (-not $zn.Count) { continue }
+                $r = @($script:Rewards | Where-Object { $_.Kind -eq '패시브' -and $_.Act -eq $act -and -not $got[$_.Id] -and $zn -contains ($_.Where -replace '\s', '') }); if ($r.Count) { $id = $r[0].Id }
+            }
+        } else { foreach ($g in $GainRules) { if ($g[0] -eq $act -and $e.Text -match $g[1]) { $id = $g[2]; break } } }
+        if (-not $id) { continue }
+        $got[$id] = 1; $k = "$($script:Cfg.Char)|$id"
+        if (-not $script:Cfg.AutoSeen.ContainsKey($k)) { $script:Cfg.AutoSeen[$k] = 1; $chg = $true; if ($script:Cfg.Checks -notcontains $id) { $script:Cfg.Checks = @($script:Cfg.Checks) + $id } }
+    }
+    if ($chg) { Save-Cfg }
+    $chg
+}
+
 function Process-Line([string]$line) {
+    if ($line.IndexOf('획득했습니다') -ge 0 -and (Note-Reward $line)) { if ($script:Live -and $line -match $reGainKo) { Note-Gain $Matches[1].Trim() }; return $true }
     if ($line -match $reArea) {
         $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
         $id = $Matches[3]; $lv = [int]$Matches[2]; $script:AreaSeed = [string]$Matches[4]
@@ -283,7 +330,7 @@ function Read-LogChunk([long]$from) {
 }
 
 function Initialize-Log {
-    $script:Visits.Clear(); $script:LevelLog.Clear(); $script:Area = $null; $script:Leftover = ''; $script:Live = $false
+    $script:Visits.Clear(); $script:Gains.Clear(); $script:LevelLog.Clear(); $script:Area = $null; $script:Leftover = ''; $script:Live = $false
     if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { return }
     $script:Chars = @{}; $script:Others = @{}; $script:GameCfgChars = Read-GameCfgChars; Scan-Chars
     $len = (Get-Item $script:Cfg.LogPath).Length
@@ -301,7 +348,7 @@ function Initialize-Log {
     }
     if ($script:Cfg.Char -and -not (Test-MyChar $script:Cfg.Char)) { Add-MyChar $script:Cfg.Char }
     Sync-Char
-    $script:LogPos = $chunk.End
+    $script:LogPos = $chunk.End; [void](Resolve-Gains)
     $script:Live = $true
 }
 
@@ -317,6 +364,7 @@ function Poll-Log {
     $script:Leftover = $parts[-1]
     $changed = $false
     for ($i = 0; $i -lt $parts.Count - 1; $i++) { if (Process-Line $parts[$i]) { $changed = $true } }
+    if ($changed) { [void](Resolve-Gains) }
     return $changed
 }
 
@@ -806,6 +854,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .setv{max-width:1200px;padding:18px 24px}.setv .card{padding:22px 28px}
 .sett{font-size:28px;font-weight:bold;color:#f0b25e;margin-bottom:6px}.sett span{font-size:20px;color:#efe7da;margin-left:8px}
 .setsub{font-size:15px;color:#bcb09e;line-height:1.7;margin-bottom:14px}.setsub b{color:#f0c27e}
+.missbox{border:2px solid #c8452f;background:#33140f;border-radius:8px;padding:12px 14px;margin-bottom:14px}.missbox .mt{font-size:17px;font-weight:bold;color:#ff8a70;margin-bottom:6px}.miss{color:#ff7a60;margin-left:6px}
 .setmsg{font-size:16px;padding:10px 14px;border-radius:8px;background:#1f3324;border:1px solid #2f6b3a;color:#bfe8c8;margin-bottom:12px}.setmsg.bad{background:#3a1d1a;border-color:#7f2d24;color:#f5c2b8}
 .keyrow{display:flex;flex-wrap:wrap;align-items:center;padding:16px 0;border-bottom:1px solid #2c2620}
 .keyrow .kn{width:330px;font-size:20px;font-weight:bold;color:#efe7da}
@@ -1197,7 +1246,7 @@ function Render-Act {
 
     # ---- 2단: 영구 보상
     $done = @($Rewards | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
-    $body = ''
+    $body = ''; $ms = @(Get-MissedRewards); $msIds = @($ms | ForEach-Object { $_.Id })
     foreach ($a in ($Rewards | ForEach-Object { $_.Act } | Sort-Object -Unique)) {
         $items = @($Rewards | Where-Object { $_.Act -eq $a })
         $dn = @($items | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count
@@ -1207,7 +1256,7 @@ function Render-Act {
             $on = $script:Cfg.Checks -contains $r.Id
             $cls = 'chk'; $mark = ''; if ($on) { $cls += ' done'; $mark = '✓' }
             $kc = @{ '패시브' = 'k-sp'; '정신력' = 'k-spi'; '저항' = 'k-res'; '생명력' = 'k-life'; '선택' = 'k-ch' }[$r.Kind]; if (-not $kc) { $kc = 'k-ch' }
-            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>"
+            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)$(if ($msIds -contains $r.Id) { ' <b class="miss">⚠ 안 챙김</b>' })</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>"
         }
         $body += '</div>'
     }
@@ -1219,7 +1268,7 @@ function Render-Act {
     }
     $sumTiles = "<div class=""tiles""><div class=""tile""><div class=""v"">$gotSp<span class=""sub""> / $sumSp</span></div><div class=""k"">무기 세트 패시브 포인트</div></div><div class=""tile""><div class=""v"">$gotSpi<span class=""sub""> / $sumSpi</span></div><div class=""k"">정신력</div></div></div>"
     $pct = [Math]::Round($done / [Math]::Max(1, $Rewards.Count) * 100)
-    $body = "$sumTiles<div class=""bar g"" style=""margin-bottom:14px""><span style=""width:$pct%""></span></div>$body<div class=""sub"" style=""line-height:1.7"">누르면 체크가 저장돼요. 1.0 정복자 시즌 기준이에요. 바뀐 게 있으면 <b>영구보상.txt</b>를 고치고 [새로고침]을 누르세요.</div>"
+    $body = "$sumTiles<div class=""bar g"" style=""margin-bottom:14px""><span style=""width:$pct%""></span></div>$body<div class=""sub"" style=""line-height:1.7"">보상을 받으면 저절로 체크돼요. 직접 눌러서 바꿀 수도 있어요. 1.0 정복자 시즌 기준이에요. 바뀐 게 있으면 <b>영구보상.txt</b>를 고치고 [새로고침]을 누르세요.</div>"
     $c2 = Card '놓치면 안 되는 영구 보상' "$done / $($Rewards.Count) 완료" $body
 
     # ---- 3단: 레벨 페이스 · 세션
@@ -1247,6 +1296,10 @@ function Render-Act {
     $c3 += Card '도움말' '' ('<div class="sub" style="line-height:1.7">· 위쪽 막대는 내 레벨과 지역 레벨 차이예요. 초록 칸이 경험치 효율이 가장 좋아요.<br>· 지역 가이드·지도는 POE2WAY 액트 가이드 자료예요. 패널을 켤 때마다 새 내용이 있는지 확인해요.<br>· 지역 이름이 틀리거나 비어 있으면 지역이름.txt에 적고 [새로고침]을 누르세요.<br>· 로그: ' + (Esc $script:Cfg.LogPath) + '</div>')
 
     $zg = Render-ZoneGuide; if (-not ($zg -is [array])) { $zg = @([string]$zg, '') }
+    if ($ms.Count) {
+        $mh = ''; foreach ($r in $ms) { $mh += "<a class=""chk"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box""></span><span><span class=""wh"">$($r.Act)막 $(Esc $r.Where)</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span></span></a>" }
+        $zg[0] = "<div class=""missbox""><div class=""mt"">⚠ 안 챙기고 지나온 필수 보상 $($ms.Count)개</div>$mh<div class=""sub"">이미 받은 거면 눌러서 체크하세요. 그러면 사라져요.</div></div>" + $zg[0]
+    }
     "<div class=""col w11"" id=""c0"">$($zg[0])</div><div class=""col w15"" id=""cm"">$($zg[1])</div><div class=""col"" id=""c2"">$c2</div><div class=""col"" id=""c1"">$c1$c3</div>"
 }
 
@@ -1740,14 +1793,16 @@ public class P2Overlay : Form {
     public Rectangle LastRect;
     // 위치 옮기기: 켜져 있는 동안만 마우스로 끌 수 있음
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int flags);
-    bool movable = false; Point grab; public bool Dragging = false; public int Drops = 0;
+    bool movable = false; Point grab; Point home; public bool Dragging = false; public int Drops = 0;
+    public static Func<Point> MouseAt = delegate { return Cursor.Position; };   // 화면 기준 마우스 위치 (창이 움직여도 흔들리지 않음)
     public void SetMovable(bool on) { if (movable == on) return; movable = on; if (!on) { Dragging = false; Capture = false; } Cursor = on ? Cursors.SizeAll : Cursors.Default; UpdateStyles(); }
-    protected override void OnMouseDown(MouseEventArgs e) { if (movable && e.Button == MouseButtons.Left) { Dragging = true; grab = e.Location; } base.OnMouseDown(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (movable && e.Button == MouseButtons.Left) { grab = MouseAt(); home = LastRect.Location; Dragging = true; } base.OnMouseDown(e); }
     protected override void OnMouseMove(MouseEventArgs e) {
-        if (Dragging) { LastRect.X += e.X - grab.X; LastRect.Y += e.Y - grab.Y; SetWindowPos(Handle, IntPtr.Zero, LastRect.X, LastRect.Y, 0, 0, 0x15); }
+        if (Dragging) { Point p = MouseAt(); LastRect.X = home.X + p.X - grab.X; LastRect.Y = home.Y + p.Y - grab.Y; SetWindowPos(Handle, IntPtr.Zero, LastRect.X, LastRect.Y, 0, 0, 0x15); }
         base.OnMouseMove(e);
     }
-    protected override void OnMouseUp(MouseEventArgs e) { if (Dragging) { Dragging = false; Drops++; } base.OnMouseUp(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { if (Dragging) { Dragging = false; if (LastRect.Location != home) Drops++; } base.OnMouseUp(e); }
+    protected override void OnMouseCaptureChanged(EventArgs e) { if (Dragging && !Capture) { Dragging = false; if (LastRect.Location != home) Drops++; } base.OnMouseCaptureChanged(e); }
     public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) { LastRect = new Rectangle(x, y, bmp.Width, bmp.Height);
         IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = IntPtr.Zero, old = IntPtr.Zero;
         try {
@@ -1792,6 +1847,23 @@ function Get-GameScreen {
     $script:GameScr
 }
 # 이 지역에서 받는 놓치면 안 되는 보상
+# 지역 아이디 → 부를 수 있는 이름들 (띄어쓰기 없이). 5·6막은 액트 가이드 제목에서 찾음
+function Get-ZoneNames([string]$id) {
+    if (-not $id) { return @() }
+    $n = @(); if ($script:AreaNames.ContainsKey($id)) { $n += $script:AreaNames[$id] }
+    if ($script:P2WNames -and $script:P2WNames.ContainsKey($id)) { $n += $script:P2WNames[$id] }
+    foreach ($c in @($script:AG)) { if ($c -and $c.Regions -contains $id) { $n += $c.Title } }
+    @($n | ForEach-Object { ([string]$_) -replace '\s', '' } | Where-Object { $_ } | Select-Object -Unique)
+}
+# 안 챙기고 지나온 필수 보상: 이번 막은 들렀다가 나온 지역만, 지난 막은 체크 안 된 것 전부. 지금 있는 지역 것은 뺌
+function Get-MissedRewards {
+    if (-not $script:Rewards -or -not $script:Area -or $script:Area.Id -notmatch '^G(\d+)_') { return @() }
+    $act = [int]$Matches[1]; $open = @($script:Rewards | Where-Object { $_.Act -le $act -and $script:Cfg.Checks -notcontains $_.Id }); if (-not $open.Count) { return @() }
+    $cur = @(Get-ZoneNames $script:Area.Id); $been = @{}; $ids = @{}
+    for ($i = [Math]::Max(0, (Get-RunStart)); $i -lt $script:Visits.Count; $i++) { $v = $script:Visits[$i]; if ($v.Id -match "^G$($act)_" -and (Test-Mine $v)) { $ids[$v.Id] = 1 } }
+    foreach ($id in $ids.Keys) { foreach ($n in @(Get-ZoneNames $id)) { $been[$n] = 1 } }
+    @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and ($_.Act -lt $act -or $been.ContainsKey($w)) })
+}
 function Get-ZoneRewards($zv) {
     if (-not $zv -or -not $script:Rewards) { return @() }
     $names = @(); foreach ($rid in @($zv.MapId) + @(if ($zv.Ch) { $zv.Ch.Regions })) { if ($rid -and $script:AreaNames.ContainsKey($rid)) { $names += $script:AreaNames[$rid] } }
@@ -1847,22 +1919,31 @@ function Get-OvRows($zv) {
         if ($rw.Count) {
             $left = @($rw | Where-Object { $script:Cfg.Checks -notcontains $_.Id })
             [void]$rows.Add(@('title', "$($act)막 꼭 챙길 보상"))
+            $ms = @(Get-MissedRewards); $old = @($ms | Where-Object { $_.Act -lt $act }); $skip = @($ms | Where-Object { $_.Act -eq $act } | ForEach-Object { $_.Id })
+            if ($ms.Count) { [void]$rows.Add(@('warn', "⚠ 안 챙기고 지나온 보상 $($ms.Count)개")); foreach ($r in $ms) { $an = ''; if ($r.Act -lt $act) { $an = "$($r.Act)막 " }; [void]$rows.Add(@('text', "{@red.$an$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) } }
+            $left = @($left | Where-Object { $skip -notcontains $_.Id }); if ($left.Count) { [void]$rows.Add(@('head', '앞으로 챙길 보상')) }
             foreach ($r in $left) { [void]$rows.Add(@('text', "{@yellow.$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) }
-            if ($left.Count -lt $rw.Count) { [void]$rows.Add(@('dim', "✔ 받음: $((@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }) | ForEach-Object { $_.Where }) -join ', ')")) }
-            if ($left.Count) { [void]$rows.Add(@('dim', '받은 보상은 POEEUNE에서 눌러 체크하세요')) }
+            if (@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count) { [void]$rows.Add(@('dim', "✔ 받음: $((@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }) | ForEach-Object { $_.Where }) -join ', ')")) }
+            if ($left.Count -or $ms.Count) { [void]$rows.Add(@('dim', '받았는데도 남아 있으면 POEEUNE에서 눌러 체크하세요')) }
         }
         return , $rows
     }
     $tips = @(Get-ZoneTips $zv); $rw = @(Get-ZoneRewards $zv)
-    if (-not $zv.Ch -and -not $tips.Count) { return , $rows }
+    $ms = @(); if ($script:Area -and $zv.MapId -eq $script:Area.Id) { $ms = @(Get-MissedRewards) }   # 다른 단계를 미리 보는 중이면 안 보임
+    if (-not $zv.Ch -and -not $tips.Count -and -not $ms.Count) { return , $rows }
     [void]$rows.Add(@('title', $(if ($zv.Ch) { $zv.Ch.Title } else { (Get-AreaInfo $zv.MapId).Name })))
     if ($zv.Next) { [void]$rows.Add(@('dim', "다음 ▶ $($zv.Next.Title)")) }
     if ($script:Cfg.OvTodo -and $zv.Ch) { [void]$rows.Add(@('head', '할 일')); [void]$rows.Add(@('text', $zv.Ch.Purpose.Trim())) }
     $need = @(); if ($zv.Ch) { if (-not $rw.Count -and $zv.Ch.Rewards -match '\{@green') { $need += @($zv.Ch.Rewards -split "`n" | Where-Object { $_.Trim() }) }; $need += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'required' -and $_.Body -notmatch '보상 항목 참고' } | ForEach-Object { $_.Body }) }
     if ($rw.Count -or $need.Count) {
-        [void]$rows.Add(@('head', '★ 꼭 챙길 보상'))
+        if (@($rw | Where-Object { $script:Cfg.Checks -notcontains $_.Id }).Count) { [void]$rows.Add(@('warn', '★ 이 지역 필수 보상 · 아직 안 챙겼어요')) } else { [void]$rows.Add(@('head', '★ 꼭 챙길 보상')) }
         foreach ($r in $rw) { if ($script:Cfg.Checks -contains $r.Id) { [void]$rows.Add(@('dim', "✔ 받음 · $($r.T)")) } else { [void]$rows.Add(@('text', "{@yellow.$(Clean-Rich $r.T)} → {@green.$(Clean-Rich $r.R)}")) } }
         foreach ($n in $need) { [void]$rows.Add(@('text', $n.Trim())) }
+    }
+    if ($ms.Count) {
+        [void]$rows.Add(@('warn', "⚠ 안 챙기고 지나온 보상 $($ms.Count)개"))
+        foreach ($r in @($ms | Select-Object -First 4)) { $an = ''; if ($r.Act -lt $script:Area.Act) { $an = "$($r.Act)막 " }; [void]$rows.Add(@('text', "{@red.$an$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브' -replace '(.{26}).+', '$1…'))}")) }
+        if ($ms.Count -gt 4) { [void]$rows.Add(@('dim', "그 밖에 $($ms.Count - 4)개 더 (마을에서 전부 보여요)")) }
     }
     if ($tips.Count) { [void]$rows.Add(@('head', '길 찾기')); foreach ($t in $tips) { [void]$rows.Add(@('text', "· $t")) } }
     $ex = @()
@@ -1928,10 +2009,10 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
     if (-not $script:GameOn -and -not $env:PANEL_OVTEST) { [void]$rows.Add(@('dim', '미리보기 · 게임이 꺼져 있어요')) }
     $fT = New-Object Drawing.Font('Malgun Gothic', 11.5, [Drawing.FontStyle]::Bold); $fB = New-Object Drawing.Font('Malgun Gothic', 9.5); $fH = New-Object Drawing.Font('Malgun Gothic', 9, [Drawing.FontStyle]::Bold)
     $pad = 12; $iw = $W - 2 * $pad - 4
-    $col = @{ title = [Drawing.Color]::FromArgb(255, 240, 168, 78); head = [Drawing.Color]::FromArgb(255, 214, 150, 70); dim = [Drawing.Color]::FromArgb(255, 196, 180, 156) }
+    $col = @{ title = [Drawing.Color]::FromArgb(255, 240, 168, 78); head = [Drawing.Color]::FromArgb(255, 214, 150, 70); dim = [Drawing.Color]::FromArgb(255, 196, 180, 156); warn = [Drawing.Color]::FromArgb(255, 255, 110, 90) }
     $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
     $hs = @(); $H = $pad
-    foreach ($r in $rows) { switch ($r[0]) { 'title' { $h1 = $fT.GetHeight($tg) + 4 } 'head' { $h1 = $fH.GetHeight($tg) + 11 } 'dim' { $h1 = $tg.MeasureString($r[1], $fB, $iw).Height + 1 } default { $h1 = (Draw-Rich $tg $r[1] $fB 0 0 $iw $false) + 2 } }; $hs += $h1; $H += $h1 }
+    foreach ($r in $rows) { switch ($r[0]) { 'title' { $h1 = $fT.GetHeight($tg) + 4 } { $_ -in 'head', 'warn' } { $h1 = $fH.GetHeight($tg) + 11 } 'dim' { $h1 = $tg.MeasureString($r[1], $fB, $iw).Height + 1 } default { $h1 = (Draw-Rich $tg $r[1] $fB 0 0 $iw $false) + 2 } }; $hs += $h1; $H += $h1 }
     $H += $pad; $tg.Dispose(); $tmp.Dispose(); $H = [int][Math]::Min($maxH, [Math]::Ceiling($H))
     $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [Drawing.Graphics]::FromImage($bmp); $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit; $g.Clear([Drawing.Color]::Transparent)
@@ -1943,7 +2024,7 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
         if ($r[0] -eq 'text') { [void](Draw-Rich $g $r[1] $fB $x $y $iw $true) }
         else {
             $b = New-Object Drawing.SolidBrush($col[$r[0]])
-            if ($r[0] -eq 'head') { $lp = New-Object Drawing.Pen([Drawing.Color]::FromArgb(110, 214, 140, 50), 1); $g.DrawLine($lp, $x, $y + 5, $x + $iw, $y + 5); $lp.Dispose(); $g.DrawString($r[1], $fH, $b, $x - 2, $y + 8) }
+            if ($r[0] -in 'head', 'warn') { $lp = New-Object Drawing.Pen([Drawing.Color]::FromArgb(110, 214, 140, 50), 1); $g.DrawLine($lp, $x, $y + 5, $x + $iw, $y + 5); $lp.Dispose(); $g.DrawString($r[1], $fH, $b, $x - 2, $y + 8) }
             elseif ($r[0] -eq 'title') { $g.DrawString($r[1], $fT, $b, $x - 2, $y) }
             else { $g.DrawString($r[1], $fB, $b, (New-Object Drawing.RectangleF([float]($x - 2), [float]$y, [float]($iw + 4), [float]($hs[$i] + 2)))) }
             $b.Dispose()
@@ -2026,7 +2107,7 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($zv.MapId)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $rows = Get-OvRows $zv; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
