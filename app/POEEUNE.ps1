@@ -935,7 +935,7 @@ function Get-AscPlan($g) {
             $l = $null; if ($ph.Count) { $l = $ph[-1] }
             if ($l -and -not @($l.Ids | Where-Object { $ids -notcontains $_ }).Count) { foreach ($x in $ids) { if ($l.Ids -notcontains $x) { $l.Ids += $x; $l.At[$x] = $i } }; $l.To = $i }
             elseif ($l -and -not @($ids | Where-Object { $l.Ids -notcontains $_ }).Count) { $l.To = $i }
-            else { $at = @{}; foreach ($x in $ids) { $at[$x] = $i }; $ph += [pscustomobject]@{ Ids = $ids; At = $at; From = $i; To = $i; Steps = @(); Points = 0 } }
+            else { $at = @{}; foreach ($x in $ids) { $at[$x] = $i }; $ph += [pscustomobject]@{ Ids = $ids; At = $at; From = $i; To = $i; Steps = @(); Points = 0; Aid = $aid } }
         }
         foreach ($f in $ph) {
             # 주요 노드마다 그 앞의 작은 노드를 먼저 → 2포인트씩 묶어서 1~4차
@@ -964,18 +964,30 @@ $AscWhen = @(
     @('엔드게임', '레벨 75 이상 <b>진 바리야</b>(시련 4개)로 마지막 보스 시간의 자로크까지, 또는 혼돈의 시련 10개를 깨고 <b>비겁한·치명적인·승리의 운명</b> 3개로 시련의 대가까지 잡아야 해요.')
 )
 function Get-StageWhen($g, [int]$i) { $st = $g.Stages[$script:AscPlan.Ord[$i]]; if ($st.Range) { "Lv $($st.Range[0])~$($st.Range[1])" } else { [string]$st.Title } }
-function Render-AscSvg($a, $f, [int]$si) {
+# 빌드 파일에 안 적힌 선택지 중 가이드에서 확인한 것: '빌드 주소 끝|노드' → 게임에 나오는 번호
+$AscPick = @{ 'cyclone-duelist-build-leveling-starter|635' = 1 }
+function Get-AscPick([string]$id) { $l = [string]$script:Guide.Link; foreach ($k in $AscPick.Keys) { $w = $k -split '\|'; if ($w[1] -eq $id -and $l -like "*$($w[0])*") { return [int]$AscPick[$k] } }; 0 }
+function Get-AscShown($plan, [int]$si) {
+    $k = "$($script:Cfg.Target)|$si|"; $r = Get-AscPhaseIndex $plan $plan.Pos[$si]
+    if ($script:AscPh.StartsWith($k)) { $r = [Math]::Min([int]$script:AscPh.Substring($k.Length), $plan.Phases.Count - 1) }
+    $r
+}
+function Render-AscSvg($a, $f, [int]$si, [switch]$Full) {
     $nd = $a['nodes']; $inv = [Globalization.CultureInfo]::InvariantCulture; $of = @{}; foreach ($s in $f.Steps) { foreach ($x in @($s.Nodes) + @($s.Free)) { $of[$x] = $s } }
+    $seq = @{}; foreach ($s in $f.Steps) { $q = 0; foreach ($x in $s.Nodes) { $q++; $seq[$x] = "$($s.No)-$q"; foreach ($y in $s.Free) { if ((Get-AscParents $f.Aid)[$y] -eq $x) { $q++; $seq[$y] = "$($s.No)-$q" } } } }
     # 같은 자리에 겹친 노드(고른 갈래에 따라 바뀌는 칸)는 하나만 그림: 찍은 것 → 효과 글이 있는 것
     $show = @(); foreach ($id in @($nd.Keys | Sort-Object { if ($of.ContainsKey($_)) { 0 } elseif ([string]$nd[$_]['n'] -match '^군벌:') { 1 } else { 2 } })) { $n = $nd[$id]; $hit = $false; foreach ($o in $show) { if ([Math]::Abs($nd[$o]['x'] - $n['x']) -lt 30 -and [Math]::Abs($nd[$o]['y'] - $n['y']) -lt 30) { $hit = $true; break } }; if (-not $hit) { $show += $id } }
     $xs = @($show | ForEach-Object { $nd[$_]['x'] }) + $a['sx']; $ys = @($show | ForEach-Object { $nd[$_]['y'] }) + $a['sy']
     $x0 = ($xs | Measure-Object -Minimum).Minimum - 330; $x1 = ($xs | Measure-Object -Maximum).Maximum + 330; $y0 = ($ys | Measure-Object -Minimum).Minimum - 190; $y1 = ($ys | Measure-Object -Maximum).Maximum + 260
     $w = $x1 - $x0; $h = $y1 - $y0; if ($w -lt 2300) { $x0 -= (2300 - $w) / 2; $w = 2300 }
-    $o = New-Object Text.StringBuilder
-    [void]$o.Append("<div class=""ascb"" style=""max-width:calc((100vh - 500px) * $(([Math]::Round($w / $h, 3)).ToString($inv)))""><div class=""ascw"" style=""padding-bottom:$(([Math]::Round(100 * $h / $w, 2)).ToString($inv))%""><svg xmlns=""http://www.w3.org/2000/svg"" xmlns:xlink=""http://www.w3.org/1999/xlink"" viewBox=""$([int]$x0) $([int]$y0) $([int]$w) $([int]$h)""><defs>")
+    $o = New-Object Text.StringBuilder; $tips = New-Object Text.StringBuilder
+    if ($Full) { [void]$o.Append('<div id="ascov"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 3000 3000" width="100%" height="100%"><defs><clipPath id="kbg"><circle cx="1500" cy="1500" r="1385"/></clipPath>') }
+    else { [void]$o.Append("<div class=""ascb"" style=""max-width:calc((100vh - 500px) * $(([Math]::Round($w / $h, 3)).ToString($inv)))""><div class=""ascw"" style=""padding-bottom:$(([Math]::Round(100 * $h / $w, 2)).ToString($inv))%""><svg xmlns=""http://www.w3.org/2000/svg"" xmlns:xlink=""http://www.w3.org/1999/xlink"" viewBox=""$([int]$x0) $([int]$y0) $([int]$w) $([int]$h)""><defs>") }
     foreach ($id in $show) { $n = $nd[$id]; $r = $(if ($n['t'] -eq 1) { 96 } else { 60 }); [void]$o.Append("<clipPath id=""k$id""><circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r""/></clipPath>") }
     [void]$o.Append('</defs>')
-    $bg = Get-AscPic ([string]$a['pic']); if ($bg) { [void]$o.Append("<image x=""0"" y=""0"" width=""3000"" height=""3000"" opacity=""0.42"" xlink:href=""$bg""/>") }
+    $bg = Get-AscPic ([string]$a['pic'])
+    if ($Full) { [void]$o.Append("<circle cx=""1500"" cy=""1500"" r=""1385"" fill=""#0b0907""/>$(if ($bg) { "<image x='0' y='0' width='3000' height='3000' opacity='0.72' clip-path='url(#kbg)' xlink:href='$bg'/>" })<circle cx=""1500"" cy=""1500"" r=""1385"" fill=""none"" stroke=""#8a7548"" stroke-width=""16""/>") }
+    elseif ($bg) { [void]$o.Append("<image x=""0"" y=""0"" width=""3000"" height=""3000"" opacity=""0.42"" xlink:href=""$bg""/>") }
     $st = [string]$a['start']
     foreach ($pass in 0, 1) {
         foreach ($e in $a['edges']) {
@@ -990,11 +1002,13 @@ function Render-AscSvg($a, $f, [int]$si) {
     foreach ($id in @($show | Sort-Object { [int]$of.ContainsKey($_) })) {
         $n = $nd[$id]; $r = $(if ($n['t'] -eq 1) { 96 } else { 60 }); $on = $of.ContainsKey($id); $now = $on -and $of[$id].At -le $si
         $tip = [string]$n['n'] + "`n" + ((@($n['s']) + @($n['c'] | Where-Object { $_ } | ForEach-Object { "· 선택: $_" })) -join "`n")
+        $pk = Get-AscPick $id; if ($on -and $pk) { $tip += "`n★ $($pk)번을 고르세요" }
+        if ($Full) { $th = "<b>$(Esc ([string]$n['n']))</b>$(if ($on) { " <span style='color:#ffd27a'>· $($of[$id].No)차 전직 때 찍기</span>" })<br>" + ((@($tip -split "`n" | Select-Object -Skip 1) | ForEach-Object { Esc $_ }) -join '<br>'); [void]$tips.Append("[$($n['x'] - 1500),$($n['y'] - 1500),$r,""$($th -replace '\\', '' -replace '"', "'")""],") }
         $im = Get-AscPic "a$($n['i'])"
         [void]$o.Append("<g><title>$(Esc $tip)</title><circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r"" fill=""#15120f""/>")
-        if ($im) { [void]$o.Append("<image x=""$($n['x'] - $r)"" y=""$($n['y'] - $r)"" width=""$(2 * $r)"" height=""$(2 * $r)"" clip-path=""url(#k$id)"" opacity=""$(if ($on) { '1' } else { '0.38' })"" xlink:href=""$im""/>") }
+        if ($im) { [void]$o.Append("<image x=""$($n['x'] - $r)"" y=""$($n['y'] - $r)"" width=""$(2 * $r)"" height=""$(2 * $r)"" clip-path=""url(#k$id)"" opacity=""$(if ($on) { '1' } elseif ($Full) { '0.6' } else { '0.38' })"" xlink:href=""$im""/>") }
         [void]$o.Append("<circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r"" fill=""none"" stroke=""$(if ($now) { '#ffc861' } elseif ($on) { '#8fb4ff' } else { '#6b6257' })"" stroke-width=""$(if ($on) { 18 } else { 9 })""/></g>")
-        if ($on) { $bx = $n['x'] + [int]($r * 0.8); $by = $n['y'] - [int]($r * 0.8); $tx += "<circle cx=""$bx"" cy=""$by"" r=""47"" fill=""$(if ($now) { '#ffc861' } else { '#8fb4ff' })"" stroke=""#15120f"" stroke-width=""8""/><text x=""$bx"" y=""$($by + 24)"" class=""ab"">$($of[$id].No)</text>" }
+        if ($on) { $bx = $n['x'] + [int]($r * 0.85); $by = $n['y'] - [int]($r * 0.85); $tx += "<rect x=""$($bx - 68)"" y=""$($by - 42)"" width=""136"" height=""84"" rx=""42"" ry=""42"" fill=""$(if ($now) { '#ffc861' } else { '#8fb4ff' })"" stroke=""#15120f"" stroke-width=""8""/><text x=""$bx"" y=""$($by + 23)"" class=""ab"">$($seq[$id])</text>" }
     }
     # 이름: 찍은 주요 노드 → 찍은 작은 노드 → 나머지 순서로 자리를 잡고, 겹치면 노드 위쪽, 그래도 겹치면 생략 (마우스를 올리면 보임)
     $lb = ''; $used = New-Object Collections.ArrayList
@@ -1007,13 +1021,21 @@ function Render-AscSvg($a, $f, [int]$si) {
             [void]$used.Add(@($n['x'], $ly, $hw)); $lc = $(if ($on) { 'al on' } else { 'al' }); $lt = " x=""$($n['x'])"" y=""$ly"">$(Esc ([string]$n['n']))</text>"; $lb += "<text class=""$lc o""$lt<text class=""$lc""$lt"; break
         }
     }
-    [void]$o.Append($lb + $tx + '</svg></div></div>')
+    if ($Full) {
+        $ny = $(if ($a['sy'] -gt 1500) { 330 } else { 2750 })
+        [void]$o.Append("$lb$tx<text id=""ascnm"" x=""1500"" y=""$ny"" class=""al on o"" style=""font-size:104px"">$(Esc ([string]$a['ko']))</text><text id=""ascnm2"" x=""1500"" y=""$ny"" class=""al on"" style=""font-size:104px"">$(Esc ([string]$a['ko']))</text></svg></div>")
+        $script:AscTips = '[' + $tips.ToString().TrimEnd(',') + ']'
+    } else { [void]$o.Append($lb + $tx + '</svg></div></div>') }
     $o.ToString()
 }
 function Render-AscNode($a, [string]$id, [string]$note) {
     $n = $a['nodes'][$id]; $im = Get-AscPic "a$($n['i'])"; $b = ''
     foreach ($l in @($n['s'])) { if ($l) { $b += "<div class=""md"">$(Esc $l)</div>" } }
-    if (@($n['c'] | Where-Object { $_ }).Count) { $b += '<div class="md ch1">아래에서 하나를 골라요 (어느 것인지는 빌드 파일에 안 적혀 있어요)</div>'; foreach ($l in $n['c']) { $b += "<div class=""md"">· $(Esc $l)</div>" } }
+    if (@($n['c'] | Where-Object { $_ }).Count) {
+        $pk = Get-AscPick $id; $q = 0
+        $b += $(if ($pk) { "<div class=""md ch1"">★ <b>$($pk)번</b>을 고르세요 (가이드 추천)</div>" } else { '<div class="md ch1">아래에서 하나를 골라요 (어느 것인지는 빌드 파일에 안 적혀 있어요)</div>' })
+        foreach ($l in $n['c']) { $q++; $b += "<div class=""md""$(if ($pk -and $pk -ne $q) { ' style="color:#7d7364"' } elseif ($pk) { ' style="color:#ffe9b8;font-weight:bold"' })>$($q)번 · $(Esc $l)</div>" }
+    }
     "<div class=""an1$(if ($n['t'] -eq 1) { ' big' })""><img src=""$im"" alt=""""><div class=""tx""><b>$(Esc ([string]$n['n']))</b>$note$b</div></div>"
 }
 function Render-Asc($g, [int]$si) {
@@ -1022,10 +1044,10 @@ function Render-Asc($g, [int]$si) {
     $a = (Get-AscData)[$plan.Id]
     $hd = "<div class=""asch""><span class=""sub"">이 빌드의 전직</span><div class=""nm"">$(Esc $plan.Class) → <b>$(Esc $plan.Ko)</b></div><div class=""sub"">1차 전직 때 <b style=""color:#ffe3a3"">$(Esc $plan.Ko)</b>$(if ($plan.Ko -match '[가-힣]$' -and ([int][char]$plan.Ko[-1] - 0xAC00) % 28) { '을' } else { '를' }) 고르면 돼요.</div></div>"
     if (-not $plan.Phases.Count) {
-        $f0 = [pscustomobject]@{ Steps = @(); Ids = @() }
+        $f0 = [pscustomobject]@{ Steps = @(); Ids = @(); Aid = $plan.Id }
         return "<div class=""col w15""><div class=""card"">$hd$(Render-AscSvg $a $f0 $si)</div></div><div class=""col"">$(Card '전직 노드' '' '<div class="empty">이 빌드 파일에는 어떤 전직 노드를 찍는지 들어 있지 않아요. 왼쪽 트리에서 노드에 마우스를 올리면 효과가 보여요.</div>')</div>"
     }
-    $k = "$($script:Cfg.Target)|$si|"; $si = $plan.Pos[$si]; $pi = Get-AscPhaseIndex $plan $si; if ($script:AscPh.StartsWith($k)) { $pi = [Math]::Min([int]$script:AscPh.Substring($k.Length), $plan.Phases.Count - 1) }
+    $pi = Get-AscShown $plan $si; $si = $plan.Pos[$si]
     $f = $plan.Phases[$pi]; $tabs = ''
     if ($plan.Phases.Count -gt 1) {
         $tabs = '<div class="asct">'
@@ -1409,7 +1431,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .nodes .chip{cursor:default}
 .chip.key{border:1px solid #f59e0b;color:#fde68a}
 .chip.asc{border:1px solid #a78bfa;color:#ddd6fe}
-.asch .nm{font-size:22px;color:#efe7da;margin:2px 0}.asch .nm b{color:#ffc861}.asct{margin:10px 0 0}.asct .btn{margin:0 6px 4px 0}.ascb{margin:0 auto;min-width:440px}.ascw{position:relative;height:0;margin-top:10px;background:#0d0b09;border-radius:8px;overflow:hidden}.ascw svg{position:absolute;left:0;top:0;width:100%;height:100%}.al{font:56px "Malgun Gothic";fill:#a69b8a;text-anchor:middle}.al.on{font-weight:bold;font-size:62px;fill:#ffe9b8}.al.o{fill:#0d0b09;stroke:#0d0b09;stroke-width:16px;stroke-linejoin:round}.al.s{fill:#7fd7ff}.ab{font:bold 66px "Malgun Gothic";fill:#15120f;text-anchor:middle}.an1{display:flex;padding:8px 0;border-top:1px solid #2a241e}.an1 img{width:36px;height:36px;border-radius:50%;border:2px solid #6b6257;margin:2px 10px 0 4px;flex:none}.an1.big img{width:44px;height:44px;margin-left:0;border-color:#ffc861}.an1 .tx{flex:1 1 0%;width:0}.an1 b{color:#ffe9b8;font-size:15px}.an1 .md{font-size:13px;color:#d9cfbf;line-height:1.55;margin-top:2px}.an1 .ch1{color:#f0b25e}.ascr{margin-top:5px;font-size:13.5px;line-height:1.5}.ascr b{color:#ffc861;margin-right:4px}.ascr.later{color:#968a78}.ascr.later b{color:#8fb4ff}
+.asch .nm{font-size:22px;color:#efe7da;margin:2px 0}.asch .nm b{color:#ffc861}.asct{margin:10px 0 0}.asct .btn{margin:0 6px 4px 0}.ascb{margin:0 auto;min-width:440px}.ascw{position:relative;height:0;margin-top:10px;background:#0d0b09;border-radius:8px;overflow:hidden}.ascw svg{position:absolute;left:0;top:0;width:100%;height:100%}.al{font:56px "Malgun Gothic";fill:#a69b8a;text-anchor:middle}.al.on{font-weight:bold;font-size:62px;fill:#ffe9b8}.al.o{fill:#0d0b09;stroke:#0d0b09;stroke-width:16px;stroke-linejoin:round}.al.s{fill:#7fd7ff}.ab{font:bold 60px "Malgun Gothic";fill:#15120f;text-anchor:middle}.an1{display:flex;padding:8px 0;border-top:1px solid #2a241e}.an1 img{width:36px;height:36px;border-radius:50%;border:2px solid #6b6257;margin:2px 10px 0 4px;flex:none}.an1.big img{width:44px;height:44px;margin-left:0;border-color:#ffc861}.an1 .tx{flex:1 1 0%;width:0}.an1 b{color:#ffe9b8;font-size:15px}.an1 .md{font-size:13px;color:#d9cfbf;line-height:1.55;margin-top:2px}.an1 .ch1{color:#f0b25e}.ascr{margin-top:5px;font-size:13.5px;line-height:1.5}.ascr b{color:#ffc861;margin-right:4px}.ascr.later{color:#968a78}.ascr.later b{color:#8fb4ff}
 .chip.nw{background:#3a2a17;color:#fff}
 .guide p{margin:5px 0}
 .guide .k{color:#fff;font-weight:bold}
@@ -1501,6 +1523,7 @@ body.chaton #main{right:440px}
 .seg{display:inline-block;padding:5px 14px;color:#bcb09e;font-size:13px;background:#1b1814}
 .seg.on{background:#45311a;color:#fff;font-weight:bold}
 .tov{position:absolute;left:12px;top:12px;max-width:560px;background:rgba(18,22,29,.92);border:1px solid #3a3229;border-radius:10px;padding:10px 12px}
+.tasc{margin-top:8px;padding-top:7px;border-top:1px solid #3a3229;font-size:13px;line-height:1.6}.tasc .h{color:#ffc861;font-size:14px}.tasc .tph{display:block;margin-top:5px;color:#8fb4ff;font-size:12.5px}.tasc .tph.on{color:#f0b25e}.tasc .ts b{color:#ffc861;margin-right:6px}.tasc .ts.later{color:#a69b8a}.tasc .ts.later b{color:#8fb4ff}.tasc .pk{background:#ffc861;color:#15120f;border-radius:8px;padding:0 6px;font-weight:bold;font-size:12px}#ascov{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}#ascov svg{display:block}
 .tov .lg{font-size:12px;color:#bcb09e;margin-top:4px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:-1px}
 .dot.a{background:#e2bd63;margin-left:0}.dot.w{background:#f0b25e}.dot.k{background:#ffb347}.dot.n{background:#5e5244}.dot.st{background:#7fd7ff}.dot.jw{background:#e0873a;transform:rotate(45deg);border-radius:1px}.dot.dc{background:#4fd1c5}.dot.an{background:#ff7ad9}.dot.w1{background:transparent;border:2px solid #ff9b5e}.dot.w2{background:transparent;border:2px solid #5ec8ff}
@@ -3796,8 +3819,13 @@ function Get-TreeExtras($p, $lay, $alloc) {
     if (@($p.WS1).Count -or @($p.WS2).Count) { $lg += ' <span class="dot w1"></span>무기 세트 I <span class="dot w2"></span>무기 세트 II' }
     if ($p.Attr.Count) { $lg += ' · 속성 노드: <span style="color:#ff8a80">힘</span>/<span style="color:#7fdc8a">민첩</span>/<span style="color:#86a8ff">지능</span>' }
     $nt = ''
+    [void](Get-AscData); $gone = @($p.Nodes | ForEach-Object { [string]$_ } | Where-Object { -not $nodes.ContainsKey($_) -and -not $script:AscIx.ContainsKey($_) })
+    if ($gone.Count) {
+        $gn = (@($gone | ForEach-Object { Tr-Node $_ '' } | Where-Object { $_ } | Group-Object | Sort-Object Name | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', ')
+        $nt += "<div class=""sub"" style=""margin-top:4px;color:#f0b25e"">1.0에 새로 생긴 노드 $($gone.Count)개는 이 그림에 없어요: $(Esc $gn). 정확한 위치는 게임 안 빌드 플래너에서 보세요.</div>"
+    }
     if ($disc.Count) {
-        $why = '주얼이나 목걸이 효과로 트리에 연결하지 않고 찍은 노드예요.'
+        $why = '주얼이나 목걸이 효과로 트리에 연결하지 않고 찍은 노드예요.'; if ($gone.Count) { $why = '그림에 없는 새 노드 때문에 끊겨 보이거나, 주얼·목걸이 효과로 따로 찍은 노드예요.' }
         if ($fromNothing.Count) { $why = "<b>무에서(From Nothing)</b> 주얼 효과: <b>$(Esc (Tr-Node '' $fromNothing[0]))</b> 주변 노드는 연결 없이 찍을 수 있어요." }
         $nt += "<div class=""sub"" style=""margin-top:4px""><span style=""color:#4fd1c5"">●</span> $why</div>"
     }
@@ -3832,14 +3860,29 @@ function Render-Tree($p, $prev, $v) {
     if ($plan -and $plan.Phases.Count) { $sx = $plan.Pos[[array]::IndexOf(@($script:Guide.Stages), $v.Stage)]; $ad = (Get-AscData)[$plan.Id]; foreach ($as in $plan.Phases[(Get-AscPhaseIndex $plan $sx)].Steps) { if ($as.At -le $sx) { foreach ($x in @($as.Nodes) + @($as.Free)) { $ascNow += "$($as.No)차 $(Get-AscNodeName $ad $x)" } } } }
     if ($ascNow.Count) { $asc = $ascNow }
     $tx = Get-TreeExtras $p $lay $alloc
-    $data = $lay.Js + 'var TA=[' + (($alloc | ForEach-Object { $_ }) -join ',') + '];var TW=[' + ($new -join ',') + '];var TI={' + $info.ToString().TrimEnd(',') + '};var TV="' + (Esc $script:Cfg.TreeView) + '";' + $tx.Js
+    $data = $lay.Js + 'var TA=[' + (($alloc | ForEach-Object { $_ }) -join ',') + '];var TW=[' + ($new -join ',') + '];var TI={' + $info.ToString().TrimEnd(',') + '};var TV="' + (Esc $script:Cfg.TreeView) + '";var TAS=' + $script:AscTips + ';' + $tx.Js
     $mainCount = @($alloc | Where-Object { -not $nodes[[string]$_]['ascendancyName'] }).Count
     $ascHtml = ''; if ($asc.Count) { $ascHtml = '<div class="tl2"><b>전직</b> ' + (($asc | ForEach-Object { "<span class=""chip asc"">$(Esc $_)</span>" }) -join '') + ' <a class="btn" href="javascript:go(''app://bview/asc'')">전직 트리 보기</a></div>' }
+    $ascOv = ''; $script:AscTips = '[]'
+    if ($plan -and $plan.Phases.Count) {
+        $six = [array]::IndexOf(@($script:Guide.Stages), $v.Stage); $sh = Get-AscShown $plan $six; $sx = $plan.Pos[$six]; $ad = (Get-AscData)[$plan.Id]
+        $ascOv = Render-AscSvg $ad $plan.Phases[$sh] $sx -Full
+        $ascHtml = "<div class=""tasc""><b class=""h"">전직 순서 · $(Esc $plan.Ko)</b>"
+        for ($i = 0; $i -lt $plan.Phases.Count; $i++) {
+            $f = $plan.Phases[$i]
+            if ($plan.Phases.Count -gt 1) { $t = [string]$script:Guide.Stages[$plan.Ord[$f.From]].Title; if ($i -eq 0) { $t = "처음 전직 ($t 부터)" } else { $t = "다시 찍기 ($t)" }; $ascHtml += "<a class=""tph$(if ($i -eq $sh) { ' on' })"" href=""javascript:go('app://ascph/$i')"">$(Esc $t)$(if ($i -eq $sh) { ' · 그림에 표시 중' } else { ' · 눌러서 그림으로 보기' })</a>" }
+            foreach ($as in $f.Steps) {
+                $nm = (@($as.Nodes) | ForEach-Object { $pk = Get-AscPick $_; (Esc (Get-AscNodeName $ad $_)) + $(if ($pk) { " <span class=""pk"">$($pk)번</span>" }) }) -join ' → '; if ($as.Free.Count) { $nm += ' → ' + ((@($as.Free) | ForEach-Object { Esc (Get-AscNodeName $ad $_) }) -join ', ') + ' <span class="sub">(포인트 없이)</span>' }
+                $ascHtml += "<div class=""ts$(if ($as.At -gt $sx) { ' later' })""><b>$($as.No)차</b>$nm</div>"
+            }
+        }
+        $ascHtml += '<a class="btn" style="margin:6px 4px 0 0" href="#" onclick="fitAsc();return false">전직 그림 크게</a><a class="btn" style="margin:6px 0 0" href="javascript:go(''app://bview/asc'')">효과 자세히</a></div>'
+    }
     $newTxt = ''; if ($prevSet.Count) { $newTxt = " · <span style=""color:#9aa6ff"">이번 단계 새로 $($new.Count)개</span>" }
     @"
 <div class="col" id="treecol" style="padding:0;overflow:hidden;position:relative">
-<canvas id="cv" style="display:block;background:#0b0e13;border-radius:10px;cursor:grab"></canvas>
-<div class="tov">
+<canvas id="cv" style="display:block;background:#0b0e13;border-radius:10px;cursor:grab"></canvas>$ascOv
+<div class="tov" id="tovb">
  <div style="font-weight:bold;color:#fff;font-size:15px">$(Esc $v.Stage.Title) · 패시브 $($mainCount)포인트$newTxt</div>
  <div class="lg"><span class="dot a"></span>찍은 노드 <span class="dot w"></span>이번 단계 새로 찍기 <span class="dot k"></span>키스톤 <span class="dot n"></span>주요 노드 <span class="dot st"></span>시작 위치$($tx.Legend)</div>
  $ascHtml$($tx.Notes)
@@ -3856,9 +3899,11 @@ $TreeJs
 
 $TreeJs = @'
 var cv,ctx,W,H,sc=0.05,ox=0,oy=0,A={},NW={},drag=null,hov=-1,saveT=null;
-var D={},AN={},W1={},W2={};
+var D={},AN={},W1={},W2={},AO=null;
+function fitAsc(){if(!TC)return;var p=document.getElementById("tovb"),l=(p&&W>p.offsetWidth+460)?p.offsetWidth+20:0;sc=Math.min((W-l)/2900,H/2900);ox=l+(W-l)/2-TC.x*sc;oy=H/2-TC.y*sc;draw();saveView()}
+function placeAsc(){if(!AO||!TC)return;var z=3000*sc,e=document.getElementById("ascnm"),e2=document.getElementById("ascnm2"),fs=Math.round(Math.min(330,Math.max(104,13/sc)));AO.style.left=Math.round(TC.x*sc+ox-z/2)+"px";AO.style.top=Math.round(TC.y*sc+oy-z/2)+"px";AO.style.width=AO.style.height=Math.round(z)+"px";if(e){e.style.fontSize=e2.style.fontSize=fs+"px"}}
 function nodeColor(n,id,jw){if(NW[id])return '#f0b25e';if(D[id])return '#4fd1c5';if(AN[id])return '#ff7ad9';if(n[3]==3){if(!jw)return '#3a4a55';if(jw[1]=='UNIQUE')return '#e0873a';if(jw[1]=='RARE')return '#e8d36a';if(jw[1]=='MAGIC')return '#7fa2ff';return '#d9cfbf'}if(id==TSI)return '#7fd7ff';var at=TAT[id];if(at=='s')return '#e06c62';if(at=='d')return '#62c46f';if(at=='i')return '#6f93f2';if(n[3]==2)return '#ffb347';if(n[3]==1)return '#ffd27a';return '#e2bd63'}
-function initTree(){cv=document.getElementById('cv');if(!cv)return;ctx=cv.getContext('2d');for(var i=0;i<TA.length;i++)A[TA[i]]=1;for(i=0;i<TW.length;i++)NW[TW[i]]=1;
+function initTree(){cv=document.getElementById('cv');if(!cv)return;AO=document.getElementById('ascov');ctx=cv.getContext('2d');for(var i=0;i<TA.length;i++)A[TA[i]]=1;for(i=0;i<TW.length;i++)NW[TW[i]]=1;
  for(i=0;i<TD.length;i++)D[TD[i]]=1;for(i=0;i<TAN.length;i++){AN[TAN[i]]=1;A[TAN[i]]=1}for(i=0;i<TW1.length;i++)W1[TW1[i]]=1;for(i=0;i<TW2.length;i++)W2[TW2[i]]=1;if(TSI)A[TSI]=1;
  sizeTree();var ok=false;if(TV){var p=TV.split(',');if(p.length==3){ox=+p[0];oy=+p[1];sc=+p[2];ok=sc>0}}if(!ok)fitAlloc();else draw();
  cv.onmousedown=function(e){e=e||window.event;drag={x:e.clientX,y:e.clientY,ox:ox,oy:oy};cv.style.cursor='grabbing';return false};
@@ -3871,7 +3916,7 @@ function zoomAt(px,py,f){var ns=Math.max(0.008,Math.min(1.2,sc*f));ox=px-(px-ox)
 function zoomBy(f){zoomAt(W/2,H/2,f)}
 function fitBox(x0,y0,x1,y1){var w=Math.max(800,x1-x0),h=Math.max(800,y1-y0);sc=Math.min(W/w,H/h)*0.85;ox=W/2-(x0+x1)/2*sc;oy=H/2-(y0+y1)/2*sc;draw();saveView()}
 function fitAll(){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(var i=0;i<TN.length;i++){var n=TN[i];if(n[1]<x0)x0=n[1];if(n[1]>x1)x1=n[1];if(n[2]<y0)y0=n[2];if(n[2]>y1)y1=n[2]}fitBox(x0,y0,x1,y1)}
-function fitAlloc(){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,c=0;if(TC){x0=x1=TC.x;y0=y1=TC.y}for(var i=0;i<TN.length;i++){var n=TN[i];if(!A[n[0]])continue;c++;if(n[1]<x0)x0=n[1];if(n[1]>x1)x1=n[1];if(n[2]<y0)y0=n[2];if(n[2]>y1)y1=n[2]}if(!c){fitAll();return}fitBox(x0,y0,x1,y1)}
+function fitAlloc(){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,c=0;if(TC){x0=x1=TC.x;y0=y1=TC.y;if(AO)y0-=1300}for(var i=0;i<TN.length;i++){var n=TN[i];if(!A[n[0]])continue;c++;if(n[1]<x0)x0=n[1];if(n[1]>x1)x1=n[1];if(n[2]<y0)y0=n[2];if(n[2]>y1)y1=n[2]}if(!c){fitAll();return}fitBox(x0,y0,x1,y1)}
 function saveView(){if(saveT)clearTimeout(saveT);saveT=setTimeout(function(){go('app://treeview/'+Math.round(ox)+','+Math.round(oy)+','+sc.toFixed(5))},600)}
 function draw(){if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b0e13';ctx.fillRect(0,0,W,H);
  var i,n,a,b,X=function(v){return v*sc+ox},Y=function(v){return v*sc+oy};
@@ -3891,16 +3936,17 @@ function draw(){if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W
   if(al&&(W1[id]||W2[id])){ctx.beginPath();ctx.arc(x,y,r+Math.max(2,5*sc)+1,0,6.2832);ctx.lineWidth=Math.max(1.5,6*sc);ctx.strokeStyle=W1[id]?'#ff9b5e':'#5ec8ff';ctx.stroke()}
   if(id==TSI){ctx.beginPath();ctx.arc(x,y,r+Math.max(5,14*sc),0,6.2832);ctx.lineWidth=Math.max(2,8*sc);ctx.strokeStyle='#7fd7ff';ctx.stroke()}
   if(i==hov){ctx.beginPath();ctx.arc(x,y,r+2,0,6.2832);ctx.lineWidth=2;ctx.strokeStyle='#ffffff';ctx.stroke()}}}
- if(TC){var cx=X(TC.x),cy=Y(TC.y),fs=Math.max(13,Math.min(46,520*sc));ctx.textAlign='center';ctx.fillStyle='rgba(127,215,255,0.10)';ctx.beginPath();ctx.arc(cx,cy,Math.max(30,1150*sc),0,6.2832);ctx.fill();
+ if(AO){placeAsc()}else if(TC){var cx=X(TC.x),cy=Y(TC.y),fs=Math.max(13,Math.min(46,520*sc));ctx.textAlign='center';ctx.fillStyle='rgba(127,215,255,0.10)';ctx.beginPath();ctx.arc(cx,cy,Math.max(30,1150*sc),0,6.2832);ctx.fill();
   ctx.font='bold '+fs+'px "Malgun Gothic"';ctx.fillStyle='#e8f6ff';ctx.fillText(TC.a||TC.c||'',cx,cy+(TC.a&&TC.c?-fs*0.15:fs*0.35));
   if(TC.a&&TC.c){ctx.font=Math.round(fs*0.55)+'px "Malgun Gothic"';ctx.fillStyle='#9fc9e0';ctx.fillText(TC.c,cx,cy+fs*0.75)}}
  if(TSI){for(i=0;i<TN.length;i++){if(TN[i][0]!=TSI)continue;var sx=X(TN[i][1]),sy=Y(TN[i][2]);ctx.font='bold 13px "Malgun Gothic"';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#0b0e13';var lab='시작'+(TSN?' · '+TSN:'');ctx.strokeText(lab,sx,sy+Math.max(22,80*sc));ctx.fillStyle='#7fd7ff';ctx.fillText(lab,sx,sy+Math.max(22,80*sc));break}}
- if(sc>0.045){ctx.font='bold '+(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';for(i=0;i<TN.length;i++){n=TN[i];var j2=TJ[n[0]];if(!j2||!A[n[0]])continue;var jx=X(n[1]),jy=Y(n[2]);if(jx<0||jy<0||jx>W||jy>H)continue;ctx.lineWidth=3;ctx.strokeStyle='#0b0e13';ctx.strokeText(j2[0],jx,jy+Math.max(16,60*sc));ctx.fillStyle=j2[1]=='UNIQUE'?'#f0a060':'#f0e08a';ctx.fillText(j2[0],jx,jy+Math.max(16,60*sc))}}
- if(sc>0.045){ctx.font=(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';
+ if(sc>0.034){ctx.font='bold '+(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';for(i=0;i<TN.length;i++){n=TN[i];var j2=TJ[n[0]];if(!j2||!A[n[0]])continue;var jx=X(n[1]),jy=Y(n[2]);if(jx<0||jy<0||jx>W||jy>H)continue;ctx.lineWidth=3;ctx.strokeStyle='#0b0e13';ctx.strokeText(j2[0],jx,jy+Math.max(16,60*sc));ctx.fillStyle=j2[1]=='UNIQUE'?'#f0a060':'#f0e08a';ctx.fillText(j2[0],jx,jy+Math.max(16,60*sc))}}
+ if(sc>0.034){ctx.font=(sc>0.12?'13px':'11px')+' "Malgun Gothic"';ctx.textAlign='center';
   for(i=0;i<TN.length;i++){n=TN[i];if(n[3]!=1&&n[3]!=2)continue;var al2=A[n[0]];if(!al2&&sc<0.09)continue;var x2=X(n[1]),y2=Y(n[2]);if(x2<0||y2<0||x2>W||y2>H)continue;var nm=TNM[n[0]];if(!nm)continue;
    ctx.fillStyle=al2?(NW[n[0]]?'#c7ccff':'#ffe3a3'):'#968a78';ctx.fillText(nm,x2,y2-Math.max(8,R[n[3]]*sc)-4)}}}
 function hover(e){if(!cv)return;var r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,tip=document.getElementById('tip');
  if(mx<0||my<0||mx>W||my>H){if(hov!=-1){hov=-1;tip.style.display='none';draw()}return}
+ if(AO&&TC){for(var q=0;q<TAS.length;q++){var w=TAS[q],ax=(TC.x+w[0])*sc+ox-mx,ay=(TC.y+w[1])*sc+oy-my,ar=Math.max(8,w[2]*sc);if(ax*ax+ay*ay<ar*ar){if(hov!=-1){hov=-1;draw()}tip.innerHTML=w[3];tip.style.display='block';tip.style.left=Math.min(mx+16,W-300)+'px';tip.style.top=Math.min(my+16,H-150)+'px';return}}}
  var best=-1,bd=14*14;for(var i=0;i<TN.length;i++){var n=TN[i],dx=n[1]*sc+ox-mx,dy=n[2]*sc+oy-my,d=dx*dx+dy*dy;if(d<bd){bd=d;best=i}}
  if(best!=hov){hov=best;draw()}
  if(best<0){tip.style.display='none';return}var id=TN[best][0],inf=TI[id],nm=inf?inf[0]:(TNM[id]||'일반 노드'),st=inf?inf[1]:'',jw=TJ[id],ex='';
