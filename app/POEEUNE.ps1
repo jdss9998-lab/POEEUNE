@@ -1651,7 +1651,7 @@ function Step-MapVar {
     }
     $on = [bool]$script:Cfg.Overlay -and $script:Cfg.MapAuto -and $script:GamePids.Count -gt 0 -and ($script:GamePids -contains [P2Clip]::ForegroundPid()) -and $script:MV.ContainsKey($zone.ToUpper())
     $gs = if ($on) { Get-GameScreen } else { $null }
-    if ($gs) { $own = @(foreach ($o in $script:Ov, $script:BOv, $script:PcOv) { if ($o -and $o.Visible) { $o.Shown } }); $b = $gs.Bounds; $script:ML.Screen($true, $b.X, $b.Y, $b.Width, $b.Height, [Drawing.Rectangle[]]$own) } else { $script:ML.Screen($false, 0, 0, 1920, 1080, $null) }
+    if ($gs) { $own = @(foreach ($o in $script:Ov, $script:BOv, $script:PcOv) { if ($o -and $o.Visible) { $o.LastRect } }); $b = $gs.Bounds; $script:ML.Screen($true, $b.X, $b.Y, $b.Width, $b.Height, [Drawing.Rectangle[]]$own) } else { $script:ML.Screen($false, 0, 0, 1920, 1080, $null) }
     $d = [string]$script:ML.Decided
     if ($d -ne $script:MLDec) {
         $script:MLDec = $d; if ($d -and @(Get-VarLeaves $zone) -contains $d -and -not ([string]$script:Cfg.MapPick[$k] -like 'm:*')) { $script:Cfg.MapPick[$k] = "a:$d"; while ($script:Cfg.MapPick.Count -gt 60) { $script:Cfg.MapPick.Remove(@($script:Cfg.MapPick.Keys)[0]) }; Save-Cfg }
@@ -1767,8 +1767,8 @@ public class P2Overlay : Form {
     public P2Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; }
     protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }
     protected override bool ShowWithoutActivation { get { return true; } }
-    public Rectangle Shown;
-    public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) { Shown = new Rectangle(x, y, bmp.Width, bmp.Height);
+    public Rectangle LastRect;
+    public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) { LastRect = new Rectangle(x, y, bmp.Width, bmp.Height);
         IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = IntPtr.Zero, old = IntPtr.Zero;
         try {
             hb = bmp.GetHbitmap(Color.FromArgb(0)); old = SelectObject(mdc, hb);
@@ -1795,7 +1795,7 @@ function Init-Overlay {
         [void]$script:Ov.Handle
         $k = Parse-Key (Get-Key 'hide'); $script:OvKeyOk = $script:Ov.RegisterKeyId(7, $k.Mods, $k.Vk); if (-not $script:OvKeyOk) { $script:KeyFail['hide'] = 1 }
         $script:OvHits = 0; $script:OvHidden = $false; $script:OvKey = ''
-    } catch { $script:Ov = $null }
+    } catch { $script:Ov = $null; $script:OvErr = [string]$_.Exception.Message }
 }
 function Get-GameScreen {
     if ($env:PANEL_OVTEST) { return [Windows.Forms.Screen]::PrimaryScreen }
@@ -2539,6 +2539,7 @@ function Step-Helper {
     $was -ne "$($script:NeedHelper)|$($script:HelperUp)|$($script:HelperMsg)"
 }
 function Render-HelperBar {
+    if (-not $script:Ov -and $script:OvErr) { return "<div class=""helpbar""><b>게임 위 지도와 단축키를 켜지 못했어요.</b> 프로그램을 껐다 켜도 그대로면 이 글을 알려 주세요: $(Esc $script:OvErr.Substring(0, [Math]::Min(160, $script:OvErr.Length)))</div>" }
     if (-not $script:NeedHelper -or $script:HelperUp) { return '' }
     $b = '<a class="btn big" href="javascript:go(''app://helper'')">단축키 켜기</a>'; if ($script:HelperStart) { $b = '<b>켜는 중…</b>' }
     $m = ''; if ($script:HelperMsg) { $m = "<div class=""hm"">$(Esc $script:HelperMsg)</div>" }
