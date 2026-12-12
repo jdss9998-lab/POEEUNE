@@ -1704,13 +1704,14 @@ function Render-ZoneGuide {
     # 게임 위 안내
     $on = [bool]$script:Cfg.Overlay
     $ovBtn = if ($on) { "<a class=""btn imp on"" href=""javascript:go('app://ov/toggle')"">게임 위 안내 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://ov/toggle')"">게임 위 안내 꺼짐 · 누르면 켜기</a>" }
-    $posOpts = ''; foreach ($pp in @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.OvPos -eq $pp[0]) { $sel = ' selected' }; $posOpts += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
+    $posOpts = ''; foreach ($pp in @(if ($script:Cfg.OvXY) { , @('free', '직접 옮긴 위치') }) + @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.OvPos -eq $pp[0]) { $sel = ' selected' }; $posOpts += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
+    $mvC = 'btn'; $mvT = '위치 옮기기'; if ($script:MoveMode) { $mvC = 'btn imp on'; $mvT = '옮기는 중 · 누르면 고정' }; $mvBtn = "<a class=""$mvC"" href=""javascript:go('app://ov/move')"">$mvT</a><span class=""keyhint""><b>$(KL 'move')</b></span>"
     $txtBtn = if ($script:Cfg.OvTodo) { '할 일 숨기기' } else { '할 일도 보이기' }
-    $ov = "<div class=""ovrow"">$ovBtn<select onchange=""go('app://ov/pos:'+this.value)"">$posOpts</select>" +
+    $ov = "<div class=""ovrow"">$ovBtn$mvBtn<select onchange=""go('app://ov/pos:'+this.value)"">$posOpts</select>" +
           "<span class=""sub"">너비</span><a class=""btn"" href=""javascript:go('app://ov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/size:+')"">+</a>" +
           "<span class=""sub"">밝기 $([int]([double]$script:Cfg.OvAlpha * 100))%</span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a>" +
           "<a class=""btn"" href=""javascript:go('app://ov/text')"">$txtBtn</a>$(Help-Btn 'ov')</div>" +
-          (Help-Box 'ov' ('<ul><li>게임 화면 위에 지금 지역의 <b>꼭 챙길 보상과 길 찾는 팁</b>을 띄워요. 지도 그림은 이 화면에서만 보여요. 마우스는 안내 창을 그대로 통과해서 게임 조작을 막지 않아요.</li><li>게임 화면 설정이 <b>창 모드 전체 화면</b>이어야 보여요 (전체 화면 모드에서는 안 보여요).</li><li>게임 안 단축키 (오른쪽 위 ⚙ 설정에서 바꿀 수 있어요)<br><b>' + (KL 'map') + '</b> 안내 켜기/끄기 · <b>' + (KL 'up') + ' / ' + (KL 'down') + '</b> 밝기 (시세 창도 같이) · <b>' + (KL 'hide') + '</b> 잠깐 숨기기</li></ul>'))
+          (Help-Box 'ov' ('<ul><li>게임 화면 위에 지금 지역의 <b>꼭 챙길 보상과 길 찾는 팁</b>을 띄워요. 지도 그림은 이 화면에서만 보여요. 마우스는 안내 창을 그대로 통과해서 게임 조작을 막지 않아요.</li><li>게임 화면 설정이 <b>창 모드 전체 화면</b>이어야 보여요 (전체 화면 모드에서는 안 보여요).</li><li>게임 안 단축키 (오른쪽 위 ⚙ 설정에서 바꿀 수 있어요)<br><b>' + (KL 'map') + '</b> 안내 켜기/끄기 · <b>' + (KL 'move') + '</b> 위치 옮기기 (누르고 마우스로 끌기, 다시 누르면 고정) · <b>' + (KL 'up') + ' / ' + (KL 'down') + '</b> 밝기 (시세 창도 같이) · <b>' + (KL 'hide') + '</b> 잠깐 숨기기</li></ul>'))
     $card1 = Card '지역 가이드' "POE2WAY · $n / $($script:AG.Count)" $body
     $card2 = Card "지도 · $(Esc (Get-AreaInfo $zv.MapId).Name)" '참고용' "$mapHtml$ov"
     , @($card1, $card2)
@@ -1734,9 +1735,19 @@ public class P2Overlay : Form {
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BF { public byte op, flags, alpha, fmt; }
     public int HotkeyHits = 0;
     public P2Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; }
-    protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }
+    protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x80 | 0x8000000 | 0x8; if (!movable) cp.ExStyle |= 0x20; return cp; } }
     protected override bool ShowWithoutActivation { get { return true; } }
     public Rectangle LastRect;
+    // 위치 옮기기: 켜져 있는 동안만 마우스로 끌 수 있음
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int flags);
+    bool movable = false; Point grab; public bool Dragging = false; public int Drops = 0;
+    public void SetMovable(bool on) { if (movable == on) return; movable = on; if (!on) { Dragging = false; Capture = false; } Cursor = on ? Cursors.SizeAll : Cursors.Default; UpdateStyles(); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (movable && e.Button == MouseButtons.Left) { Dragging = true; grab = e.Location; } base.OnMouseDown(e); }
+    protected override void OnMouseMove(MouseEventArgs e) {
+        if (Dragging) { LastRect.X += e.X - grab.X; LastRect.Y += e.Y - grab.Y; SetWindowPos(Handle, IntPtr.Zero, LastRect.X, LastRect.Y, 0, 0, 0x15); }
+        base.OnMouseMove(e);
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { if (Dragging) { Dragging = false; Drops++; } base.OnMouseUp(e); }
     public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) { LastRect = new Rectangle(x, y, bmp.Width, bmp.Height);
         IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = IntPtr.Zero, old = IntPtr.Zero;
         try {
@@ -1753,7 +1764,7 @@ public class P2Overlay : Form {
     public void UnregisterKeyId(int id) { UnregisterHotKey(Handle, id); }
     public void TestHotkeyId(int id) { Message m = Message.Create(Handle, 0x0312, (IntPtr)id, IntPtr.Zero); WndProc(ref m); }
     public int[] Hits = new int[16]; public int FailMask = 0;
-    protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { int id = (int)m.WParam; if (id >= 0 && id < 16) Hits[id]++; if (id == 14) FailMask = (int)m.LParam.ToInt64(); if (id == 8) PriceHits++; else if (id == 7) HotkeyHits++; } base.WndProc(ref m); }
+    protected override void WndProc(ref Message m) { if (m.Msg == 0x0021) { m.Result = (IntPtr)3; return; } if (m.Msg == 0x0312) { int id = (int)m.WParam; if (id >= 0 && id < 16) Hits[id]++; if (id == 14) FailMask = (int)m.LParam.ToInt64(); if (id == 8) PriceHits++; else if (id == 7) HotkeyHits++; } base.WndProc(ref m); }
     protected override void OnHandleDestroyed(EventArgs e) { for (int i = 5; i < 14; i++) UnregisterHotKey(Handle, i); base.OnHandleDestroyed(e); }
 }
 '@
@@ -1943,20 +1954,59 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
     $bmp
 }
 # 위치: 자동이면 지도 반대쪽
-function Get-BOvPos { $p = [string]$script:Cfg.BOvPos; if ($p -in 'tl', 'ml', 'tr', 'mr') { return $p }; if ([string]$script:Cfg.OvPos -in 'tr', 'mr') { 'ml' } else { 'mr' } }
+# ---- 게임 위 창 위치 옮기기 (F7이나 패널 버튼: 켜져 있는 동안만 마우스로 끌 수 있고, 끌고 나서 30초 뒤 저절로 고정)
+$script:MoveMode = $false; $script:MoveUntil = Get-Date; $script:OvDrops = 0; $script:BOvDrops = 0
+function Set-MoveMode([bool]$on) {
+    if (-not $script:Ov) { return }
+    if ($on) { $script:OvHidden = $false; if (-not $script:Cfg.Overlay -and -not $script:Cfg.BOverlay) { $script:Cfg.Overlay = $true }; $script:MoveUntil = (Get-Date).AddSeconds(30) }
+    $script:MoveMode = $on; Update-Overlay -Force
+    foreach ($o in $script:Ov, $script:BOv) { if ($o) { $o.SetMovable($on) } }
+}
+function Step-Move {
+    if (-not $script:MoveMode) { return }
+    $b = (Get-GameScreen).Bounds; $hit = $false
+    foreach ($w in @(@($script:Ov, 'OvPos', 'OvXY', 'OvDrops'), @($script:BOv, 'BOvPos', 'BOvXY', 'BOvDrops'))) {
+        $o = $w[0]; if (-not $o) { continue }
+        if ($o.Dragging) { $script:MoveUntil = (Get-Date).AddSeconds(30) }
+        $seen = Get-Variable -Scope Script -Name $w[3] -ValueOnly
+        if ($o.Drops -ne $seen) {
+            Set-Variable -Scope Script -Name $w[3] -Value $o.Drops; $hit = $true; $r = $o.LastRect
+            $fx = [Math]::Max(0.0, [Math]::Min(0.98, ($r.X - $b.Left) / $b.Width)); $fy = [Math]::Max(0.0, [Math]::Min(0.97, ($r.Y - $b.Top) / $b.Height))
+            $script:Cfg[$w[1]] = 'free'; $script:Cfg[$w[2]] = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.0000},{1:0.0000}', $fx, $fy)
+        }
+    }
+    if ($hit) { $script:MoveUntil = (Get-Date).AddSeconds(30); Save-Cfg; Update-Overlay -Force; Update-View }
+    if ((Get-Date) -gt $script:MoveUntil) { Set-MoveMode $false; Update-View }
+}
+# 직접 옮긴 위치 (화면 크기에 대한 비율로 저장) → 화면 밖으로 나가지 않게 맞춘 좌표
+function Get-FreeXY([string]$xy, $a, $bmp) {
+    $p = $xy -split ','; $x = $a.Left + 16; $y = $a.Top + 80
+    if ($p.Count -eq 2) { $ci = [Globalization.CultureInfo]::InvariantCulture; $x = $a.Left + [int]([double]::Parse($p[0], $ci) * $a.Width); $y = $a.Top + [int]([double]::Parse($p[1], $ci) * $a.Height) }
+    $x = [Math]::Max($a.Left, [Math]::Min($x, $a.Right - $bmp.Width)); $y = [Math]::Max($a.Top, [Math]::Min($y, $a.Bottom - $bmp.Height)); $x; $y
+}
+# 옮기기 중이면 하늘색 테두리와 안내 줄을 붙임
+function Add-MoveFrame($bmp) {
+    if (-not $script:MoveMode) { return $bmp }
+    $o = New-Object Drawing.Bitmap($bmp.Width, ($bmp.Height + 28), [Drawing.Imaging.PixelFormat]::Format32bppArgb); $g = [Drawing.Graphics]::FromImage($o); $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit; $g.Clear([Drawing.Color]::FromArgb(255, 14, 11, 8)); $g.DrawImage($bmp, 0, 0, $bmp.Width, $bmp.Height)
+    $c = [Drawing.Color]::FromArgb(255, 80, 200, 255); $b = New-Object Drawing.SolidBrush($c); $g.FillRectangle($b, 0, $bmp.Height, $o.Width, 28); $b.Dispose(); $p = New-Object Drawing.Pen($c, 3); $g.DrawRectangle($p, 1, 1, $o.Width - 3, $o.Height - 3); $p.Dispose()
+    $ft = New-Object Drawing.Font('Malgun Gothic', 9.5, [Drawing.FontStyle]::Bold); $g.DrawString("마우스로 끌어서 옮기기 · $(Key-Label (Get-Key 'move')) 누르면 고정", $ft, [Drawing.Brushes]::Black, 8, $bmp.Height + 5); $ft.Dispose(); $g.Dispose(); $bmp.Dispose(); $o
+}
+function Get-BOvPos { $p = [string]$script:Cfg.BOvPos; if ($p -in 'free',  'tl', 'ml', 'tr', 'mr') { return $p }; if ([string]$script:Cfg.OvPos -in 'tr', 'mr') { 'ml' } else { 'mr' } }
 function Update-BuildOverlay([switch]$Force) {
     try {
         $gs = $null; if ($script:Cfg.BOverlay -and -not $script:OvHidden) { $gs = Get-GameScreen }
         if (-not $gs) { if ($script:BOv -and $script:BOv.Visible) { $script:BOv.Hide() }; $script:BOvKey = ''; return }
         if (-not $script:BOv) { $script:BOv = New-Object P2Overlay; [void]$script:BOv.Handle }
-        $key = "$($script:Cfg.Target)|$(Get-CurLevel)|$($script:StageOverride)|$($script:GameOn)|$($script:Cfg.OvAlpha)|$(Get-BOvPos)|$($script:Cfg.BOvSize)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Target)|$(Get-CurLevel)|$($script:StageOverride)|$($script:GameOn)|$($script:Cfg.OvAlpha)|$(Get-BOvPos)|$($script:Cfg.BOvXY)|$($script:MoveMode)|$($script:Cfg.BOvSize)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:BOvKey -and $script:BOv.Visible) { return }
         $a = $gs.Bounds; $m = 16
-        $bmp = Draw-BuildBitmap ([int]$script:Cfg.BOvSize) ([int]($a.Height * 0.85))
+        if ($script:BOv.Dragging) { return }; $bmp = Add-MoveFrame (Draw-BuildBitmap ([int]$script:Cfg.BOvSize) ([int]($a.Height * 0.85)))
         $bp = Get-BOvPos
         $x = $a.Left + $m; if ($bp -in 'tr', 'mr') { $x = $a.Right - $bmp.Width - $m }
         if ($bp -eq 'tl') { $y = $a.Top + [int]($a.Height * 0.08) } elseif ($bp -eq 'tr') { $y = $a.Top + [int]($a.Height * 0.30) } else { $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
         if ($y + $bmp.Height -gt $a.Bottom) { $y = [Math]::Max($a.Top, $a.Bottom - $bmp.Height) }
+        if ($bp -eq 'free') { $x, $y = Get-FreeXY $script:Cfg.BOvXY $a $bmp }
+        $script:BOv.SetMovable([bool]$script:MoveMode)
         if (-not $script:BOv.Visible) { $script:BOv.Show() }
         $script:BOv.SetBitmap($bmp, (Get-OvAlphaByte), $x, $y); $bmp.Dispose(); $script:BOvKey = $key
     } catch {}
@@ -1964,7 +2014,7 @@ function Update-BuildOverlay([switch]$Force) {
 function Render-BOvBar {
     $btn = if ($script:Cfg.BOverlay) { "<a class=""btn imp on"" href=""javascript:go('app://bov/toggle')"">게임 위 빌드 가이드 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://bov/toggle')"">게임 위 빌드 가이드 꺼짐 · 누르면 켜기</a>" }
     $cur = [string]$script:Cfg.BOvPos; $po = ''
-    foreach ($pp in @(@('auto', '위치 자동 (안내 창 반대쪽)'), @('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($cur -eq $pp[0]) { $sel = ' selected' }; $po += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
+    foreach ($pp in @(if ($script:Cfg.BOvXY) { , @('free', '직접 옮긴 위치') }) + @(@('auto', '위치 자동 (안내 창 반대쪽)'), @('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($cur -eq $pp[0]) { $sel = ' selected' }; $po += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
     "<div class=""bovrow"">$btn<span class=""keyhint"">게임 안 단축키 <b>$(KL 'build')</b></span><select class=""zsel"" onchange=""go('app://bov/pos:'+this.value)"">$po</select><span class=""sub"">너비</span><a class=""btn"" href=""javascript:go('app://bov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://bov/size:+')"">+</a></div>"
 }
 function Update-Overlay([switch]$Force) {
@@ -1976,12 +2026,13 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($zv.MapId)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($zv.MapId)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
-        $rows = Get-OvRows $zv
+        $rows = Get-OvRows $zv; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
-        $a = $gs.Bounds; $m = 16; $bmp = Draw-RowsBitmap $rows $W ([int]($a.Height * 0.8))
+        $a = $gs.Bounds; $m = 16; if ($script:Ov.Dragging) { return }; $bmp = Add-MoveFrame (Draw-RowsBitmap $rows $W ([int]($a.Height * 0.8)))
         switch ($script:Cfg.OvPos) {
+            'free' { $x, $y = Get-FreeXY $script:Cfg.OvXY $a $bmp }
             'ml' { $x = $a.Left + $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
             'tr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int]($a.Height * 0.30) }
             'mr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
@@ -2416,6 +2467,7 @@ function Render-Loot {
 $KeyDefs = [ordered]@{
     price = @{ Id = 8;  Name = '시세 확인';                 Def = 'F2' }
     map   = @{ Id = 9;  Name = '게임 위 안내 (보상·길 찾기) 켜기/끄기';     Def = 'F3' }
+    move  = @{ Id = 5;  Name = '게임 위 창 위치 옮기기 (다시 누르면 고정)'; Def = 'F7' }
     build = @{ Id = 6;  Name = '게임 위 빌드 가이드 켜기/끄기'; Def = 'F6' }
     pop   = @{ Id = 12; Name = '게임 위 시세 창 켜기/끄기';  Def = 'Ctrl+Shift+P' }
     up    = @{ Id = 10; Name = '게임 위 창 밝게';            Def = 'Ctrl+Shift+Up' }
@@ -2528,14 +2580,16 @@ function Update-F2Key {
     # 게임 위 안내: F3 켜기/끄기, Ctrl+Shift+↑/↓ 밝기 (게임 화면이 앞에 있을 때만)
     if ($game -and -not $script:OvKeysOn) {
         $allOk = $true
-        foreach ($n in 'map', 'up', 'down', 'pop', 'build') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
+        foreach ($n in 'map', 'up', 'down', 'pop', 'build', 'move') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
         $script:OvKeysOn = $true; $script:OvKeysFail = -not $allOk
-    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
+    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 5, 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
 }
-$script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0, 0)
+$script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0, 0, 0)
 function Poll-OvKeys {
     if (-not $script:Ov) { return }
     $h = $script:Ov.Hits
+    if ($h[5] -ne $script:OvKeyHits[5]) { $script:OvKeyHits[5] = $h[5]; Set-MoveMode (-not $script:MoveMode); Update-View }
+    Step-Move
     if ($h[6] -ne $script:OvKeyHits[4]) { $script:OvKeyHits[4] = $h[6]; $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '안내 켜짐' } else { '' }); Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[12] -ne $script:OvKeyHits[3]) { $script:OvKeyHits[3] = $h[12]; $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } elseif ($script:PC) { Show-PricePopup }; Save-Cfg; Update-View }
@@ -2654,7 +2708,7 @@ function Show-PricePopup($pcShow) {
 # ---------------------------------------------------------------- 설정 (톱니바퀴)
 function Render-Settings {
     $o = '<div class="col setv"><div class="card"><div class="sett">⚙ 설정 <span>단축키</span></div>'
-    $o += "<div class=""setsub"">게임 창이 앞에 있을 때만 동작해요. 다른 프로그램을 쓸 때는 그 키가 원래대로 동작해요. (<b>지도·빌드 창 잠깐 숨기기</b>만 항상 동작)</div>"
+    $o += "<div class=""setsub"">게임 창이 앞에 있을 때만 동작해요. 다른 프로그램을 쓸 때는 그 키가 원래대로 동작해요. (<b>안내·빌드 창 잠깐 숨기기</b>만 항상 동작)</div>"
     if ($script:KeyMsg) { $cls = 'setmsg'; if ($script:KeyMsg -notmatch '바꿨어요|돌렸어요') { $cls += ' bad' }; $o += "<div class=""$cls"">$(Esc $script:KeyMsg)</div>" }
     foreach ($n in $KeyDefs.Keys) {
         $k = Parse-Key (Get-Key $n)
@@ -3767,6 +3821,7 @@ $cmdTimer.Add_Tick({
                 }
                 'ov'     {
                     if ($arg -eq 'toggle') { $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false }
+                    elseif ($arg -eq 'move') { Set-MoveMode (-not $script:MoveMode) }
                     elseif ($arg -eq 'text') { $script:Cfg.OvTodo = -not $script:Cfg.OvTodo }
                     elseif ($arg -like 'pos:*') { $script:Cfg.OvPos = $arg.Substring(4) }
                     elseif ($arg -eq 'size:+') { $script:Cfg.OvSize = [Math]::Min(900, [int]$script:Cfg.OvSize + 60) }
