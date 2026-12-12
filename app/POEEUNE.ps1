@@ -512,6 +512,7 @@ function Tr-ItemName($x) {
     Tr $nm
 }
 function Tr-Gem([string]$id) {
+    if ($id -match 'SkillGemSummonBeast$') { return '반려수 (길들인 야수)' } elseif ($id -match 'SkillGemSkeletalWarriorWeaponSkill$') { return '해골 전사' }
     if ($script:Ko) { $seg = ($id -split '/')[-1]; if ($script:Ko['ids'].ContainsKey($seg)) { return [string]$script:Ko['ids'][$seg] } }
     Tr (ConvertFrom-GemId $id)
 }
@@ -546,15 +547,56 @@ function Get-AscKo([string]$asc) {
     $k = Tr $asc; if ($k -ne $asc) { return $k }
     (($asc -split '-') | ForEach-Object { if ($_.Length) { $_.Substring(0, 1).ToUpper() + $_.Substring(1) } }) -join ' '
 }
+# 플래너 파일 이름 → @(단계, 빌드). Mobalytics는 "단계 - 빌드", Maxroll은 "빌드 - 단계" 순서
+function Split-PlannerName([string]$nm, [string]$link) {
+    if ($link -match 'maxroll\.gg' -and $nm -match '^(.+)\s+-\s+(.+?)$') { return @($Matches[2].Trim(), ($Matches[1].Trim() -replace '(?i)\s+Leveling(\s+(and|&)(\s+\w*)?)?$', '')) }
+    if ($nm -match '^(.+?)\s+-\s+(.+)$') { return @($Matches[1].Trim(), $Matches[2].Trim()) }
+    @($nm, $nm)
+}
+# Maxroll 파일은 한 파일 안에 레벨 구간이 들어 있음 → 구간마다 한 단계로 나눔 (그 레벨에 쓸 스킬·장비·패시브만)
+function Split-MaxrollFiles($files) {
+    $from = { param($x) if ($x -and $x['level_interval']) { [int]@($x['level_interval'])[0] } else { 1 } }
+    $to = { param($x) if ($x -and $x['level_interval']) { [int]@($x['level_interval'])[1] } else { 100 } }
+    $fl = @($files | ForEach-Object { $j = $_.Json; $ps = @($j['passives'] | Where-Object { $_ }); if (-not $ps.Count) { $ps = @($j['skills'] | Where-Object { $_ }) }; $st = 1; if ($ps.Count) { $st = [int]($ps | ForEach-Object { & $from $_ } | Measure-Object -Minimum).Minimum }; [pscustomobject]@{ Title = $_.Title; Json = $j; From = $st } } | Sort-Object From)
+    $out = @()
+    for ($i = 0; $i -lt $fl.Count; $i++) {
+        $f = $fl[$i]; $end = 100; if ($i + 1 -lt $fl.Count -and $fl[$i + 1].From -gt $f.From) { $end = $fl[$i + 1].From - 1 }
+        $set = @{}; $cuts = @($f.From)
+        foreach ($k in 'skills', 'inventory_slots', 'passives') {
+            $a = @($f.Json[$k] | Where-Object { $_ }); $min = $f.From; if ($a.Count) { $min = [int]($a | ForEach-Object { & $from $_ } | Measure-Object -Minimum).Minimum }
+            $set[$k] = @($a | ForEach-Object { $b = & $from $_; if ($b -eq $min) { $b = $f.From }; [pscustomobject]@{ X = $_; A = $b; B = (& $to $_) } }); $cuts += @($set[$k] | ForEach-Object { $_.A })
+        }
+        $cuts = @($cuts | Where-Object { $_ -ge $f.From -and $_ -le $end } | Sort-Object -Unique)
+        for ($c = 0; $c -lt $cuts.Count; $c++) {
+            $s0 = $cuts[$c]; $s1 = $end; if ($c + 1 -lt $cuts.Count) { $s1 = $cuts[$c + 1] - 1 }
+            $n = @{}; foreach ($k in $f.Json.Keys) { $n[$k] = $f.Json[$k] }; foreach ($k in $set.Keys) { $n[$k] = @($set[$k] | Where-Object { $_.A -le $s0 -and $_.B -ge $s0 } | ForEach-Object { $_.X }) }
+            $ti = $f.Title -replace '(?i)\s*\((level|lv\.?)\s*\d+\+?\)', '' -replace '(?i)\bCrossbow\b', '석궁' -replace '(?i)\bMinions?\b', '소환수' -replace '(?i)\bEarly Mapping\b', '맵 초반' -replace '(?i)\bMapping\b', '맵' -replace '(?i)^Early\b', '초반' -replace '(?i)^Mid\b', '중반' -replace '(?i)^Late\b', '후반'
+            $out += [pscustomobject]@{ Title = "$ti · Lv $s0-$s1"; Json = $n }
+        }
+    }
+    $out
+}
+$MaxSlotKo = @{ Offhand1 = 'Weapon 2'; Weapon2 = 'Weapon 1 Swap'; Offhand2 = 'Weapon 2 Swap' }
+# Maxroll 장비 줄 다듬기: 사이트 안에서만 쓰는 표시를 빼고 한글로
+function Convert-MaxLine([string]$t) {
+    $t = ($t -replace '^\s*\d+\.\s+', '' -replace '\s*\(local\)', '').Trim()
+    if ($t -match '^(Notes|Weapon Filters.*|local_\S+.*)$') { return '' }
+    $m = @{ 'Required:' = '꼭 필요:'; 'Optional:' = '있으면 좋음:'; 'Pseudo +#% total Resistance' = '저항 합계 +#%'; 'Pseudo +#% total Elemental Resistance' = '원소 저항 합계 +#%'; 'Pseudo +# total Attributes' = '능력치 합계 +#'; 'Pseudo +# total maximum Life' = '생명력 합계 +#' }
+    if ($m.ContainsKey($t)) { return $m[$t] }
+    (Tr-Mod $t) -replace '\{\d\}', '#'
+}
+# 장비 설명의 꾸밈 표시(<b>{...}) 지우기
+function Clean-PlannerText([string]$t) { (($t -replace '<[a-z]+(\([^)]*\))?>', '') -replace '[{}]', '').Trim() }
 function Get-PlannerGroups {
     $groups = [ordered]@{}
     if (-not (Test-Path $PlannerDir)) { return $groups }
     $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
-    foreach ($f in (Get-ChildItem $PlannerDir -Filter '*.build' -File -ErrorAction SilentlyContinue)) {
+    $seen = @{}
+    foreach ($f in (Get-ChildItem $PlannerDir -Filter '*.build' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)) {
         try { $j = $ser.DeserializeObject([IO.File]::ReadAllText($f.FullName)) } catch { continue }
         $nm = [string]$j['name']; if (-not $nm) { $nm = $f.BaseName }
-        $stageTitle = $nm; $guideName = $nm
-        if ($nm -match '^(.+?)\s+-\s+(.+)$') { $stageTitle = $Matches[1].Trim(); $guideName = $Matches[2].Trim() }
+        $stageTitle, $guideName = Split-PlannerName $nm ([string]$j['link'])
+        if ([string]$j['link'] -match 'maxroll\.gg') { if ($seen["$($j['link'])|$nm"]) { continue }; $seen["$($j['link'])|$nm"] = 1 }   # 같은 단계를 다시 받았으면 최신 것만
         $key = [string]$j['link']; if (-not $key) { $key = $guideName }
         if (-not $groups.Contains($key)) { $groups[$key] = @{ Names = @(); Files = @(); Link = [string]$j['link']; Author = [string]$j['author']; Asc = [string]$j['ascendancy'] } }
         $groups[$key].Names += $guideName
@@ -573,26 +615,28 @@ function Get-PlannerGroups {
 }
 
 function Get-PlannerStages($g) {
-    $stages = @()
-    foreach ($f in $g.Files) {
+    $stages = @(); $files = $g.Files; $mx = $g.Link -match 'maxroll\.gg'; if ($mx) { $files = Split-MaxrollFiles $g.Files }
+    foreach ($f in $files) {
         $j = $f.Json
         $skills = @()
         foreach ($s in @($j['skills'])) {
             if (-not $s) { continue }
             $sups = @(); foreach ($x in @($s['support_skills'])) { if ($x) { $sups += (Tr-Gem $x['id']) } }
             $nm = Tr-Gem $s['id']
-            if ($s['level_interval']) { $li = @($s['level_interval']); if ([int]$li[0] -gt 1) { $nm += " (Lv $($li[0])~)" } }
+            if (-not $mx -and $s['level_interval']) { $li = @($s['level_interval']); if ([int]$li[0] -gt 1) { $nm += " (Lv $($li[0])~)" } }
             $skills += [pscustomobject]@{ Active = $nm; Supports = $sups; Enabled = $true }
         }
         $items = @()
         foreach ($i in @($j['inventory_slots'])) {
             if (-not $i) { continue }
-            $slot = [string]$i['inventory_id']; if ($PlannerSlotKo.ContainsKey($slot)) { $slot = $PlannerSlotKo[$slot] } elseif ($slot -match '^(Flask|Charm)') { continue }
-            $lines = @(([string]$i['additional_text']) -split "`n" | Where-Object { $_.Trim() })
+            $slot = [string]$i['inventory_id']; if ($mx -and $slot -match '^Trinket') { continue }
+            if ($mx -and $MaxSlotKo.ContainsKey($slot)) { $slot = $MaxSlotKo[$slot] } elseif ($PlannerSlotKo.ContainsKey($slot)) { $slot = $PlannerSlotKo[$slot] } elseif ($slot -match '^(Flask|Charm)') { continue }
+            $lines = @(([string]$i['additional_text']) -split "`n" | ForEach-Object { Clean-PlannerText $_ } | Where-Object { $_ -and $_ -notmatch '^(-{3,}|Stat Priority)$' })
+            if ($mx) { $lines = @($lines | ForEach-Object { $q = 0 } { $q++; if ($q -eq 1) { $_ -replace '\s*\((Str|Dex|Int)[^)]*Base\)', '' } else { Convert-MaxLine $_ } } | Where-Object { $_ }) }
             if ($i['unique_name']) { $rar = 'UNIQUE'; $name = [string]$i['unique_name']; $base = ''; $modLines = $lines }
             else { $rar = 'RARE'; $name = ''; if ($lines.Count) { $name = $lines[0] }; $base = ''; $modLines = @($lines | Select-Object -Skip 1) }
             if (-not $modLines.Count -and $rar -ne 'UNIQUE') { $rar = 'NORMAL' }
-            if ($i['level_interval']) { $li = @($i['level_interval']); $base = "Lv $($li[0])~" }
+            if (-not $mx -and $i['level_interval']) { $li = @($i['level_interval']); $base = "Lv $($li[0])~" }
             $mods = @($modLines | ForEach-Object { [pscustomobject]@{ Text = ($_ -replace '^\s*\d+\.\s*', '').Trim(); Tag = '' } })
             $items += [pscustomobject]@{ Slot = $slot; Item = [pscustomobject]@{ Rarity = $rar; Name = $name; Base = $base; Mods = $mods; Corrupted = $false } }
         }
@@ -740,6 +784,8 @@ function Import-Build([string]$text, [string]$fromClip = '') {
             if ($text -match '/character/[^/]+/([^/?#]+)') { $name = [Uri]::UnescapeDataString($Matches[1]) }
             if ($fromClip -and $fromClip -notmatch '^https?://') { $code = $fromClip; $src = 'poe.ninja' }
             else { throw 'NINJA' }
+        } elseif ($text -match '^https?://(?:www\.)?maxroll\.gg/') {
+            throw 'Maxroll은 주소로는 못 넣어요. 그 페이지 아래쪽 [Build File Export] → [Download Build File]에서 단계 파일을 모두 받은 뒤, 여기서 [다운로드한 플래너 파일 넣기]를 한 번만 눌러 주세요.'
         } elseif ($text -match '^https?://') {
             throw '아직 이 사이트 주소는 못 읽어요. 그 페이지의 Path of Building 코드 복사 버튼으로 코드를 복사해서 붙여 넣어 주세요.'
         } else { $code = $text }
@@ -790,14 +836,25 @@ function Import-PlannerFile {
             $dest = Join-Path $PlannerDir ("{0} ({1}){2}" -f $src.BaseName, $k, $src.Extension); $k++
         }
         if (-not $already) { Copy-Item -LiteralPath $src.FullName -Destination $dest }
+        # 같은 빌드(같은 주소)의 다른 단계 파일도 다운로드 폴더에 있으면 같이 넣음 (최근 7일)
+        $more = 0; $lk = [string]$j['link']; $names = @{ ([string]$j['name']) = 1 }
+        if ($lk) {
+            foreach ($o in @(Get-ChildItem -LiteralPath $dl -Filter '*.build' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $src.FullName -and $_.LastWriteTime -gt $src.LastWriteTime.AddDays(-7) } | Sort-Object LastWriteTime -Descending)) {
+                $r2 = [IO.File]::ReadAllText($o.FullName, [Text.Encoding]::UTF8); $j2 = $null; try { $j2 = $ser.DeserializeObject($r2) } catch {}
+                if (-not $j2 -or [string]$j2['link'] -ne $lk -or $names[[string]$j2['name']]) { continue }
+                $names[[string]$j2['name']] = 1; $more++; $d2 = Join-Path $PlannerDir $o.Name; $k = 2; $same = $false
+                while (Test-Path -LiteralPath $d2) { if ([IO.File]::ReadAllText($d2, [Text.Encoding]::UTF8) -eq $r2) { $same = $true; break }; $d2 = Join-Path $PlannerDir ("{0} ({1}){2}" -f $o.BaseName, $k, $o.Extension); $k++ }
+                if (-not $same) { Copy-Item -LiteralPath $o.FullName -Destination $d2; $already = $false }
+            }
+        }
         # 패널 목록에서 이 빌드 이름 찾기 (Get-PlannerGroups와 같은 규칙)
         $nm = [string]$j['name']; if (-not $nm) { $nm = [IO.Path]::GetFileNameWithoutExtension($dest) }
-        $guideName = $nm; if ($nm -match '^(.+?)\s+-\s+(.+)$') { $guideName = $Matches[2].Trim() }
+        $guideName = @(Split-PlannerName $nm $lk)[1]
         $target = $null
         foreach ($n in (Get-TargetNames)) { if ($script:PlannerGroups -and $script:PlannerGroups.Contains($n) -and ($script:PlannerGroups[$n].Names -contains $guideName)) { $target = $n; break } }
         if ($target) { $script:Cfg.Target = $target; $script:Cfg.TreeView = ''; $script:StageOverride = -1; $script:Guide = Get-GuideData $target }
         $lw = $src.LastWriteTime; $when = "$($lw.Month)/$($lw.Day) " + $lw.ToString('HH:mm')
-        $what = "$($src.Name) ($when 받음)"
+        $what = "$($src.Name) ($when 받음)"; if ($more) { $what = "$guideName · 단계 파일 $($more + 1)개" }
         if ($already) { $msg = "이미 게임 빌드 플래너에 들어 있어서 골라 두었어요: $what" }
         else { $msg = "게임 빌드 플래너 폴더에 넣고 골랐어요: $what · 게임 빌드 플래너 목록에도 보여요" }
         $script:ImportMsg = @{ Ok = $true; Text = $msg }; $script:ImportOpen = $false
@@ -3071,7 +3128,7 @@ function Render-BuildTop {
         $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="POB 코드, pobb.in 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
               "<a class=""btn go"" href=""javascript:go('app://import')"">추가</a><a class=""btn"" href=""javascript:go('app://importclip')"">클립보드에서 가져오기</a><a class=""btn bf"" href=""javascript:go('app://importbuild')"">다운로드한 플래너 파일 넣기</a></div>" +
               (Help-Btn 'imp') + '</div>' +
-              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
+              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>Maxroll 빌드</b>: 가이드 페이지 아래쪽 <b>Build File Export → Download Build File</b>에서 단계 파일을 모두 받은 뒤 [다운로드한 플래너 파일 넣기]를 한 번만 누르면, 레벨별 단계로 나눠서 한꺼번에 들어가요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
     }
     if ($script:ImportMsg) {
         $cls = 'impmsg'; if (-not $script:ImportMsg.Ok) { $cls += ' bad' }
