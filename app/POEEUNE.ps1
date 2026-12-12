@@ -454,10 +454,18 @@ function Tr([string]$en) {
     if ($en -match '^(?:Ascendancy|Player Default)\s+(.+)$') { $k = Find-Ko $Matches[1]; if ($k) { return $k } }
     $en
 }
+# 게임 자료에 한글이 없는 패시브 효과 (직접 옮긴 말)
+$ManualMod = @{
+    '#% increased Attack Speed with Swords per Enemy killed Recently, up to a maximum of #%' = '최근 처치한 적 하나당 검 공격 속도 {0}% 증가 (최대 {1}%)'
+    'Sword Skills have #% increased Area of Effect per Enemy killed Recently, up to a maximum of #%' = '최근 처치한 적 하나당 검 스킬 효과 범위 {0}% 증가 (최대 {1}%)'
+    '#% increased Movement Speed if you''ve Killed Recently' = '최근 적을 처치했다면 이동 속도 {0}% 증가'
+    '#% increased Attack Speed if you''ve killed Recently' = '최근 적을 처치했다면 공격 속도 {0}% 증가'
+    '#% increased Damage if you''ve Killed Recently' = '최근 적을 처치했다면 피해 {0}% 증가'
+}
 function Tr-Mod([string]$line) {
     if (-not $line -or -not $script:Ko) { return $line }
     $key = [regex]::Replace($line.Trim(), '\d+(?:\.\d+)?', '#')
-    $m = $script:Ko['mods']
+    $m = $script:Ko['mods']; if ($ManualMod.ContainsKey($key) -and -not $m.ContainsKey($key)) { $m = $ManualMod }
     if (-not $m.ContainsKey($key)) {
         $l = $line.Trim()
         if ($l -match '^Bonded: (.+)$') { return "결속: $(Tr-Mod $Matches[1])" }
@@ -471,6 +479,8 @@ function Tr-Mod([string]$line) {
         $k = Tr-TradeStat $l; if ($k) { return $k }
         # "~ per Socket filled" = "채운 홈 하나당 ~"
         if ($l -match '^(.+) per Socket filled$') { $in = Tr-Mod $Matches[1]; if ($in -ne $Matches[1]) { return "채운 홈 하나당 $in" } }
+        # 여러 줄짜리 효과는 줄마다
+        if ($l.IndexOf("`n") -ge 0) { return ((@($l -split "\r?\n") | ForEach-Object { Tr-Mod $_ }) -join "`n") }
         return $line
     }
     $tpl = [string]$m[$key]
@@ -1427,6 +1437,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .UNIQUE .nm{color:#f59e0b}.RARE .nm{color:#fde047}.MAGIC .nm{color:#93c5fd}.NORMAL .nm{color:#efe7da}
 .slot .bs{font-size:12px;color:#968a78}
 .slot .md{font-size:12px;color:#c7bcab;margin-top:3px}
+.gdir{font-size:19px;font-weight:bold;color:#ffc861}.gl{margin-top:7px;line-height:1.55;color:#efe7da}.gl b{display:inline-block;color:#f0b25e;margin-right:8px}.gb{margin-top:3px;color:#efe7da}.gb b{color:#fde047}.gu{color:#f59e0b;font-weight:bold;margin-top:2px}.gw{margin-top:5px;color:#8fdcaa;font-size:13px}
 /* 패시브 */
 .nodes .chip{cursor:default}
 .chip.key{border:1px solid #f59e0b;color:#fde68a}
@@ -1718,7 +1729,7 @@ function Render-Act {
             $on = $script:Cfg.Checks -contains $r.Id
             $cls = 'chk'; $mark = ''; if ($on) { $cls += ' done'; $mark = '✓' }
             $kc = @{ '패시브' = 'k-sp'; '정신력' = 'k-spi'; '저항' = 'k-res'; '생명력' = 'k-life'; '선택' = 'k-ch' }[$r.Kind]; if (-not $kc) { $kc = 'k-ch' }
-            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)$(if ($msIds -contains $r.Id) { ' <b class="miss">⚠ 안 챙김</b>' } elseif ($unIds -contains $r.Id) { ' <span class="unsure">받았으면 눌러 체크</span>' })</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span>$(if (-not $on) { Format-Steps $r })</span></a>"
+            $body += "<a class=""$cls"" href=""javascript:go('app://check/$($r.Id)')""><span class=""box"">$mark</span><span><span class=""kt $kc"">$(Esc $r.Kind)</span><span class=""wh"">$(Esc $r.Where)$(if ($msIds -contains $r.Id) { ' <b class="miss">⚠ 안 챙김</b>' } elseif (Test-LikelyGot $r) { ' <span class="unsure">이미 받은 것 같아요 · 맞으면 눌러 체크</span>' } elseif ($unIds -contains $r.Id) { ' <span class="unsure">받았으면 눌러 체크</span>' })</span><span class=""nm"">$(Esc $r.T)</span><span class=""rw"">$(Esc $r.R)</span>$(if (-not $on) { Format-Steps $r })</span></a>"
         }
         $body += '</div>'
     }
@@ -1863,6 +1874,10 @@ function Poll-Fetches {
 }
 function Wait-Fetches([int]$sec = 40) { $t0 = Get-Date; while ($script:Fetch.Count -and ((Get-Date) - $t0).TotalSeconds -lt $sec) { Start-Sleep -Milliseconds 150; [void](Poll-Fetches) } }
 
+# 꼭 알아야 할 옆길은 더 자세한 글로 바꿔 보여줌 (지역ID = 선택 보상 글). 패널과 게임 위 창에 같이 나옴
+$ExtraNotes = @{
+    'G3_8' = @('옆길 {@yellow.녹아내린 금고} (추천 · 리그마다 한 번): {@red.제련 장인 메크툴} 처치 → {@purple.카마사의 망치}를 마을 오즈월드에게 → {@green.재련 작업대 해금 · 미가공 스킬 젬 (11레벨) · 숙련공의 오브}')
+}
 function Load-ActGuide {
     $f = Join-Path $MapDir 'act-guide.json'
     if (-not (Test-Path -LiteralPath $f)) { return $null }
@@ -1887,6 +1902,7 @@ function Load-ActGuide {
                 if (-not $purpose) { $purpose = [string]$ko['purpose'] }; if (-not $purpose) { $purpose = [string]$c['purpose'] }
                 $rw = [string]$ko['rewards']; if (-not $rw) { $rw = [string]$c['rewards'] }
                 $regs = @($c['region_ids'] | Where-Object { $_ })
+                foreach ($r in $regs) { if ($ExtraNotes[$r]) { foreach ($x in $ExtraNotes[$r]) { $notes = @([pscustomobject]@{ Kind = 'optional'; Body = $x; Ver = '' }) + @($notes | Where-Object { $_.Body -notmatch '보스처치는 리그마다' }) } } }
                 [void]$list.Add([pscustomobject]@{ Id = $c['id']; Act = [int]$a['act_number']; ActTitle = $at; Title = $title; Regions = $regs; Purpose = $purpose; Notes = $notes; Rewards = $rw; Idx = $list.Count })
             }
         }
@@ -2333,11 +2349,25 @@ function Get-MissedRewards([switch]$Unsure) {
     foreach ($id in $ids.Keys) { foreach ($n in @(Get-ZoneNames $id)) { $been[$n] = 1 } }
     @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and ($been.ContainsKey($w) -or (-not $Unsure -and $_.Act -lt $act -and $acts[$_.Act] -ge 6)) })
 }
+# 게임이 기록을 안 남기는 "마을에 가져다주는" 선택 보상: 줍는 곳에 90초 넘게 있다가 마을에서 15초 넘게 있었으면 받은 것으로 짐작.
+# 짐작일 뿐이라 체크는 대신 하지 않고, 안내를 "이미 받은 것 같아요"로 낮추기만 함
+function Test-LikelyGot($r) {
+    if ($r.Kind -ne '선택' -or $script:Cfg.Checks -contains $r.Id) { return $false }
+    $w = $r.Where -replace '\s', ''; $n = @($r.Steps).Count; if ($n -lt 2 -or $r.Steps[$n - 1].Zones -notcontains '마을') { return $false }
+    $z = @($r.Steps | Where-Object { ($_.Where -replace '\s', '') -eq $w } | ForEach-Object { $_.Zones }); if (-not $z.Count) { return $false }
+    $rs = Get-RunStart; if ($rs -lt 0) { return $false }
+    $in = 0
+    foreach ($d in @(Get-VisitDurations $rs)) {
+        if ($z -contains $d.Id) { $in += $d.Dur.TotalSeconds }
+        elseif ($d.Id -eq "G$($r.Act)_town" -and $in -ge 90 -and $d.Dur.TotalSeconds -ge 15 -and -not $d.Live) { return $true }
+    }
+    $false
+}
 # 다른 곳에서 받는 보상인데 이 지역에서 먼저 챙겨야 하는 것 (영구보상.txt 의 "순서" 줄)
 function Get-ZonePrep($zv) {
     if (-not $zv -or -not $script:Rewards) { return @() }
     $own = @(Get-ZoneRewards $zv | ForEach-Object { $_.Id }); $out = @()
-    foreach ($r in $script:Rewards) { if ($own -contains $r.Id -or $script:Cfg.Checks -contains $r.Id) { continue }; foreach ($st in $r.Steps) { if ($zv.MapId -and $st.Zones -contains $zv.MapId) { $out += [pscustomobject]@{ R = $r; St = $st; Gain = (Get-ShortGain $r) } } } }
+    foreach ($r in $script:Rewards) { if ($own -contains $r.Id -or $script:Cfg.Checks -contains $r.Id -or (Test-LikelyGot $r)) { continue }; foreach ($st in $r.Steps) { if ($zv.MapId -and $st.Zones -contains $zv.MapId) { $out += [pscustomobject]@{ R = $r; St = $st; Gain = (Get-ShortGain $r) } } } }
     $out
 }
 function Get-ShortGain($r) { $g = [string]$r.R -replace '^택1[^:]*:\s*', '' -replace '^(가르침|문신) 택1: ', '' -replace ', 그리고.*$', ''; if ($r.Kind -eq '선택' -and $g -match ' (/|또는) ') { $g = '선택 보상' }; $g }
@@ -2419,11 +2449,13 @@ function Get-OvRows($zv) {
     if ($zv.Next) { [void]$rows.Add(@('dim', "다음 ▶ $($zv.Next.Title)")) }
     if ($script:Cfg.OvTodo -and $zv.Ch) { [void]$rows.Add(@('head', '할 일')); [void]$rows.Add(@('text', $zv.Ch.Purpose.Trim())) }
     $need = @(); if ($zv.Ch) { if (-not $rw.Count -and $zv.Ch.Rewards -match '\{@green') { $need += @($zv.Ch.Rewards -split "`n" | Where-Object { $_.Trim() }) }; $need += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'required' -and $_.Body -notmatch '보상 항목 참고' } | ForEach-Object { $_.Body }) }
-    if ($rw.Count -or $need.Count) {
+    $lk = @($rw | Where-Object { Test-LikelyGot $_ }); $rw = @($rw | Where-Object { $lk -notcontains $_ })
+    if ($rw.Count -or ($need.Count -and -not $lk.Count)) {
         if (@($rw | Where-Object { $_.Kind -eq '패시브' -and $script:Cfg.Checks -notcontains $_.Id }).Count) { [void]$rows.Add(@('warn', '★ 이 지역 필수 보상 · 아직 안 챙겼어요')) } else { [void]$rows.Add(@('head', '★ 꼭 챙길 보상')) }
         foreach ($r in $rw) { if ($script:Cfg.Checks -contains $r.Id) { [void]$rows.Add(@('dim', "✔ 받음 · $($r.T)")) } else { [void]$rows.Add(@('text', "{@yellow.$(Clean-Rich $r.T)} → {@green.$(Clean-Rich $r.R)}")) } }
         foreach ($n in $need) { [void]$rows.Add(@('text', $n.Trim())) }
     }
+    foreach ($r in $lk) { [void]$rows.Add(@('dim', "✔ $($r.Where) 보상은 이미 받은 것 같아요 (받았으면 POEEUNE에서 체크)")); [void]$rows.Add(@('dim', "   안 받았으면: $(Clean-Rich $r.T)")) }
     if ($prep.Count) {
         [void]$rows.Add(@('warn', '★ 여기서 꼭 챙기기'))
         foreach ($pr in $prep) { [void]$rows.Add(@('text', "$($pr.St.T)")); [void]$rows.Add(@('dim', "   → $($pr.R.Where) 보상: $(Clean-Rich $pr.Gain)")) }
@@ -2434,13 +2466,16 @@ function Get-OvRows($zv) {
         if ($ms.Count -gt 4) { [void]$rows.Add(@('dim', "그 밖에 $($ms.Count - 4)개 더 (마을에서 전부 보여요)")) }
     }
     if ($tips.Count) { [void]$rows.Add(@('head', '길 찾기')); foreach ($t in $tips) { [void]$rows.Add(@('text', "· $t")) } }
+    $imp = @(); if ($zv.Ch) { $imp = @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'important' } | ForEach-Object { $_.Body }) }
+    if ($imp.Count) { [void]$rows.Add(@('head', '주의')); foreach ($t in $imp) { [void]$rows.Add(@('text', "· $($t.Trim())")) } }
     $ex = @()
     if ($zv.Ch) {
-        $ex += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'optional' -and $_.Body -match '\{@green' } | ForEach-Object { $_.Body } | Where-Object { $nb = $_; -not @($rw | Where-Object { $nb.Contains($_.R) }).Count })
+        # 선택 보상은 전부, 팁·정보는 보상(초록)이 적힌 것만. 길 찾기에 이미 나온 글은 빼기
+        $ex += @($zv.Ch.Notes | Where-Object { ($_.Kind -eq 'optional' -or ($_.Kind -in 'tip', 'info' -and $_.Body -match '\{@green')) -and $tips -notcontains $_.Body } | ForEach-Object { $_.Body } | Where-Object { $nb = $_; -not @(@($rw) + @($lk) | Where-Object { $nb.Contains($_.R) }).Count })
         $ex += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'league' } | ForEach-Object { "시즌 보상 $($_.Body)" })
     }
     if ($ex.Count) { [void]$rows.Add(@('head', '있으면 챙기기')); foreach ($t in $ex) { [void]$rows.Add(@('text', "· $($t.Trim())")) } }
-    if (-not $rw.Count -and -not $need.Count -and -not $prep.Count -and -not $tips.Count -and -not $ex.Count) { [void]$rows.Add(@('dim', '이 지역은 모아 둔 보상·길 정보가 아직 없어요')) }
+    if (-not $rw.Count -and -not $lk.Count -and -not $need.Count -and -not $prep.Count -and -not $tips.Count -and -not $ex.Count -and -not $imp.Count) { [void]$rows.Add(@('dim', '이 지역은 모아 둔 보상·길 정보가 아직 없어요')) }
     , $rows
 }
 # ---- 게임 위 빌드 가이드 (지금 레벨 단계의 스킬 · 장비 · 새로 찍을 패시브)
@@ -2480,7 +2515,10 @@ function Get-BuildOvRows {
         $gone = @($pn | Where-Object { $cn -notcontains $_ }); if ($gone.Count) { [void]$rows.Add(@('dim', "이번 단계에서 뺌: $($gone -join ', ')")) }
     }
     $gear = @($v.Items | Where-Object { $_.Slot -notmatch '^(Flask|Charm)' } | Sort-Object { $ix = [array]::IndexOf($SlotOrder, $_.Slot); if ($ix -lt 0) { 99 } else { $ix } })
-    if ($gear.Count) {
+    $gl = @(Get-GearLines $g $v)
+    if ($gl.Count) {
+        $gg = Get-GearGuide $g; [void]$rows.Add(@('head', "장비 · $($gg.Dir) (힘 위주)")); foreach ($x in $gl) { $n = ''; if ($x.N) { $n = " $(Clean-Rich $x.N) ·" }; [void]$rows.Add(@('text', "{@blue.$($x.L)}$n {@green.$($x.W)}")) }
+    } elseif ($gear.Count) {
         [void]$rows.Add(@('head', '장비')); $parts = @()
         foreach ($it in $gear) {
             $nm = Tr-ItemName $it.Item; if (-not $nm) { continue }
@@ -3385,6 +3423,100 @@ if ($script:P2WSearch.Count) { $script:Guide = Get-GuideData $script:Cfg.Target 
 $SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '스왑 무기'; 'Weapon 2 Swap' = '스왑 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트'; 'Offhand2' = '스왑 보조'; 'Weapon2' = '스왑 무기' }
 $SlotOrder = @('Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Belt', 'Ring 1', 'Ring 2', 'Ring 3', 'Weapon 1 Swap', 'Weapon 2 Swap')
 
+# ---------------- 장비 방향: 빌드자료.zip 안의 bases.json (지금 게임에 나오는 기본 템 이름 · 종류 · 요구치) + 빌드마다 손으로 정리한 우선순위
+$script:BaseD = $null
+function Get-BaseData {
+    if ($null -eq $script:BaseD) {
+        $script:BaseD = @{ b = @(); k = @{} }
+        if (Load-BuildData) { try { $e = $script:BDZip.GetEntry('bases.json'); if ($e) { $sr = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8); $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; try { $script:BaseD = $ser.DeserializeObject($sr.ReadToEnd()) } finally { $sr.Dispose() } } } catch {} }
+    }
+    $script:BaseD
+}
+$KindKo = @{ 'Two Hand Sword' = '양손 검'; 'One Hand Sword' = '한손 검'; 'Two Hand Axe' = '양손 도끼'; 'One Hand Axe' = '한손 도끼'; 'Two Hand Mace' = '양손 철퇴'; 'One Hand Mace' = '한손 철퇴'; 'Dagger' = '단검'; 'Claw' = '클로'; 'Flail' = '도리깨'; 'Spear' = '창'; 'Staff' = '지팡이'; 'Wand' = '마법봉'; 'Sceptre' = '셉터'; 'Bow' = '활'; 'Crossbow' = '석궁'; 'Talisman' = '부적'; 'Shield' = '방패'; 'Focus' = '집중구'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발' }
+$DefKo = @{ 'Armour' = '방어도'; 'Evasion' = '회피'; 'Energy Shield' = '에너지 보호막' }
+function Get-KindKo([string]$t, [string]$s) { $d = (@($s -split '/' | Where-Object { $DefKo.ContainsKey($_) } | ForEach-Object { $DefKo[$_] }) -join '+'); if ($d) { "$d $($KindKo[$t])" } else { [string]$KindKo[$t] } }
+# 빌드 파일에 적힌 기본 템 이름 → @(종류, 방어 종류). 모르면 $null
+function Get-ItemKind([string]$en) { $k = (Get-BaseData)['k']; if ($en -and $k.ContainsKey($en)) { return , @([string]$k[$en] -split '\|') }; $null }
+# 그 레벨에 낄 수 있는 가장 좋은 기본 템과 다음 것
+function Find-Base([string]$t, [string]$s, [int]$lv) {
+    $l = @((Get-BaseData)['b'] | Where-Object { $_[1] -eq $t -and $_[2] -eq $s }); if (-not $l.Count) { return $null }
+    $now = @($l | Where-Object { $_[3] -le $lv } | Sort-Object { [double]$_[7] }, { [int]$_[3] }) | Select-Object -Last 1
+    $nx = @($l | Where-Object { $_[3] -gt $lv -and (-not $now -or [double]$_[7] -gt [double]$now[7]) } | Sort-Object { [int]$_[3] }, { -[double]$_[7] }) | Select-Object -First 1
+    [pscustomobject]@{ Now = $now; Next = $nx }
+}
+function Format-BaseReq($b) { $q = @("Lv $($b[3])"); if ($b[4]) { $q += "힘 $($b[4])" }; if ($b[5]) { $q += "민첩 $($b[5])" }; if ($b[6]) { $q += "지능 $($b[6])" }; $q -join ' · ' }
+# 빌드마다 손으로 정리한 장비 방향 (가이드 글을 읽고 정리). Gem = 레벨마다 주력 스킬 젬이 요구하는 힘/민첩
+$GearGuides = @{
+    'cyclone-duelist-build-leveling-starter' = @{
+        Dir = '양손 검 · 방어도 빌드'
+        Avoid = '회피만 있는 템, 에너지 보호막만 있는 템은 안 맞아요. 방어도+회피가 같이 붙은 템은 괜찮아요.'
+        Attr = '힘 위주로 찍고, 민첩은 템과 스킬 요구치만큼만 맞추세요.'
+        Why = '갑옷과 양손 검이 힘을 더 많이 요구하고, 힘은 생명력도 올려 줘요.'
+        Order = '무기 → 이동 속도 신발 → 생명력·저항 붙은 방어구'
+        Gem = @(@(22, 24, '회오리바람'), @(31, 32, '칼날 도관'), @(41, 41, '세계절단자'))
+        Slots = @(
+            @{ S = 'Weapon 1'; T = 'Two Hand Sword'; D = @(''); W = '물리 피해 > 공격 속도 > 근접 스킬 레벨'; N = '새 양손 검이 나오면 제일 먼저 바꿀 칸이에요' }
+            @{ S = 'Body Armour'; T = 'Body Armour'; D = @('Armour'); W = '생명력 · 저항 · 방어도 증가'; N = '' }
+            @{ S = 'Helmet'; T = 'Helmet'; D = @('Armour', 'Armour/Evasion'); W = '생명력 · 저항'; N = '' }
+            @{ S = 'Gloves'; T = 'Gloves'; D = @('Armour', 'Armour/Evasion'); W = '물리 피해 추가 · 공격 속도 · 생명력'; N = '' }
+            @{ S = 'Boots'; T = 'Boots'; D = @('Armour', 'Armour/Evasion'); W = '이동 속도(1순위) · 생명력 · 저항'; N = '이동 속도 없는 희귀보다 이동 속도 있는 마법 신발이 나아요' }
+            @{ S = 'Amulet'; T = ''; K = '목걸이 (종류 상관없음)'; W = '생명력 · 저항 · 모자란 힘/민첩'; N = '' }
+            @{ S = 'Belt'; T = ''; K = '벨트 (종류 상관없음)'; W = '생명력 · 저항'; N = '' }
+            @{ S = 'Ring'; T = ''; K = '반지 2개'; W = '물리 피해 추가 · 생명력 · 저항'; N = '' }
+        )
+    }
+}
+function Get-GearGuide($g) { $l = [string]$g.Link; foreach ($k in $GearGuides.Keys) { if ($l -like "*$k*") { return $GearGuides[$k] } }; $null }
+# 보고 있는 단계에 맞는 레벨 (내 레벨이 그 단계 안이면 내 레벨)
+function Get-GearLevel($st) { $lv = [int](Get-CurLevel); if ($st.Range) { if ($lv -lt $st.Range[0]) { $lv = [int]$st.Range[0] }; if ($lv -gt $st.Range[1]) { $lv = [int]$st.Range[1] } }; [Math]::Max(1, $lv) }
+# 빌드 파일에서 읽은 방향: 무기 종류 + 방어 종류 (패시브의 방어도/회피/보호막 증가와 장비 종류를 모두 더해서 판단)
+function Get-AutoGearDir($g, $v) {
+    $sc = @{ 'Armour' = 0.0; 'Evasion' = 0.0; 'Energy Shield' = 0.0 }; $wp = ''
+    foreach ($it in @($v.Items)) { $k = Get-ItemKind ([string]$it.Item.Name); if (-not $k) { $k = Get-ItemKind ([string]$it.Item.Base) }; if (-not $k) { continue }; if ($it.Slot -eq 'Weapon 1') { $wp = [string]$KindKo[$k[0]] }; $ds = @($k[1] -split '/' | Where-Object { $sc.ContainsKey($_) }); foreach ($d in $ds) { $sc[$d] += 20 / $ds.Count } }
+    $tn = $null; if ($v.Pob -and $v.Pob.Nodes.Count) { try { $tn = Get-TreeNodes $v.Pob.TreeVersion } catch {} }
+    if ($tn) { foreach ($id in $v.Pob.Nodes) { $n = $tn[[string]$id]; if (-not $n) { continue }; foreach ($q in @($n['stats'])) { if ($q -match '^(\d+)% increased (?:maximum )?(Armour|Evasion|Energy Shield)(?: Rating)?(?: and (?:maximum )?(Evasion|Energy Shield)(?: Rating)?)?$') { $a = [double]$Matches[1]; $d1 = $Matches[2]; $d2 = $Matches[3]; if ($d2) { $sc[$d1] += $a / 2; $sc[$d2] += $a / 2 } else { $sc[$d1] += $a } } } } }
+    $o = @($sc.Keys | Sort-Object { -$sc[$_] }); $df = ''
+    if ($sc[$o[0]] -ge 15) { $df = $DefKo[$o[0]]; if ($sc[$o[1]] -ge 0.5 * $sc[$o[0]]) { $df += " + $($DefKo[$o[1]])" } }
+    (@($wp, $(if ($df) { "$df 위주" })) | Where-Object { $_ }) -join ' · '
+}
+# 지금 필요한 힘/민첩/지능 (추천 템과 주력 스킬 중 가장 큰 값)
+function Get-GearNeed($gg, [int]$lv, $v) {
+    $tri = 1; if ($v -and $v.Pob -and $v.Pob.Nodes.Count) { try { $tn = Get-TreeNodes $v.Pob.TreeVersion; if ($tn) { foreach ($id in $v.Pob.Nodes) { $n = $tn[[string]$id]; if ($n -and $n['isKeystone'] -and (@($n['stats']) -join ' ') -match 'Triple Attribute requirements of Martial Weapons') { $tri = 3 } } } } catch {} }   # 거인의 피
+    $m = @(0, 0, 0); $w = @('', '', '')
+    foreach ($s in $gg.Slots) { if (-not $s.T) { continue }; $f = Find-Base $s.T $s.D[0] $lv; if ($f -and $f.Now) { $mul = 1; if ($s.S -eq 'Weapon 1') { $mul = $tri }; for ($i = 0; $i -lt 3; $i++) { $q = [int]$f.Now[4 + $i] * $mul; if ($q -gt $m[$i]) { $m[$i] = $q; $w[$i] = [string]$f.Now[0]; if ($mul -gt 1) { $w[$i] += ", '거인의 피'로 3배" } } } } }
+    foreach ($x in $gg.Gem) { if ($lv -ge $x[0]) { for ($i = 0; $i -lt 2; $i++) { if ($x[1] -gt $m[$i]) { $m[$i] = [int]$x[1]; $w[$i] = "$($x[2]) 스킬" } } } }
+    $n = @('힘', '민첩', '지능'); $p = @(); for ($i = 0; $i -lt 3; $i++) { if ($m[$i]) { $p += "$($n[$i]) $($m[$i]) ($($w[$i]))" } }; $p -join ' · '
+}
+function Render-GearDirCard($g, $v) {
+    $gg = Get-GearGuide $g; $auto = Get-AutoGearDir $g $v
+    if (-not $gg) { if (-not $auto) { return '' }; return (Card '장비 방향' '' "<div class=""gdir"">$(Esc $auto)</div><div class=""sub"" style=""margin-top:4px"">빌드 파일의 장비 종류와 패시브를 더해서 판단했어요.</div>") }
+    $lv = Get-GearLevel $v.Stage
+    $h = "<div class=""gdir"">$(Esc $gg.Dir)</div><div class=""gl""><b>능력치</b>$(Esc $gg.Attr) <span class=""sub"">$(Esc $gg.Why)</span></div><div class=""gl""><b>Lv $lv 요구치</b>$(Esc (Get-GearNeed $gg $lv $v))</div><div class=""gl""><b>바꿀 순서</b>$(Esc $gg.Order)</div><div class=""gl""><b>피할 것</b>$(Esc $gg.Avoid)</div>"
+    Card '장비 방향' "Lv $lv 기준" $h
+}
+# 정리해 둔 빌드의 장비 칸: 지금 낄 템 이름 + 볼 옵션. 빌드 파일에 고유 아이템이나 제대로 된 옵션이 있으면 같이
+function Render-GearGuide($g, $v) {
+    $gg = Get-GearGuide $g; $lv = Get-GearLevel $v.Stage; $c = ''
+    foreach ($s in $gg.Slots) {
+        $its = @($v.Items | Where-Object { $_.Slot -eq $s.S -or ($s.S -eq 'Ring' -and $_.Slot -like 'Ring*') }); $lb = [string]$SlotKoShort[$s.S]; if ($s.S -eq 'Ring') { $lb = '반지' }
+        $uq = @($its | Where-Object { $_.Item.Rarity -eq 'UNIQUE' } | ForEach-Object { Tr-ItemName $_.Item } | Where-Object { $_ }); $rows = ''
+        if ($s.T) { foreach ($d in $s.D) { $f = Find-Base $s.T $d $lv; if ($f -and $f.Now) { $nx = ''; if ($f.Next) { $nx = "<div class=""sub"">다음: $(Esc $f.Next[0]) (Lv $($f.Next[3]))</div>" }; $rows += "<div class=""gb""><b>$(Esc $f.Now[0])</b> <span class=""sub"">$(Esc (Get-KindKo $s.T $d)) · $(Esc (Format-BaseReq $f.Now))</span>$nx</div>" } } } else { $rows = "<div class=""gb""><b>$(Esc $s.K)</b></div>" }
+        if ($uq.Count) { $ut = (@($uq | Group-Object | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', '); $rows = "<div class=""gu"">★ 최종 목표: $(Esc $ut)</div><div class=""sub"">구하기 전까지</div>$rows" }
+        $fm = ''; if (-not $uq.Count -and $its.Count) { $md = @($its[0].Item.Mods); if ($md.Count -ge 3) { $fm = "<div class=""sub"" style=""margin-top:4px"">빌드 파일 옵션: $(Esc ((@($md | ForEach-Object { Tr-Mod $_.Text })) -join ' / '))</div>" } }
+        $nt = ''; if ($s.N) { $nt = "<div class=""sub"" style=""margin-top:3px"">$(Esc $s.N)</div>" }
+        $c += "<div class=""slot""><div class=""in""><div class=""sl"">$(Esc $lb)</div>$rows<div class=""gw"">볼 옵션: $(Esc $s.W)</div>$nt$fm</div></div>"
+    }
+    $x = @($v.Items | Where-Object { $_.Slot -eq 'Weapon 2' -and $_.Item.Rarity -ne 'UNIQUE' }); $ex = ''
+    if ($x.Count) { $k = Get-ItemKind ([string]$x[0].Item.Name); if ($k) { $ex = "두 번째 무기 세트: $(Get-KindKo $k[0] $k[1]) (빌드 파일에 $(Tr-ItemName $x[0].Item)(으)로 적혀 있어요). " } }
+    "<div class=""gear"">$c</div><div class=""sub"" style=""line-height:1.6"">$(Esc $ex)빌드 파일에는 대부분 가장 낮은 템 이름만 적혀 있어서, 지금 레벨에 낄 수 있는 이름으로 바꿔서 보여줘요. 볼 옵션은 공개된 회오리 가이드 글을 정리한 거예요. 투구·목걸이·벨트는 일반적인 추천이에요.</div>"
+}
+# 게임 위 창 · 질문하기에 넣을 글
+function Get-GearLines($g, $v) {
+    $gg = Get-GearGuide $g; if (-not $gg) { return @() }; $lv = Get-GearLevel $v.Stage; $o = @()
+    foreach ($s in $gg.Slots) { $lb = [string]$SlotKoShort[$s.S]; if ($s.S -eq 'Ring') { $lb = '반지' }; $n = ''; if ($s.T) { $n = (@($s.D | ForEach-Object { $f = Find-Base $s.T $_ $lv; if ($f -and $f.Now) { $f.Now[0] } }) -join ' / ') }; $o += [pscustomobject]@{ L = $lb; N = $n; W = $s.W } }
+    $o
+}
+
 function Test-PobFilled($p) { $p -and ($p.Skills.Count -or $p.Items.Count -or $p.Nodes.Count) }
 
 # 비어 있는 단계는 가까운 앞 단계(없으면 뒤 단계) 내용을 대신 씀
@@ -3631,8 +3763,9 @@ function Render-Build {
     } else { $c1 += Card '스킬 · 서포트' '' '<div class="empty">이 단계에는 스킬 정보가 없어요.</div>' }
 
     # ---- 2단: 장비
-    $c2 = ''
-    if ($v.Items.Count) {
+    $c2 = Render-GearDirCard $g $v
+    if (Get-GearGuide $g) { $c2 += Card '장비' '지금 낄 템과 볼 옵션' (Render-GearGuide $g $v) }
+    elseif ($v.Items.Count) {
         $prevBy = @{}; if ($prev) { foreach ($it in $prev.Items) { $prevBy[$it.Slot] = $it.Item.Name } }
         $sorted = @($v.Items | Where-Object { $_.Slot -notmatch '^(Flask|Charm)' } | Sort-Object { $ix = [array]::IndexOf($SlotOrder, $_.Slot); if ($ix -lt 0) { 99 } else { $ix } })
         $cells = ''
@@ -3645,6 +3778,8 @@ function Render-Build {
             $md = ''; if ($mods) { $md = "<div class=""md"">$mods</div>" }
             $nm = Tr-ItemName $x; if (-not $nm) { $nm = '(이름 없음)' }
             if ($x.Rarity -eq 'RARE' -and $x.Base -and $nm -eq (Tr $x.Base)) { $bs = '' }
+            # 빌드 파일에 시작 템 이름만 적혀 있으면 지금 레벨에 낄 수 있는 같은 종류를 알려줌
+            if ($x.Rarity -ne 'UNIQUE') { $k = Get-ItemKind ([string]$x.Name); if ($k) { $gl = Get-GearLevel $v.Stage; $f = Find-Base $k[0] $k[1] $gl; if ($f -and $f.Now -and $f.Now[3] -ge 15 -and $f.Now[0] -ne $nm) { $md += "<div class=""sub"">Lv $gl 같은 종류: $(Esc $f.Now[0])</div>" } } }
             $cells += "<div class=""slot""><div class=""in $($x.Rarity)""><div class=""sl"">$lbl$chg</div><div class=""nm"">$(Esc $nm)</div>$bs$md</div></div>"
         }
         $right = "$($sorted.Count)칸"; if ($v.ItemFrom) { $right = "$(Esc $v.ItemFrom) 단계 장비 유지" }
@@ -3695,25 +3830,15 @@ function Render-Build {
 # ---------------------------------------------------------------- 패시브 트리 (POB 트리 데이터 위치 계산 → 캔버스로 그림)
 $script:TreeLayout = @{}
 function Get-TreeLayout([string]$ver) {
-    $root = Join-Path $PobAppDir 'TreeData'
-    if (-not (Test-Path -LiteralPath $root)) { return $null }
-    $dir = $null
-    if ($ver) { $dir = Join-Path $root $ver; if (-not (Test-Path -LiteralPath (Join-Path $dir 'tree.json'))) { return $null } }
-    else {
-        $cand = Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -match '^\d+_\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'tree.json')) } |
-            Sort-Object { [int]($_.Name.Split('_')[0]) }, { [int]($_.Name.Split('_')[1]) } | Select-Object -Last 1
-        if (-not $cand) { return $null }; $dir = $cand.FullName
-    }
+    $j = Get-TreeJson $ver; if (-not $j) { return $null }; $dir = [string]$j['ver']
     if ($script:TreeLayout.ContainsKey($dir)) { return $script:TreeLayout[$dir] }
-    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; $ser.RecursionLimit = 1000
-    $j = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $dir 'tree.json')))
     $groups = $j['groups']; $nodes = $j['nodes']; $cst = $j['constants']
     $radii = @($cst['orbitRadii']); $per = @($cst['skillsPerOrbit']); $angles = $cst['orbitAnglesByOrbit']
     $pos = @{}; $sbN = New-Object Text.StringBuilder; $idx = @{}; $i = 0; $names = New-Object Text.StringBuilder; $starts = @(); $byName = @{}
     $inv = [Globalization.CultureInfo]::InvariantCulture
     foreach ($id in $nodes.Keys) {
         $n = $nodes[$id]
-        if ($n['ascendancyName'] -or $null -eq $n['group'] -or $n['isProxy']) { continue }
+        if ($n['ascendancyName'] -or $null -eq $n['group'] -or $n['isProxy'] -or $n['isOnlyImage']) { continue }
         $gi = [int]$n['group'] - 1; if ($gi -lt 0 -or $gi -ge $groups.Count -or -not $groups[$gi]) { continue }   # 그룹 번호는 1부터 시작
         $gr = $groups[$gi]; $o = [int]$n['orbit']; $oi = [int]$n['orbitIndex']
         $r = [double]$radii[$o]
@@ -3822,10 +3947,10 @@ function Get-TreeExtras($p, $lay, $alloc) {
     [void](Get-AscData); $gone = @($p.Nodes | ForEach-Object { [string]$_ } | Where-Object { -not $nodes.ContainsKey($_) -and -not $script:AscIx.ContainsKey($_) })
     if ($gone.Count) {
         $gn = (@($gone | ForEach-Object { Tr-Node $_ '' } | Where-Object { $_ } | Group-Object | Sort-Object Name | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', ')
-        $nt += "<div class=""sub"" style=""margin-top:4px;color:#f0b25e"">1.0에 새로 생긴 노드 $($gone.Count)개는 이 그림에 없어요: $(Esc $gn). 정확한 위치는 게임 안 빌드 플래너에서 보세요.</div>"
+        $nt += "<div class=""sub"" style=""margin-top:4px;color:#f0b25e"">이 그림에 없는 노드가 $($gone.Count)개 있어요 (나중 패치에서 생긴 노드일 수 있어요): $(Esc $gn). 정확한 위치는 게임 안 빌드 플래너에서 보세요.</div>"
     }
     if ($disc.Count) {
-        $why = '주얼이나 목걸이 효과로 트리에 연결하지 않고 찍은 노드예요.'; if ($gone.Count) { $why = '그림에 없는 새 노드 때문에 끊겨 보이거나, 주얼·목걸이 효과로 따로 찍은 노드예요.' }
+        $why = '주얼이나 목걸이 효과로 트리에 연결하지 않고 찍은 노드예요.'; if (-not $p.Sockets.Count -and -not $an.Count) { $why = '빌드 파일에 이어지는 길 없이 적힌 노드예요. 이어진 노드부터 찍으세요.' }; if ($gone.Count) { $why = '그림에 없는 새 노드 때문에 끊겨 보이거나, 주얼·목걸이 효과로 따로 찍은 노드예요.' }
         if ($fromNothing.Count) { $why = "<b>무에서(From Nothing)</b> 주얼 효과: <b>$(Esc (Tr-Node '' $fromNothing[0]))</b> 주변 노드는 연결 없이 찍을 수 있어요." }
         $nt += "<div class=""sub"" style=""margin-top:4px""><span style=""color:#4fd1c5"">●</span> $why</div>"
     }
@@ -3845,7 +3970,7 @@ function Render-Tree($p, $prev, $v) {
     $nodes = $lay.Nodes
     $alloc = @($p.Nodes | Where-Object { $nodes.ContainsKey([string]$_) })
     $prevSet = @{}; if ($prev -and $prev.Pob -and $prev.Pob -ne $p) { foreach ($n in $prev.Pob.Nodes) { $prevSet[[string]$n] = 1 } }
-    $new = @(); if ($prevSet.Count) { $new = @($alloc | Where-Object { -not $prevSet.ContainsKey([string]$_) }) }
+    $new = @(); if ($prevSet.Count) { $new = @($alloc | Where-Object { -not $prevSet.ContainsKey([string]$_) -and -not $nodes[[string]$_]['ascendancyName'] }) }
     # 찍은 노드 정보(한글 이름·효과)
     $info = New-Object Text.StringBuilder
     $asc = @()
@@ -4019,6 +4144,7 @@ function Get-GameContext {
                 $mm = ''; if ($m) { $mm = " ($m)" }
                 "$($lbl): $(Tr $_.Item.Name)$mm" })
             [void]$L.Add('빌드 장비: ' + ($gear -join ' / '))
+            $gg = Get-GearGuide $g; if ($gg) { $glv = Get-GearLevel $st; [void]$L.Add("장비 방향: $($gg.Dir). $($gg.Attr) $($gg.Avoid) 바꿀 순서: $($gg.Order). Lv $glv 요구치: $(Get-GearNeed $gg $glv $v). 칸마다: " + ((@(Get-GearLines $g $v) | ForEach-Object { "$($_.L) $($_.N) [$($_.W)]" }) -join ' / ')) } else { $ad = Get-AutoGearDir $g $v; if ($ad) { [void]$L.Add("장비 방향: $ad") } }
         }
         if ($p -and $p.Nodes.Count) {
             $tn = Get-TreeNodes $p.TreeVersion

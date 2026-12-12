@@ -49,32 +49,28 @@ function Get-PobXmlFromCode([string]$code) {
 }
 
 # ---------------------------------------------------------------- 패시브 트리 데이터
-$script:TreeCache = @{}
-function Get-TreeNodes([string]$ver) {
-    $root = Join-Path $PobAppDir 'TreeData'
-    if (-not (Test-Path $root)) { return $null }
-    $dir = $null
-    if ($ver) {
-        # 버전이 정해진 코드는 그 버전 데이터만 씀 (1.0 등 새 버전은 노드 번호가 달라질 수 있어서 다른 버전으로 대신하지 않음)
-        $dir = Join-Path $root $ver
-        if (-not (Test-Path (Join-Path $dir 'tree.json'))) { return $null }
+$script:TreeCache = @{}; $script:TreeZipVers = $null
+# 트리 자료 찾기: POB 폴더(TreeData\<버전>\tree.json)와 빌드자료.zip(tree_<버전>.json). 버전을 안 주면 가장 새 것
+function Get-TreeJson([string]$ver) {
+    $zf = Join-Path $PSScriptRoot '빌드자료.zip'
+    if ($null -eq $script:TreeZipVers) {
+        $script:TreeZipVers = @()
+        if (Test-Path -LiteralPath $zf) { try { Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [IO.Compression.ZipFile]::OpenRead($zf); try { $script:TreeZipVers = @($z.Entries | Where-Object { $_.Name -match '^tree_\d+_\d+\.json$' } | ForEach-Object { $_.Name -replace '^tree_|\.json$', '' }) } finally { $z.Dispose() } } catch {} }
     }
-    if (-not $dir) {
-        $cand = Get-ChildItem $root -Directory |
-            Where-Object { $_.Name -match '^\d+_\d+$' -and (Test-Path (Join-Path $_.FullName 'tree.json')) } |
-            Sort-Object { [int]($_.Name.Split('_')[0]) }, { [int]($_.Name.Split('_')[1]) } |
-            Select-Object -Last 1
-        if (-not $cand) { return $null }
-        $dir = $cand.FullName
-    }
-    if ($script:TreeCache.ContainsKey($dir)) { return $script:TreeCache[$dir] }
-    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-    $ser.MaxJsonLength = [int]::MaxValue; $ser.RecursionLimit = 1000
-    $data = $ser.DeserializeObject([IO.File]::ReadAllText((Join-Path $dir 'tree.json')))
-    $nodes = $data['nodes']
-    $script:TreeCache[$dir] = $nodes
-    return $nodes
+    $root = Join-Path $PobAppDir 'TreeData'; $has = @()
+    if (Test-Path -LiteralPath $root) { $has = @(Get-ChildItem -LiteralPath $root -Directory | Where-Object { $_.Name -match '^\d+_\d+$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'tree.json')) } | ForEach-Object { $_.Name }) }
+    # 버전이 정해진 코드는 그 버전 데이터만 씀 (버전마다 노드 번호가 달라질 수 있어서 다른 버전으로 대신하지 않음)
+    if (-not $ver) { $ver = @($has + $script:TreeZipVers | Select-Object -Unique | Sort-Object { [int]($_.Split('_')[0]) }, { [int]($_.Split('_')[1]) })[-1]; if (-not $ver) { return $null } }
+    if ($script:TreeCache.ContainsKey($ver)) { return $script:TreeCache[$ver] }
+    $txt = ''
+    if ($has -contains $ver) { $txt = [IO.File]::ReadAllText((Join-Path $root "$ver\tree.json")) }
+    elseif ($script:TreeZipVers -contains $ver) { $z = [IO.Compression.ZipFile]::OpenRead($zf); try { $sr = New-Object IO.StreamReader($z.GetEntry("tree_$ver.json").Open(), [Text.Encoding]::UTF8); $txt = $sr.ReadToEnd(); $sr.Dispose() } finally { $z.Dispose() } }
+    else { return $null }
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; $ser.RecursionLimit = 1000
+    $d = $ser.DeserializeObject($txt); $d['ver'] = $ver; $script:TreeCache[$ver] = $d
+    $d
 }
+function Get-TreeNodes([string]$ver) { $d = Get-TreeJson $ver; if ($d) { return $d['nodes'] }; $null }
 
 function Get-NodeInfo($nodes, [string]$id) {
     if (-not $nodes -or -not $nodes.ContainsKey($id)) { return $null }
