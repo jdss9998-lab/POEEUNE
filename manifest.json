@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.8",
-    "date":  "2026-12-12 10:25",
+    "version":  "1.0.9",
+    "date":  "2026-12-12 11:18",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "c3f79e539254edd61b74bc736b8db6052ee70a3b99cadbad26cf0abce70ad933",
-                      "size":  317756
+                      "sha256":  "fe979eead2c76b15b62d96338211e5011134423aa62341c717c01724c10f352c",
+                      "size":  316558
                   },
                   {
                       "p":  "app/update.ps1",
@@ -44,14 +44,19 @@
                       "size":  59
                   },
                   {
+                      "p":  "app/길찾기팁.txt",
+                      "sha256":  "9e686986b7feda85c9ed830cb8bdb67cdf873826a8c0a701083c3c327ce85d21",
+                      "size":  11277
+                  },
+                  {
                       "p":  "app/번역사전.json",
                       "sha256":  "5f420c3064e4d1d791fd609b7e33996403d540bc353104d742b89d1572d875d3",
                       "size":  2008157
                   },
                   {
                       "p":  "app/영구보상.txt",
-                      "sha256":  "227a43da707960fcfc94b1aaad9f018fafa73d7da633326a743d45348991678a",
-                      "size":  4228
+                      "sha256":  "d07f34e983cff2a08535fe21cb2142d5d118961035785df7015b17f60d7d4fa2",
+                      "size":  5116
                   },
                   {
                       "p":  "app/지역이름.txt",
@@ -60,7 +65,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "332e20ec0c944df24d0279792106f6add587cf05d34e42e274006ad7d67f5201",
+                      "sha256":  "943cc31d79175386aad75f7e4864256936c1a08cfdab89bb8d92a47c63141961",
                       "size":  19
                   }
               ]
