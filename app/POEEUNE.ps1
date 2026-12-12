@@ -513,6 +513,8 @@ function Tr-ItemName($x) {
 }
 function Tr-Gem([string]$id) {
     if ($id -match 'SkillGemSummonBeast$') { return '반려수 (길들인 야수)' } elseif ($id -match 'SkillGemSkeletalWarriorWeaponSkill$') { return '해골 전사' }
+    if ($id -match 'SkillGemPlayerDefault(\w+)$') { $dk = @{ Unarmed = '기본 공격 (맨손)'; Quarterstaff = '기본 공격 (육척봉)'; '1HSword' = '기본 공격 (한손 검)'; SwordShield = '기본 공격 (한손 검)'; SwordSword = '기본 공격 (쌍검)'; '2HSword' = '기본 공격 (양손 검)'; '1HMace' = '기본 공격 (한손 철퇴)'; MaceMace = '기본 공격 (쌍철퇴)'; '2HMace' = '기본 공격 (양손 철퇴)'; Spear = '기본 공격 (창)'; SpearOffHand = '기본 공격 (창)'; Bow = '활 사격'; Crossbow = '석궁 사격' }[$Matches[1]]; if ($dk) { return $dk } }
+    if ($id -match 'SkillGemParrySwordTwoHand$') { return '흘려보내기 (양손 검)' }
     if ($script:Ko) { $seg = ($id -split '/')[-1]; if ($script:Ko['ids'].ContainsKey($seg)) { return [string]$script:Ko['ids'][$seg] } }
     Tr (ConvertFrom-GemId $id)
 }
@@ -589,10 +591,9 @@ function Convert-MaxLine([string]$t) {
 function Clean-PlannerText([string]$t) { (($t -replace '<[a-z]+(\([^)]*\))?>', '') -replace '[{}]', '').Trim() }
 function Get-PlannerGroups {
     $groups = [ordered]@{}
-    if (-not (Test-Path $PlannerDir)) { return $groups }
     $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
     $seen = @{}
-    foreach ($f in (Get-ChildItem $PlannerDir -Filter '*.build' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)) {
+    foreach ($f in @(@($PlannerDir, (Join-Path $TargetsDir 'Maxroll')) | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter '*.build' -File -ErrorAction SilentlyContinue } | Sort-Object LastWriteTime -Descending)) {
         try { $j = $ser.DeserializeObject([IO.File]::ReadAllText($f.FullName)) } catch { continue }
         $nm = [string]$j['name']; if (-not $nm) { $nm = $f.BaseName }
         $stageTitle, $guideName = Split-PlannerName $nm ([string]$j['link'])
@@ -669,7 +670,7 @@ function Get-GuideData([string]$name) {
         if ($script:PlannerGroups.Contains($name)) {
             $g = $script:PlannerGroups[$name]
             $pob = @(Get-PlannerStages $g); $d.Link = $g.Link
-            $d.Intro += "게임 빌드 플래너 파일 $($g.Files.Count)개에서 읽었어요. 전직: $(Get-AscKo $g.Asc)"
+            $d.Intro += "$(if ($g.Link -match 'maxroll') { 'Maxroll 빌드' } else { '게임 빌드 플래너' }) 파일 $($g.Files.Count)개에서 읽었어요. 전직: $(Get-AscKo $g.Asc)"
         } else { $d.Error = '빌드 플래너 파일을 찾지 못했어요.' }
     }
     try {
@@ -785,7 +786,10 @@ function Import-Build([string]$text, [string]$fromClip = '') {
             if ($fromClip -and $fromClip -notmatch '^https?://') { $code = $fromClip; $src = 'poe.ninja' }
             else { throw 'NINJA' }
         } elseif ($text -match '^https?://(?:www\.)?maxroll\.gg/') {
-            throw 'Maxroll은 주소로는 못 넣어요. 그 페이지 아래쪽 [Build File Export] → [Download Build File]에서 단계 파일을 모두 받은 뒤, 여기서 [다운로드한 플래너 파일 넣기]를 한 번만 눌러 주세요.'
+            $final = Import-Maxroll $text
+            $script:Cfg.Target = $final; $script:Cfg.TreeView = ''; $script:StageOverride = -1; $script:Guide = Get-GuideData $final
+            $script:ImportMsg = @{ Ok = $true; Text = "Maxroll 빌드를 추가하고 골랐어요: $($final.Substring($PlannerPrefix.Length)) · 레벨별 $($script:Guide.Stages.Count)단계" }; $script:ImportOpen = $false
+            return
         } elseif ($text -match '^https?://') {
             throw '아직 이 사이트 주소는 못 읽어요. 그 페이지의 Path of Building 코드 복사 버튼으로 코드를 복사해서 붙여 넣어 주세요.'
         } else { $code = $text }
@@ -812,6 +816,145 @@ function Import-Build([string]$text, [string]$fromClip = '') {
         elseif ($m -match 'Base-64|base64|invalid') { $m = 'POB 코드가 잘렸거나 올바르지 않아요. 다시 복사해 주세요.' }
         $script:ImportMsg = @{ Ok = $false; Text = $m }
     }
+}
+
+# ---------------- 빌드자료.zip: 젬 그림(작은 jpg) + index.json(젬 이름 → 그림, 고유 아이템 번호 → 이름, 옵션 번호 → 한글)
+$script:BD = $null; $script:BDZip = $null; $script:GemImg = @{}
+function Load-BuildData {
+    if ($script:BD) { return $true }
+    try {
+        Add-Type -AssemblyName System.IO.Compression
+        $ms = New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes((Join-Path $PanelDir '빌드자료.zip')))
+        $script:BDZip = New-Object IO.Compression.ZipArchive($ms, [IO.Compression.ZipArchiveMode]::Read)
+        $sr = New-Object IO.StreamReader($script:BDZip.GetEntry('index.json').Open(), [Text.Encoding]::UTF8)
+        $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+        try { $script:BD = $ser.DeserializeObject($sr.ReadToEnd()) } finally { $sr.Dispose() }
+        return $true
+    } catch { return $false }
+}
+# 젬 이름 → <img>에 넣을 그림 (없으면 빈 글)
+function Get-GemImg([string]$name) {
+    $n = ($name -replace ' \(Lv \d+~\)$', '').Trim()
+    if ($n -match '^(반려수|Companion)\b') { $n = '반려수 (길들인 야수)' }
+    if ($script:GemImg.ContainsKey($n)) { return $script:GemImg[$n] }
+    $r = ''
+    if (Load-BuildData) {
+        try {
+            $g = $script:BD['gem']; $k = ''
+            if ($g.ContainsKey($n)) { $k = $n } else { $b = $n -replace '\s+(I|II|III|IV|V)$', ''; foreach ($x in $b, "$b I", "$b II") { if ($g.ContainsKey($x)) { $k = $x; break } } }
+            if ($k) {
+                $st = $script:BDZip.GetEntry("$($g[$k]).jpg").Open(); $ms = New-Object IO.MemoryStream
+                try { $st.CopyTo($ms) } finally { $st.Dispose() }
+                $r = 'data:image/jpeg;base64,' + [Convert]::ToBase64String($ms.ToArray())
+            }
+        } catch {}
+    }
+    $script:GemImg[$n] = $r
+    $r
+}
+function Gem-Html([string]$name, [string]$cls) {
+    $im = Get-GemImg $name
+    if ($im) { "<img class=""$cls"" src=""$im"" alt="""">" } else { "<span class=""$cls noimg"">$(Esc $name.Substring(0, [Math]::Min(1, $name.Length)))</span>" }
+}
+
+# ---------------- Maxroll 주소 → 단계 파일(.build 모양)로 바꿔서 목표빌드\Maxroll 에 넣음
+function Get-WebText([string]$url) {
+    $rs = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 25 -UserAgent 'Mozilla/5.0 POEEUNE'
+    [Text.Encoding]::UTF8.GetString($rs.RawContentStream.ToArray())
+}
+function Get-MaxMin($o) { if ($o -and $o['buildMetadata'] -and $o['buildMetadata']['minLevel']) { [int]$o['buildMetadata']['minLevel'] } else { 1 } }
+# 단계 목록 → 레벨 구간 (다음 단계 시작 전까지, 시작 레벨이 같으면 뒤의 것만)
+function Get-MaxSpans($list, [int]$lo, [string]$need) {
+    $i = 0; $a = @($list | Where-Object { $_ -and $_[$need] -and @($_[$need]).Count } | ForEach-Object { [pscustomobject]@{ X = $_; A = (Get-MaxMin $_); I = $i++ } } | Sort-Object A, I)
+    for ($k = 0; $k -lt $a.Count; $k++) {
+        $to = 100; if ($k + 1 -lt $a.Count) { if ($a[$k + 1].A -eq $a[$k].A) { continue }; $to = $a[$k + 1].A - 1 }
+        $from = [Math]::Max($lo, $a[$k].A); if ($to -ge $from) { [pscustomobject]@{ X = $a[$k].X; A = $from; B = $to } }
+    }
+}
+function ConvertFrom-MaxProfile($pp, $d) {
+    [void](Load-BuildData)
+    $uq = @{}; $stt = @{}; if ($script:BD) { $uq = $script:BD['uq']; $stt = $script:BD['st'] }
+    $rev = @{}; if ($script:Ko -and $script:Ko['passiveIds']) { foreach ($k in $script:Ko['passiveIds'].Keys) { $rev[[string]$script:Ko['passiveIds'][$k]] = $k } }
+    $slots = @{ Weapon = 'Weapon1'; Offhand = 'Offhand1'; Weapon2 = 'Weapon2'; Offhand2 = 'Offhand2'; Helm = 'Helm1'; BodyArmour = 'BodyArmour1'; Gloves = 'Gloves1'; Boots = 'Boots1'; Belt = 'Belt1'; Amulet = 'Amulet1'; Ring = 'Ring1'; Ring2 = 'Ring2'; Ring3 = 'Ring3' }
+    $profs = @($d['profiles'] | Where-Object { $_ -and -not $_['hidden'] }); if (-not $profs.Count) { $profs = @($d['profiles'] | Where-Object { $_ }) }
+    $ac = @($profs | Where-Object { $_['ascendancy'] }); if ($ac.Count) { $cl = [string]$ac[0]['class']; $profs = @($profs | Where-Object { [string]$_['class'] -eq $cl }) }
+    $bn = [string]$pp['name']; if ($bn.Length -gt 40) { $bn = $bn.Substring(0, 40) }
+    $au = ''; try { $au = [string]$pp['user']['nickname'] } catch {}; if (-not $au) { try { $au = [string]$d['author']['user']['nickname'] } catch {} }
+    foreach ($f in $profs) {
+        $lo = Get-MaxMin $f; $sk = @(); $inv = @(); $pas = [ordered]@{}
+        if ($f['skills']) {
+            foreach ($v in @(Get-MaxSpans $f['skills']['steps'] $lo 'skills')) {
+                foreach ($g in @($v.X['skills'])) {
+                    $act = @($g['gems'] | Where-Object { $_ -and $_['id'] -notmatch 'SupportGem[^/]*$' }); if (-not $act.Count) { continue }
+                    $a0 = [Math]::Max($v.A, (Get-MaxMin $act[0])); if ($a0 -gt $v.B) { continue }
+                    $sup = @(); foreach ($x in @($g['gems'])) { if ($x -and $x['id'] -match 'SupportGem[^/]*$' -and (Get-MaxMin $x) -le $v.B) { $sup += @{ id = [string]$x['id']; level_interval = @([Math]::Max($a0, (Get-MaxMin $x)), $v.B) } } }
+                    $sk += @{ id = [string]$act[0]['id']; level_interval = @($a0, $v.B); support_skills = $sup }
+                }
+            }
+        }
+        if ($f['equipment']) {
+            foreach ($v in @(Get-MaxSpans $f['equipment']['variants'] $lo 'items')) {
+                foreach ($q in @($v.X['items'].Keys)) {
+                    if (-not $slots.ContainsKey($q)) { continue }
+                    $it = $d['items'][[string]$v.X['items'][$q]]; if (-not $it) { continue }
+                    $a0 = [Math]::Max($v.A, (Get-MaxMin $it)); if ($a0 -gt $v.B) { continue }
+                    $seg = ([string]$it['base'] -split '/')[-1]; $base = ''; if ($script:Ko -and $script:Ko['ids'].ContainsKey($seg)) { $base = [string]$script:Ko['ids'][$seg] }
+                    $un = ''; if ([string]$it['rarity'] -eq 'unique' -and $it['unique'] -and $uq.ContainsKey([string]$it['unique'])) { $un = [string]$uq[[string]$it['unique']] }
+                    if (-not $base) { if ($un) { $base = '고유 아이템' } elseif ($it['name']) { $base = [string]$it['name'] } else { $base = '(이름을 모르는 장비)' } }
+                    $lines = @($base); $pr = $null; if ($v.X['priority']) { $pr = $v.X['priority'][$q] }
+                    $nm = { param($ids) $o = @(); foreach ($z in $ids) { if ($z -and $stt.ContainsKey([string]$z) -and $o -notcontains $stt[[string]$z]) { $o += [string]$stt[[string]$z] } }; $o }
+                    $r1 = @(); $r2 = @(); if ($pr) { $r1 = @(& $nm @($pr['required'] | ForEach-Object { if ($_) { $_['id'] } })); $r2 = @(& $nm @($pr['optional'] | ForEach-Object { if ($_) { $_['id'] } })) }
+                    if ($r1.Count) { $lines += 'Required:'; $lines += $r1; if ($r2.Count) { $lines += 'Optional:' } }
+                    $lines += $r2
+                    if (-not $r1.Count -and -not $r2.Count -and $it['stats']) { foreach ($sg in 'explicit', 'implicit') { if ($it['stats'][$sg]) { $lines += @(& $nm @($it['stats'][$sg].Keys)) } } }
+                    $e = @{ inventory_id = $slots[$q]; level_interval = @($a0, $v.B); additional_text = ($lines -join "`r`n") }; if ($un) { $e['unique_name'] = $un }
+                    $inv += $e
+                }
+            }
+        }
+        if ($f['passives']) {
+            # 작성자가 아직 다 찍지 않은 판(앞 판의 절반도 안 되는 것)은 건너뜀
+            $vs = @(); $big = 0; foreach ($v in @($f['passives']['variants'] | Where-Object { $_ -and $_['history'] })) { $c = @($v['history']).Count; if ($c -ge $big / 2) { $vs += $v }; if ($c -gt $big) { $big = $c } }
+            foreach ($v in @(Get-MaxSpans $vs $lo 'history')) {
+                $on = [ordered]@{}
+                foreach ($h in @($v.X['history'])) {
+                    $add = @(); if ($h -is [Collections.IDictionary]) { foreach ($z in @($h['remove'])) { if ($null -ne $z) { $on.Remove([string]$z) } }; if ($h.ContainsKey('id')) { $add = @($h) } else { $add = @($h['add']) } } else { $add = @($h) }
+                    foreach ($z in $add) { if ($null -eq $z) { continue }; if ($z -is [Collections.IDictionary]) { $on[[string]$z['id']] = [int]$z['set'] } else { $on[[string]$z] = 0 } }
+                }
+                foreach ($z in @($on.Keys)) {
+                    if (-not $rev.ContainsKey($z)) { continue }
+                    if ($pas.Contains($z)) { $o = $pas[$z]; $o['level_interval'] = @([Math]::Min($o['level_interval'][0], $v.A), [Math]::Max($o['level_interval'][1], $v.B)) } else { $o = @{ id = $rev[$z]; level_interval = @($v.A, $v.B) }; $pas[$z] = $o }
+                    if ($on[$z]) { $o['weapon_set'] = $on[$z] } else { $o.Remove('weapon_set') }
+                }
+            }
+        }
+        if (-not $sk.Count -and -not $inv.Count -and -not $pas.Count) { continue }
+        @{ name = "$bn - $($f['name'])"; author = $au; link = "https://maxroll.gg/poe2/planner/$($pp['id'])"; ascendancy = [string]$f['ascendancy']; passives = @($pas.Values); skills = $sk; inventory_slots = $inv }
+    }
+}
+function Import-Maxroll([string]$url) {
+    $bad = '이 Maxroll 주소에는 POE2 빌드가 없어요. 빌드 가이드 페이지(maxroll.gg/poe2/build-guides/…) 주소를 넣어 주세요.'
+    if ($url -notmatch 'maxroll\.gg/poe2/') { throw $bad }
+    $id = ''
+    try {
+        if ($url -match 'maxroll\.gg/poe2/planner/([A-Za-z0-9]{6,12})') { $id = $Matches[1] }
+        else {
+            $h = Get-WebText ($url -replace '[?#].*$', '')
+            foreach ($re in 'data-poe2-profile="([A-Za-z0-9]+)"[^>]*data-poe2-type="downloadBuildGuide"', '"plannerProfile":\{"id":"([A-Za-z0-9]+)"', 'data-poe2-profile="([A-Za-z0-9]+)"', 'maxroll\.gg/poe2/planner/([A-Za-z0-9]{8})') { $m = [regex]::Match($h, $re); if ($m.Success) { $id = $m.Groups[1].Value; break } }
+        }
+        if ($id) { $raw = Get-WebText "https://planners.maxroll.gg/profiles/load/poe2/$id" }
+    } catch { throw 'Maxroll에서 빌드를 받지 못했어요. 주소가 맞는지, 인터넷이 되는지 확인하고 다시 눌러 주세요. 계속 안 되면 그 페이지의 [Download Build File]로 파일을 받아서 [다운로드한 플래너 파일 넣기]로 넣을 수 있어요.' }
+    if (-not $id) { throw $bad }
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; $ser.RecursionLimit = 500
+    $pp = $ser.DeserializeObject($raw); $d = $pp['data']; if ($d -is [string]) { $d = $ser.DeserializeObject($d) }
+    $fl = @(ConvertFrom-MaxProfile $pp $d); if (-not $fl.Count) { throw $bad }
+    $dir = Join-Path $TargetsDir 'Maxroll'; if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    Get-ChildItem -LiteralPath $dir -Filter "$id - *.build" -File | Remove-Item -Force   # 같은 빌드를 다시 넣으면 최신 내용으로 바꿈
+    $n = 0; foreach ($x in $fl) { $n++; [IO.File]::WriteAllText((Join-Path $dir ("$id - {0:00}.build" -f $n)), $ser.Serialize($x), (New-Object Text.UTF8Encoding($false))) }
+    $lk = [string]$fl[0]['link']; $tg = $null
+    foreach ($k in (Get-TargetNames)) { if ($script:PlannerGroups.Contains($k) -and $script:PlannerGroups[$k].Link -eq $lk) { $tg = $k; break } }
+    if (-not $tg) { throw '빌드는 받았는데 목록에 넣지 못했어요.' }
+    $tg
 }
 
 # ---------------- 다운로드한 게임 빌드 플래너 파일(.build, poe.ninja의 Export Build Planner file 등) → 게임 BuildPlanner 폴더로 복사
@@ -1023,6 +1166,17 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .sk:last-child{border-bottom:0}
 .sk .an{font-size:15px;font-weight:bold;color:#fff}
 .sk.gone .an{color:#857a6a;text-decoration:line-through}
+.sk .gi{width:38px;height:38px;border:1px solid #6b5432;vertical-align:middle;margin-right:10px}
+.sk.gone .gi{opacity:.4}
+.gbar{margin-top:8px;padding:8px 6px 6px;background:#0f0d0a;border:1px solid #3a2f20;border-radius:8px}
+.sock{display:inline-block;width:66px;text-align:center;vertical-align:top;margin:0 2px 2px 0}
+.sock.mn{width:62px}
+.gs{width:40px;height:40px;border-radius:50%;border:2px solid #77797d;background:#000}
+.gm{width:50px;height:50px;border-radius:50%;border:3px solid #b98d45;background:#000}
+.noimg{display:inline-block;background:#2a241e;color:#b9a98c;text-align:center;font-weight:bold}
+.gs.noimg{line-height:40px}.gm.noimg{line-height:50px}.gi.noimg{line-height:38px}
+.gn{display:block;font-size:11px;line-height:1.25;color:#d9cfbf;margin-top:3px;word-wrap:break-word}
+.gno{margin:4px 0 0 50px}
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:9px;background:#2a241e;color:#d9cfbf;margin:5px 4px 0 0}
 .chip .i{color:#e8a04a;font-weight:bold;margin-right:4px}
 .tag{display:inline-block;font-size:11px;padding:0 7px;border-radius:8px;margin-left:6px;vertical-align:2px}
@@ -3125,10 +3279,10 @@ function Render-BuildTop {
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
-        $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="POB 코드, pobb.in 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
+        $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="Maxroll 빌드 주소, POB 코드, pobb.in 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
               "<a class=""btn go"" href=""javascript:go('app://import')"">추가</a><a class=""btn"" href=""javascript:go('app://importclip')"">클립보드에서 가져오기</a><a class=""btn bf"" href=""javascript:go('app://importbuild')"">다운로드한 플래너 파일 넣기</a></div>" +
               (Help-Btn 'imp') + '</div>' +
-              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>Maxroll 빌드</b>: 가이드 페이지 아래쪽 <b>Build File Export → Download Build File</b>에서 단계 파일을 모두 받은 뒤 [다운로드한 플래너 파일 넣기]를 한 번만 누르면, 레벨별 단계로 나눠서 한꺼번에 들어가요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
+              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>Maxroll 빌드</b>: 빌드 가이드 페이지 주소를 위 칸에 붙여 넣고 [추가]만 누르면 돼요. 레벨별 단계로 나눠서 들어가요. 게임 안 빌드 플래너에서도 보려면 그 페이지의 <b>Download Build File</b>로 단계 파일을 모두 받아서 [다운로드한 플래너 파일 넣기]를 누르세요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
     }
     if ($script:ImportMsg) {
         $cls = 'impmsg'; if (-not $script:ImportMsg.Ok) { $cls += ' bad' }
@@ -3202,11 +3356,11 @@ function Render-Build {
         $rows = ''
         foreach ($s in $p.Skills) {
             $tag = ''; if ($prevNames.Count -and $prevNames -notcontains $s.Active) { $tag = '<span class="tag new">새로 추가</span>' }
-            $n = 0; $sup = ($s.Supports | ForEach-Object { $n++; "<span class=""chip""><span class=""i"">$n</span>$(Esc $_)</span>" }) -join ''
-            if (-not $sup) { $sup = '<span class="sub">서포트 없음</span>' }
-            $rows += "<div class=""sk""><div class=""an"">$(Esc $s.Active)$tag</div><div>$sup</div></div>"
+            $sup = ($s.Supports | ForEach-Object { "<span class=""sock"">$(Gem-Html $_ 'gs')<span class=""gn"">$(Esc $_)</span></span>" }) -join ''
+            if ($sup) { $sup = "<div class=""gbar""><span class=""sock mn"">$(Gem-Html $s.Active 'gm')</span>$sup</div>" } else { $sup = '<div class="sub gno">서포트 없음</div>' }
+            $rows += "<div class=""sk""><div class=""an"">$(Gem-Html $s.Active 'gi')$(Esc $s.Active)$tag</div>$sup</div>"
         }
-        foreach ($pn in $prevNames) { if ($curNames -notcontains $pn) { $rows += "<div class=""sk gone""><div class=""an"">$(Esc $pn)<span class=""tag gone"">이번 단계에서 뺌</span></div></div>" } }
+        foreach ($pn in $prevNames) { if ($curNames -notcontains $pn) { $rows += "<div class=""sk gone""><div class=""an"">$(Gem-Html $pn 'gi')$(Esc $pn)<span class=""tag gone"">이번 단계에서 뺌</span></div></div>" } }
         $c1 += Card '스킬 · 서포트' "$($p.Skills.Count)개" $rows
     } else { $c1 += Card '스킬 · 서포트' '' '<div class="empty">이 단계에는 스킬 정보가 없어요.</div>' }
 
