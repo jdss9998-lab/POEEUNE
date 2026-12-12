@@ -201,7 +201,7 @@ public class P2Live {
         if (!tr.HasAnchor && Fresh && tr.Path.Count <= 4) { double bd = 110 * 110; foreach (Point d in ds) { double q = d.X * d.X + d.Y * d.Y; if (q < bd) { bd = q; tr.HasAnchor = true; tr.AX = tr.X + d.X; tr.AY = tr.Y + d.Y; } } }
         if (!tr.HasAnchor && tr.Path.Count >= 3 && tr.Path.Count % 3 == 0 && judgedAt != tr.Path.Count) { judgedAt = tr.Path.Count; FindGate(); }
         bool moved = PX != tr.X - tr.AX || PY != tr.Y - tr.AY || !Located; PX = tr.X - tr.AX; PY = tr.Y - tr.AY; Anchor = tr.HasAnchor; Located = true; Frames = tr.Frames; if (moved) Ver++;
-        bool due = judgedAt != tr.Path.Count && (same < 6 ? (tr.Path.Count <= 10 || tr.Path.Count % 4 == 0) : tr.Path.Count % 20 == 0); if (tr.HasAnchor && due) { judgedAt = tr.Path.Count; Judge(); }
+        bool due = judgedAt != tr.Path.Count && (same < 6 ? (tr.Path.Count <= 10 || tr.Path.Count % 4 == 0) : tr.Path.Count % 8 == 0); if (tr.HasAnchor && due) { judgedAt = tr.Path.Count; Judge(); }
         return r; } }
     public bool Fresh = true;   // 지역에 방금 들어옴 (패널을 중간에 켠 것이 아님)
     public string GateLog = "";
@@ -209,20 +209,45 @@ public class P2Live {
     void FindGate() { Load(); double b1 = 0, b2 = 0; string bn = ""; int[] bg = null; int tried = 0; tr.Gates.Sort((p, q) => q[2].CompareTo(p[2])); GateLog = "";
         Dictionary<string, double> top = new Dictionary<string, double>(); int sx = tr.AX, sy = tr.AY;
         foreach (int[] g in tr.Gates) { if (g[2] < 3 || tried >= 5) break; tried++; tr.AX = g[0]; tr.AY = g[1]; float[] ox, oy; Point[] pa; P2Judge.Obs(tr, 260, out ox, out oy, out pa); if (ox.Length < 60) break;
-            foreach (P2Ref r in refs) { if (r.Ent.Count == 0) continue; double v = P2Judge.Score(r, ox, oy, pa, 0.35, 3.6, 12)[0]; GateLog += g[0] + "," + g[1] + ":" + r.Name + "=" + v.ToString("0.00") + " "; string root = r.Name.Split((char)95)[0]; double o; if (!top.TryGetValue(root, out o) || v > o) top[root] = v; if (v > b1) { b1 = v; bn = root; bg = g; } } }
+            foreach (P2Ref r in refs) { if (r.Ent.Count == 0) continue; double v = P2Judge.Score(r, ox, oy, pa, 0.35, 3.6, 12)[0] * (r.Full ? 1 : 0.82); GateLog += g[0] + "," + g[1] + ":" + r.Name + "=" + v.ToString("0.00") + " "; string root = r.Name.Split((char)95)[0]; double o; if (!top.TryGetValue(root, out o) || v > o) top[root] = v; if (v > b1) { b1 = v; bn = root; bg = g; } } }
         foreach (KeyValuePair<string, double> kv in top) if (kv.Key != bn) b2 = Math.Max(b2, kv.Value);
         if (bg == null || !(b1 >= 0.62 && b1 - b2 >= 0.15)) { tr.AX = sx; tr.AY = sy; return; } tr.AX = bg[0]; tr.AY = bg[1]; tr.HasAnchor = true; judgedAt = -1; }
     int judgedAt = -1; public int Last; public double LastScore;
     void Load() { if (refs.Count > 0) return; for (int i = 0; i < pnames.Length; i++) using (System.IO.MemoryStream ms = new System.IO.MemoryStream(pdata[i])) using (Bitmap b0 = new Bitmap(ms)) using (Bitmap b = new Bitmap(b0.Width, b0.Height, PixelFormat.Format32bppArgb)) { using (Graphics g = Graphics.FromImage(b)) g.DrawImage(b0, 0, 0, b0.Width, b0.Height); refs.Add(new P2Ref(pnames[i], b)); } }
     void Judge() { Load();
         float[] ox, oy; Point[] pa; P2Judge.Obs(tr, 260, out ox, out oy, out pa); if (ox.Length < 60) return;
-        foreach (P2Ref r in refs) { if (r.Ent.Count == 0) continue; double[] q = P2Judge.Score(r, ox, oy, pa, 0.35, 3.6, 12); double o; ema[r.Name] = judged > 0 && ema.TryGetValue(r.Name, out o) ? o * 0.5 + q[0] * 0.5 : q[0]; if (q[0] > 0) fit[r.Name] = q; }
-        judged++; string d = Decide(""); if (d == cand) same++; else { cand = d; same = 1; } if (same >= 2 || judged == 1 && Margin > 0.3) { if (d != Decided) { Decided = d; } Ver++; }
+        foreach (P2Ref r in refs) { if (r.Ent.Count == 0) continue; double[] q = P2Judge.Score(r, ox, oy, pa, 0.35, 3.6, 12); if (!r.Full) q[0] *= 0.82; double o; ema[r.Name] = judged > 0 && ema.TryGetValue(r.Name, out o) ? o * 0.5 + q[0] * 0.5 : q[0]; if (q[0] > 0) fit[r.Name] = q; }
+        judged++; string d = Decide(""); if (d == cand) same++; else { cand = d; same = 1; } if (same >= 2 || judged == 1 && Margin > 0.4) { if (d != Decided) { Decided = d; } Ver++; }
     }
     double Sub(string n) { double v = -1; foreach (KeyValuePair<string, double> kv in ema) if (kv.Key == n || kv.Key.StartsWith(n + "_")) v = Math.Max(v, kv.Value); return v; }
     List<string> Kids(string n) { List<string> l = new List<string>(); foreach (string x in pnames) { bool k = n == "" ? x.IndexOf('_') < 0 : x.StartsWith(n + "_") && x.IndexOf('_', n.Length + 1) < 0; if (k) l.Add(x); } return l; }
     public double Margin;
-    string Decide(string n) { List<string> k = Kids(n); if (k.Count == 0) return n; if (k.Count == 1) return Decide(k[0]); string b = ""; double b1 = -1, b2 = -1; foreach (string x in k) { double v = Sub(x); if (v > b1) { b2 = b1; b1 = v; b = x; } else if (v > b2) b2 = v; } if (n == "") Margin = b1 - Math.Max(0, b2); b2 = Math.Max(0, b2); if (!(b1 >= 0.55 && b1 - b2 >= 0.12 || b1 >= 0.42 && b1 - b2 >= 0.28)) return n; return Decide(b); }
+    double Own(string n) { double v; return ema.TryGetValue(n, out v) ? v : 0; }
+    bool IsFull(string n) { foreach (P2Ref r in refs) if (r.Name == n) return r.Full; return false; }
+    // 엉뚱한 그림도 0.57까지는 나오므로(실측) 0.62 이상 + 2등과 차이 0.15 이상일 때만 확정. 확정한 뒤에는 0.5 아래로 떨어지면 취소
+    string Decide(string n) { List<string> k = Kids(n); if (k.Count == 0) return n;
+        if (k.Count == 1) { if (Kids(k[0]).Count == 0 && Own(k[0]) < (Decided == k[0] ? 0.5 : 0.62) && !(IsFull(n) && Own(n) >= 0.62)) return n; return Decide(k[0]); }
+        string b = ""; double b1 = -1, b2 = -1; foreach (string x in k) { double v = Sub(x); if (v > b1) { b2 = b1; b1 = v; b = x; } else if (v > b2) b2 = v; } b2 = Math.Max(0, b2); Margin = b1 - b2;
+        bool held = Decided == b || Decided.StartsWith(b + "_"); if (!(b1 >= 0.62 && b1 - b2 >= 0.15 || held && b1 >= 0.5 && b1 - b2 >= 0.05)) return n; return Decide(b); }
+    public int Seen { get { P2Track t = tr; return t == null ? 0 : t.Path.Count; } }
+    // 지금까지 실제로 본 지형 그림. 맞는 자료가 없을 때 이것을 보여줌
+    public Bitmap Mine(int W, int maxH) { lock (lk) {
+        if (tr == null || tr.Path.Count < 2) return null; List<Point> l = tr.Solid(); if (l.Count < 60) return null;
+        // 작은 얼룩(글자, 무늬) 빼기
+        HashSet<long> set = new HashSet<long>(); foreach (Point p in l) set.Add((p.X + 100000) * 1048576L + p.Y + 100000); List<Point> keep = new List<Point>(); HashSet<long> seen = new HashSet<long>(); Stack<Point> st = new Stack<Point>(); List<Point> comp = new List<Point>();
+        foreach (Point p0 in l) { if (!seen.Add((p0.X + 100000) * 1048576L + p0.Y + 100000)) continue; comp.Clear(); st.Push(p0); int a0 = p0.X, a1 = p0.X, c0 = p0.Y, c1 = p0.Y;
+            while (st.Count > 0) { Point p = st.Pop(); comp.Add(p); a0 = Math.Min(a0, p.X); a1 = Math.Max(a1, p.X); c0 = Math.Min(c0, p.Y); c1 = Math.Max(c1, p.Y); for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) { long q = (p.X + dx + 100000) * 1048576L + p.Y + dy + 100000; if (set.Contains(q) && seen.Add(q)) st.Push(new Point(p.X + dx, p.Y + dy)); } }
+            if (Math.Max(a1 - a0, c1 - c0) >= 24) keep.AddRange(comp); }
+        if (keep.Count < 60) return null; int x0 = tr.X, x1 = tr.X, y0 = tr.Y, y1 = tr.Y; foreach (Point p in keep) { x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y); }
+        double s = Math.Min(1, Math.Min((W - 24.0) / (x1 - x0 + 1), (maxH - 24.0) / (y1 - y0 + 1))), ox, oy; int H;
+        if (s < 0.4) { s = 0.4; H = maxH; ox = W / 2.0 - tr.X * s; oy = H / 2.0 - tr.Y * s; } else { H = Math.Max(160, (int)((y1 - y0) * s) + 24); ox = (W - (x1 - x0) * s) / 2 - x0 * s; oy = (H - (y1 - y0) * s) / 2 - y0 * s; }
+        int[] o = new int[W * H]; int line = unchecked((int)0xFFF0DCA8); foreach (Point p in keep) { int X = (int)(p.X * s + ox), Y = (int)(p.Y * s + oy); if (X >= 0 && Y >= 0 && X < W && Y < H) o[Y * W + X] = line; }
+        Bitmap b = new Bitmap(W, H, PixelFormat.Format32bppArgb); BitmapData d = b.LockBits(new Rectangle(0, 0, W, H), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb); Marshal.Copy(o, 0, d.Scan0, o.Length); b.UnlockBits(d);
+        using (Graphics g = Graphics.FromImage(b)) { g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            foreach (int[] q in tr.Gates) { if (q[2] < 2) continue; float X = (float)(q[0] * s + ox), Y = (float)(q[1] * s + oy); g.FillRectangle(Brushes.DarkOrange, X - 5, Y - 7, 10, 14); g.DrawRectangle(Pens.Black, X - 5, Y - 7, 10, 14); }
+            if (tr.HasAnchor) { float X = (float)(tr.AX * s + ox), Y = (float)(tr.AY * s + oy); using (SolidBrush pb = new SolidBrush(Color.FromArgb(255, 90, 30, 110))) g.FillRectangle(pb, X - 7, Y - 7, 14, 14); g.DrawRectangle(Pens.White, X - 7, Y - 7, 14, 14); }
+            float mx = (float)(tr.X * s + ox), my = (float)(tr.Y * s + oy); using (SolidBrush h1 = new SolidBrush(Color.FromArgb(70, 80, 220, 255))) g.FillEllipse(h1, mx - 13, my - 13, 26, 26); using (SolidBrush h2 = new SolidBrush(Located ? Color.FromArgb(255, 80, 220, 255) : Color.Gray)) g.FillEllipse(h2, mx - 5, my - 5, 10, 10); g.DrawEllipse(Pens.Black, mx - 5, my - 5, 10, 10); }
+        return b; } }
     public string Scores() { List<string> l = new List<string>(); lock (lk) foreach (KeyValuePair<string, double> kv in ema) l.Add(kv.Key + "=" + kv.Value.ToString("0.00")); return string.Join(" ", l.ToArray()); }
     // 그림 위 내 위치 (그림 크기 600 기준). 없으면 null
     public double[] Me(string name) { lock (lk) { double[] q; if (!Located || !Anchor || !fit.TryGetValue(name, out q) || q[0] < 0.5) return null; return new double[] { q[2] + PX * q[1], q[3] + PY * q[1] }; } }
