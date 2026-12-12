@@ -545,6 +545,7 @@ $script:PlannerGroups = @{}
 # 플래너의 전직 표기(Mercenary3 등) → 한글 전직 이름
 function Get-AscKo([string]$asc) {
     if (-not $asc) { return '' }
+    $aid = Find-AscId $asc; if ($aid) { return [string](Get-AscData)[$aid]['ko'] }
     if ($asc -match '^([A-Za-z]+?)(\d)$') {
         try { $lay = Get-TreeLayout ''; if ($lay) { $c = @($lay.Classes | Where-Object { $_.Name -eq $Matches[1] }); $k = [int]$Matches[2]; if ($c.Count -and $c[0].Asc.Count -ge $k) { return (Tr $c[0].Asc[$k - 1]) } } } catch {}
     }
@@ -859,6 +860,215 @@ function Gem-Html([string]$name, [string]$cls) {
     if ($im) { "<img class=""$cls"" src=""$im"" alt="""">" } else { "<span class=""$cls noimg"">$(Esc $name.Substring(0, [Math]::Min(1, $name.Length)))</span>" }
 }
 
+# ---------------- 전직: 빌드자료.zip 안의 asc.json (전직마다 한글 이름·노드 위치·효과·연결) + 그림 a9xxx.jpg / bg_xxx.jpg
+$script:AscD = $null; $script:AscIx = $null; $script:AscPics = @{}; $script:AscPar = @{}; $script:AscPlan = $null; $script:AscPh = ''
+function Get-AscData {
+    if ($null -eq $script:AscD) {
+        $script:AscD = @{}; $script:AscIx = @{}
+        if (Load-BuildData) {
+            try {
+                $e = $script:BDZip.GetEntry('asc.json')
+                if ($e) {
+                    $sr = New-Object IO.StreamReader($e.Open(), [Text.Encoding]::UTF8); $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+                    try { $script:AscD = $ser.DeserializeObject($sr.ReadToEnd()) } finally { $sr.Dispose() }
+                    foreach ($k in $script:AscD.Keys) { foreach ($n in $script:AscD[$k]['nodes'].Keys) { if ($script:AscIx.ContainsKey($n)) { $script:AscIx[$n] += $k } else { $script:AscIx[$n] = @($k) } } }
+                }
+            } catch { $script:AscD = @{}; $script:AscIx = @{} }
+        }
+    }
+    $script:AscD
+}
+# 전직 표기(Duelist1, Spirit Walker, spirit-walker) → 자료 이름표(duelist1)
+function Find-AscId([string]$asc) {
+    if (-not $asc) { return '' }
+    $d = Get-AscData; $a = $asc.ToLower()
+    if ($d.ContainsKey($a)) { return $a }
+    $a = $a -replace '[-_]', ' '
+    foreach ($k in $d.Keys) { if (([string]$d[$k]['en']).ToLower() -eq $a -or [string]$d[$k]['ko'] -eq $asc) { return $k } }
+    ''
+}
+function Get-AscPic([string]$n) {
+    if ($script:AscPics.ContainsKey($n)) { return $script:AscPics[$n] }
+    $r = ''
+    if (Load-BuildData) {
+        try {
+            $e = $script:BDZip.GetEntry("$n.jpg")
+            if ($e) { $st = $e.Open(); $ms = New-Object IO.MemoryStream; try { $st.CopyTo($ms) } finally { $st.Dispose() }; $r = 'data:image/jpeg;base64,' + [Convert]::ToBase64String($ms.ToArray()) }
+        } catch {}
+    }
+    $script:AscPics[$n] = $r
+    $r
+}
+# 시작점에서 뻗어 나가는 순서: 노드 → 바로 앞 노드
+function Get-AscParents([string]$aid) {
+    if ($script:AscPar.ContainsKey($aid)) { return $script:AscPar[$aid] }
+    $a = (Get-AscData)[$aid]; $par = @{}; $seen = @{ ([string]$a['start']) = 1 }; $q = New-Object Collections.Queue; $q.Enqueue([string]$a['start'])
+    while ($q.Count) {
+        $c = $q.Dequeue()
+        foreach ($e in $a['edges']) { $o = ''; if ($e[0] -eq $c) { $o = [string]$e[1] } elseif ($e[1] -eq $c) { $o = [string]$e[0] }; if ($o -and -not $seen.ContainsKey($o)) { $seen[$o] = 1; $par[$o] = $c; $q.Enqueue($o) } }
+    }
+    $script:AscPar[$aid] = $par
+    $par
+}
+# 빌드의 단계들 → 전직 배치. 앞 단계에 노드가 더해지기만 하면 한 배치, 빠지는 노드가 있으면 '다시 찍기'라서 새 배치
+function Get-AscPlan($g) {
+    if (-not $g -or -not $g.Stages.Count) { return $null }
+    if ($script:AscPlan -and [object]::ReferenceEquals($script:AscPlan.G, $g)) { return $script:AscPlan }
+    $d = Get-AscData; $cnt = @{}; $name = ''; $planner = $false
+    foreach ($st in $g.Stages) {
+        if (-not $st.Pob) { continue }
+        if ($st.Pob.Ascend) { $name = [string]$st.Pob.Ascend }; if ($st.Pob.PSObject.Properties['PlannerPassives']) { $planner = $true }
+        foreach ($n in $st.Pob.Nodes) { if ($script:AscIx.ContainsKey([string]$n)) { foreach ($k in $script:AscIx[[string]$n]) { $cnt[$k] = 1 + $cnt[$k] } } }
+    }
+    $aid = Find-AscId $name
+    if ($cnt.Count) { $top = ($cnt.Values | Measure-Object -Maximum).Maximum; if (-not $aid -or $cnt[$aid] -lt $top) { $aid = @($cnt.Keys | Where-Object { $cnt[$_] -eq $top } | Sort-Object)[0] } }
+    $plan = [pscustomobject]@{ G = $g; Id = $aid; Ko = ''; Class = ''; Phases = @(); Ord = @(); Pos = @{}; Ordered = ($planner -and $g.Stages.Count -gt 1) }
+    if ($aid) {
+        $a = $d[$aid]; $nd = $a['nodes']; $par = Get-AscParents $aid; $plan.Ko = [string]$a['ko']
+        $c = ($aid -replace '\d.*$', ''); $c = $c.Substring(0, 1).ToUpper() + $c.Substring(1); $plan.Class = $(if ($ClassKoFallback.ContainsKey($c)) { $ClassKoFallback[$c] } else { $c })
+        $ph = @()
+        $ord = New-Object Collections.ArrayList; for ($i = 0; $i -lt $g.Stages.Count; $i++) { $t = [string]$g.Stages[$i].Title; $at = -1; if ($t -match '^(.+?)\s*초반$') { $b0 = $Matches[1]; for ($q = 0; $q -lt $ord.Count; $q++) { if ([string]$g.Stages[$ord[$q]].Title -eq $b0) { $at = $q; break } } }; if ($at -ge 0) { $ord.Insert($at, $i) } else { [void]$ord.Add($i) } }
+        $plan.Ord = @($ord); for ($i = 0; $i -lt $plan.Ord.Count; $i++) { $plan.Pos[$plan.Ord[$i]] = $i }
+        for ($i = 0; $i -lt $plan.Ord.Count; $i++) {
+            $p = $g.Stages[$plan.Ord[$i]].Pob; if (-not $p) { continue }
+            $ids = @($p.Nodes | ForEach-Object { [string]$_ } | Where-Object { $nd.ContainsKey($_) } | Select-Object -Unique); if (-not $ids.Count) { continue }
+            $l = $null; if ($ph.Count) { $l = $ph[-1] }
+            if ($l -and -not @($l.Ids | Where-Object { $ids -notcontains $_ }).Count) { foreach ($x in $ids) { if ($l.Ids -notcontains $x) { $l.Ids += $x; $l.At[$x] = $i } }; $l.To = $i }
+            elseif ($l -and -not @($ids | Where-Object { $l.Ids -notcontains $_ }).Count) { $l.To = $i }
+            else { $at = @{}; foreach ($x in $ids) { $at[$x] = $i }; $ph += [pscustomobject]@{ Ids = $ids; At = $at; From = $i; To = $i; Steps = @(); Points = 0 } }
+        }
+        foreach ($f in $ph) {
+            # 주요 노드마다 그 앞의 작은 노드를 먼저 → 2포인트씩 묶어서 1~4차
+            $list = New-Object Collections.ArrayList
+            $want = @($f.Ids | Where-Object { $nd[$_]['t'] -eq 1 }) + @($f.Ids | Where-Object { $nd[$_]['t'] -ne 1 })
+            foreach ($x in $want) { $chain = @(); $c = $x; while ($c -and $f.Ids -contains $c -and -not $list.Contains($c)) { $chain = @($c) + $chain; $c = $par[$c] }; foreach ($y in $chain) { [void]$list.Add($y) } }
+            $steps = @(); $of = @{}
+            foreach ($x in $list) {
+                if ($nd[$x]['f']) { $k = $par[$x]; if ($of.ContainsKey($k)) { $of[$k].Free += $x; $of[$x] = $of[$k] }; continue }
+                if (-not $steps.Count -or $steps[-1].Nodes.Count -ge 2) { $steps += [pscustomobject]@{ No = $steps.Count + 1; Nodes = @(); Free = @(); At = 0 } }
+                $steps[-1].Nodes += $x; $steps[-1].At = [Math]::Max($steps[-1].At, $f.At[$x]); $of[$x] = $steps[-1]; $f.Points++
+            }
+            $f.Steps = $steps
+        }
+        $plan.Phases = $ph
+    }
+    $script:AscPlan = $plan
+    $plan
+}
+function Get-AscPhaseIndex($plan, [int]$si) { $r = 0; for ($i = 0; $i -lt $plan.Phases.Count; $i++) { if ($plan.Phases[$i].From -le $si) { $r = $i } }; $r }
+function Get-AscNodeName($a, [string]$id) { [string]$a['nodes'][$id]['n'] }
+$AscWhen = @(
+    @('2막 · 세케마의 시련', '배반자의 통로에서 발바라를 잡고 <b>발바라의 바리야</b>를 받아 세케마의 시련을 깨면 전직을 고르고 2포인트를 받아요.'),
+    @('3막 · 혼돈의 시련', '<b>키메랄 새겨진 결전</b>(3막 퀘스트 아이템)으로 혼돈의 시련을 깨면 2포인트를 더 받아요.'),
+    @('캠페인 끝 무렵 ~ 지도 초반', '레벨 60 이상 <b>진 바리야</b>(시련 3개)로 세케마의 시련, 또는 레벨 65 이상 <b>새겨진 결전</b>(시련 10개)으로 혼돈의 시련. 둘 중 하나만 깨면 돼요.'),
+    @('엔드게임', '레벨 75 이상 <b>진 바리야</b>(시련 4개)로 마지막 보스 시간의 자로크까지, 또는 혼돈의 시련 10개를 깨고 <b>비겁한·치명적인·승리의 운명</b> 3개로 시련의 대가까지 잡아야 해요.')
+)
+function Get-StageWhen($g, [int]$i) { $st = $g.Stages[$script:AscPlan.Ord[$i]]; if ($st.Range) { "Lv $($st.Range[0])~$($st.Range[1])" } else { [string]$st.Title } }
+function Render-AscSvg($a, $f, [int]$si) {
+    $nd = $a['nodes']; $inv = [Globalization.CultureInfo]::InvariantCulture; $of = @{}; foreach ($s in $f.Steps) { foreach ($x in @($s.Nodes) + @($s.Free)) { $of[$x] = $s } }
+    # 같은 자리에 겹친 노드(고른 갈래에 따라 바뀌는 칸)는 하나만 그림: 찍은 것 → 효과 글이 있는 것
+    $show = @(); foreach ($id in @($nd.Keys | Sort-Object { if ($of.ContainsKey($_)) { 0 } elseif ([string]$nd[$_]['n'] -match '^군벌:') { 1 } else { 2 } })) { $n = $nd[$id]; $hit = $false; foreach ($o in $show) { if ([Math]::Abs($nd[$o]['x'] - $n['x']) -lt 30 -and [Math]::Abs($nd[$o]['y'] - $n['y']) -lt 30) { $hit = $true; break } }; if (-not $hit) { $show += $id } }
+    $xs = @($show | ForEach-Object { $nd[$_]['x'] }) + $a['sx']; $ys = @($show | ForEach-Object { $nd[$_]['y'] }) + $a['sy']
+    $x0 = ($xs | Measure-Object -Minimum).Minimum - 330; $x1 = ($xs | Measure-Object -Maximum).Maximum + 330; $y0 = ($ys | Measure-Object -Minimum).Minimum - 190; $y1 = ($ys | Measure-Object -Maximum).Maximum + 260
+    $w = $x1 - $x0; $h = $y1 - $y0; if ($w -lt 2300) { $x0 -= (2300 - $w) / 2; $w = 2300 }
+    $o = New-Object Text.StringBuilder
+    [void]$o.Append("<div class=""ascb"" style=""max-width:calc((100vh - 500px) * $(([Math]::Round($w / $h, 3)).ToString($inv)))""><div class=""ascw"" style=""padding-bottom:$(([Math]::Round(100 * $h / $w, 2)).ToString($inv))%""><svg xmlns=""http://www.w3.org/2000/svg"" xmlns:xlink=""http://www.w3.org/1999/xlink"" viewBox=""$([int]$x0) $([int]$y0) $([int]$w) $([int]$h)""><defs>")
+    foreach ($id in $show) { $n = $nd[$id]; $r = $(if ($n['t'] -eq 1) { 96 } else { 60 }); [void]$o.Append("<clipPath id=""k$id""><circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r""/></clipPath>") }
+    [void]$o.Append('</defs>')
+    $bg = Get-AscPic ([string]$a['pic']); if ($bg) { [void]$o.Append("<image x=""0"" y=""0"" width=""3000"" height=""3000"" opacity=""0.42"" xlink:href=""$bg""/>") }
+    $st = [string]$a['start']
+    foreach ($pass in 0, 1) {
+        foreach ($e in $a['edges']) {
+            $on = ($of.ContainsKey([string]$e[0]) -or $e[0] -eq $st) -and ($of.ContainsKey([string]$e[1]) -or $e[1] -eq $st)
+            if ([int]$on -ne $pass) { continue }
+            $vis = ($e[0] -eq $st -or $show -contains $e[0]) -and ($e[1] -eq $st -or $show -contains $e[1]); if (-not $vis) { continue }
+            [void]$o.Append("<path d=""$($e[2])"" fill=""none"" stroke=""$(if ($on) { '#ffc861' } else { '#6b6257' })"" stroke-width=""$(if ($on) { 22 } else { 10 })""/>")
+        }
+    }
+    [void]$o.Append("<circle cx=""$($a['sx'])"" cy=""$($a['sy'])"" r=""46"" fill=""#7fd7ff""/><text x=""$($a['sx'])"" y=""$($a['sy'] + 120)"" class=""al s"">시작</text>")
+    $tx = ''
+    foreach ($id in @($show | Sort-Object { [int]$of.ContainsKey($_) })) {
+        $n = $nd[$id]; $r = $(if ($n['t'] -eq 1) { 96 } else { 60 }); $on = $of.ContainsKey($id); $now = $on -and $of[$id].At -le $si
+        $tip = [string]$n['n'] + "`n" + ((@($n['s']) + @($n['c'] | Where-Object { $_ } | ForEach-Object { "· 선택: $_" })) -join "`n")
+        $im = Get-AscPic "a$($n['i'])"
+        [void]$o.Append("<g><title>$(Esc $tip)</title><circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r"" fill=""#15120f""/>")
+        if ($im) { [void]$o.Append("<image x=""$($n['x'] - $r)"" y=""$($n['y'] - $r)"" width=""$(2 * $r)"" height=""$(2 * $r)"" clip-path=""url(#k$id)"" opacity=""$(if ($on) { '1' } else { '0.38' })"" xlink:href=""$im""/>") }
+        [void]$o.Append("<circle cx=""$($n['x'])"" cy=""$($n['y'])"" r=""$r"" fill=""none"" stroke=""$(if ($now) { '#ffc861' } elseif ($on) { '#8fb4ff' } else { '#6b6257' })"" stroke-width=""$(if ($on) { 18 } else { 9 })""/></g>")
+        if ($on) { $bx = $n['x'] + [int]($r * 0.8); $by = $n['y'] - [int]($r * 0.8); $tx += "<circle cx=""$bx"" cy=""$by"" r=""47"" fill=""$(if ($now) { '#ffc861' } else { '#8fb4ff' })"" stroke=""#15120f"" stroke-width=""8""/><text x=""$bx"" y=""$($by + 24)"" class=""ab"">$($of[$id].No)</text>" }
+    }
+    # 이름: 찍은 주요 노드 → 찍은 작은 노드 → 나머지 순서로 자리를 잡고, 겹치면 노드 위쪽, 그래도 겹치면 생략 (마우스를 올리면 보임)
+    $lb = ''; $used = New-Object Collections.ArrayList
+    foreach ($id in @($show | Sort-Object { if ($of.ContainsKey($_)) { if ($nd[$_]['t'] -eq 1) { 0 } else { 1 } } else { 2 } }, { $nd[$_]['y'] })) {
+        $n = $nd[$id]; $on = $of.ContainsKey($id); if (-not $on -and ($n['t'] -ne 1 -or $n['f'] -or [string]$n['n'] -match '^군벌:')) { continue }
+        $r = $(if ($n['t'] -eq 1) { 96 } else { 60 }); $hw = 0; foreach ($ch in ([string]$n['n']).ToCharArray()) { $hw += $(if ($ch -match '[가-힣]') { 29 } else { 14 }) }
+        foreach ($ly in ($n['y'] + $r + 66), ($n['y'] - $r - 24)) {
+            $hit = $false; foreach ($u in $used) { if ([Math]::Abs($u[1] - $ly) -lt 64 -and [Math]::Abs($u[0] - $n['x']) -lt $u[2] + $hw + 10) { $hit = $true; break } }
+            if ($hit) { continue }
+            [void]$used.Add(@($n['x'], $ly, $hw)); $lc = $(if ($on) { 'al on' } else { 'al' }); $lt = " x=""$($n['x'])"" y=""$ly"">$(Esc ([string]$n['n']))</text>"; $lb += "<text class=""$lc o""$lt<text class=""$lc""$lt"; break
+        }
+    }
+    [void]$o.Append($lb + $tx + '</svg></div></div>')
+    $o.ToString()
+}
+function Render-AscNode($a, [string]$id, [string]$note) {
+    $n = $a['nodes'][$id]; $im = Get-AscPic "a$($n['i'])"; $b = ''
+    foreach ($l in @($n['s'])) { if ($l) { $b += "<div class=""md"">$(Esc $l)</div>" } }
+    if (@($n['c'] | Where-Object { $_ }).Count) { $b += '<div class="md ch1">아래에서 하나를 골라요 (어느 것인지는 빌드 파일에 안 적혀 있어요)</div>'; foreach ($l in $n['c']) { $b += "<div class=""md"">· $(Esc $l)</div>" } }
+    "<div class=""an1$(if ($n['t'] -eq 1) { ' big' })""><img src=""$im"" alt=""""><div class=""tx""><b>$(Esc ([string]$n['n']))</b>$note$b</div></div>"
+}
+function Render-Asc($g, [int]$si) {
+    $plan = Get-AscPlan $g
+    if (-not $plan -or -not $plan.Id) { return '<div class="col"><div class="hero"><b>이 빌드에는 전직 정보가 없어요</b>빌드 플래너 파일, Maxroll 주소, POB 빌드처럼 전직이 들어 있는 빌드를 고르면 여기에 나와요.</div></div>' }
+    $a = (Get-AscData)[$plan.Id]
+    $hd = "<div class=""asch""><span class=""sub"">이 빌드의 전직</span><div class=""nm"">$(Esc $plan.Class) → <b>$(Esc $plan.Ko)</b></div><div class=""sub"">1차 전직 때 <b style=""color:#ffe3a3"">$(Esc $plan.Ko)</b>$(if ($plan.Ko -match '[가-힣]$' -and ([int][char]$plan.Ko[-1] - 0xAC00) % 28) { '을' } else { '를' }) 고르면 돼요.</div></div>"
+    if (-not $plan.Phases.Count) {
+        $f0 = [pscustomobject]@{ Steps = @(); Ids = @() }
+        return "<div class=""col w15""><div class=""card"">$hd$(Render-AscSvg $a $f0 $si)</div></div><div class=""col"">$(Card '전직 노드' '' '<div class="empty">이 빌드 파일에는 어떤 전직 노드를 찍는지 들어 있지 않아요. 왼쪽 트리에서 노드에 마우스를 올리면 효과가 보여요.</div>')</div>"
+    }
+    $k = "$($script:Cfg.Target)|$si|"; $si = $plan.Pos[$si]; $pi = Get-AscPhaseIndex $plan $si; if ($script:AscPh.StartsWith($k)) { $pi = [Math]::Min([int]$script:AscPh.Substring($k.Length), $plan.Phases.Count - 1) }
+    $f = $plan.Phases[$pi]; $tabs = ''
+    if ($plan.Phases.Count -gt 1) {
+        $tabs = '<div class="asct">'
+        for ($i = 0; $i -lt $plan.Phases.Count; $i++) { $x = $plan.Phases[$i]; $t = [string]$g.Stages[$plan.Ord[$x.From]].Title; if ($x.To -ne $x.From) { $t += " ~ $($g.Stages[$plan.Ord[$x.To]].Title)" }; $tabs += "<a class=""btn$(if ($i -eq $pi) { ' on' })"" href=""javascript:go('app://ascph/$i')"">$(if ($i) { '다시 찍기: ' })$(Esc $t)</a>" }
+        $tabs += '</div>'
+    }
+    $lg = '<div class="sub" style="margin-top:6px"><span class="dot a"></span>지금 단계까지 찍을 노드 <span class="dot" style="background:#8fb4ff"></span>나중에 찍을 노드 · 숫자는 몇 차 전직인지 · 마우스를 올리면 효과가 보여요</div>'
+    $o = "<div class=""col w15""><div class=""card"">$hd$tabs$(Render-AscSvg $a $f $si)$lg</div></div><div class=""col"">"
+    if ($pi) {
+        $pv = $plan.Phases[$pi - 1]; $out = @($pv.Ids | Where-Object { $f.Ids -notcontains $_ } | ForEach-Object { Get-AscNodeName $a $_ }); $in = @($f.Ids | Where-Object { $pv.Ids -notcontains $_ } | ForEach-Object { Get-AscNodeName $a $_ })
+        $o += "<div class=""note""><b>여기서 전직을 다시 찍어요.</b> 두건 쓴 자에게 골드를 내고 되돌릴 수 있어요.<br>빼기: $(Esc ($out -join ', '))<br>넣기: $(Esc ($in -join ', '))</div>"
+    }
+    foreach ($s in $f.Steps) {
+        $w = $(if ($s.No -le 4) { $AscWhen[$s.No - 1] } else { @('추가', '') })
+        $tag = $(if ($s.At -le $si) { '<span class="tag new">지금 단계까지</span>' } else { "<span class=""tag chg"">$(Esc (Get-StageWhen $g $s.At))에</span>" })
+        $body = ''; foreach ($x in $s.Nodes) { $body += Render-AscNode $a $x ''; foreach ($y in @($s.Free | Where-Object { (Get-AscParents $plan.Id)[$_] -eq $x })) { $body += Render-AscNode $a $y '<span class="tag new">포인트 없이 같이 고름</span>' } }
+        $o += Card "$($s.No)차 전직$tag" $w[0] "<div class=""sub"" style=""line-height:1.6;margin-bottom:6px"">$($w[1])</div>$body"
+    }
+    $n = $f.Steps.Count
+    if ($n -lt 4) {
+        $t = "이 빌드 파일에는 전직 포인트가 $($f.Points)개까지만 나와요."
+        if ($pi + 1 -lt $plan.Phases.Count) { $t = "$($n + 1)차부터는 전직을 다시 찍는 다음 배치(<a href=""javascript:go('app://ascph/$($pi + 1)')"">$(Esc $g.Stages[$plan.Ord[$plan.Phases[$pi + 1].From]].Title)</a>)로 넘어가요." }
+        $rest = ''; for ($i = $n; $i -lt 4; $i++) { $rest += "<div class=""sub"" style=""line-height:1.6;margin-top:6px""><b>$($i + 1)차 · $($AscWhen[$i][0])</b><br>$($AscWhen[$i][1])</div>" }
+        $o += Card "$($n + 1)차 이후" '' "<div>$t</div>$rest"
+    }
+    $o += "<div class=""sub"" style=""line-height:1.6;padding:0 4px"">$(if ($plan.Ordered) { '찍는 순서는 빌드 파일에 적힌 차례를 따랐어요.' } else { '이 빌드는 완성된 모습만 있어서, 순서는 트리 연결에 맞춰 적은 거예요. 1~4차 순서는 바꿔도 돼요.' })</div></div>"
+    $o
+}
+# 구성 보기에 넣는 작은 카드
+function Render-AscCard($g, [int]$si) {
+    $plan = Get-AscPlan $g; if (-not $plan -or -not $plan.Id) { return '' }
+    $a = (Get-AscData)[$plan.Id]; $b = "<div style=""font-size:17px;font-weight:bold;color:#fff"">$(Esc $plan.Class) → <span style=""color:#ffc861"">$(Esc $plan.Ko)</span></div>"
+    if ($plan.Phases.Count) {
+        $si = $plan.Pos[$si]; $pi = Get-AscPhaseIndex $plan $si; $f = $plan.Phases[$pi]
+        if ($pi -and $f.From -eq $si) { $b += '<div class="sub" style="color:#f0b25e;margin-top:4px">이 단계에서 전직 노드를 다시 찍어요</div>' }
+        foreach ($s in $f.Steps) {
+            $nm = (@($s.Nodes) + @($s.Free) | ForEach-Object { Esc (Get-AscNodeName $a $_) }) -join ' · '
+            $lt = ''; $wh = ''; if ($s.At -gt $si) { $lt = ' later'; $wh = ' <span class="sub">(' + (Esc (Get-StageWhen $g $s.At)) + ')</span>' }
+            $b += "<div class=""ascr$lt""><b>$($s.No)차</b> $nm$wh</div>"
+        }
+    }
+    Card '전직' '' ($b + '<div style="margin-top:8px"><a class="btn" href="javascript:go(''app://bview/asc'')">전직 트리 크게 보기</a></div>')
+}
 # ---------------- Maxroll 주소 → 단계 파일(.build 모양)로 바꿔서 목표빌드\Maxroll 에 넣음
 function Get-WebText([string]$url) {
     $rs = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 25 -UserAgent 'Mozilla/5.0 POEEUNE'
@@ -1199,6 +1409,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .nodes .chip{cursor:default}
 .chip.key{border:1px solid #f59e0b;color:#fde68a}
 .chip.asc{border:1px solid #a78bfa;color:#ddd6fe}
+.asch .nm{font-size:22px;color:#efe7da;margin:2px 0}.asch .nm b{color:#ffc861}.asct{margin:10px 0 0}.asct .btn{margin:0 6px 4px 0}.ascb{margin:0 auto;min-width:440px}.ascw{position:relative;height:0;margin-top:10px;background:#0d0b09;border-radius:8px;overflow:hidden}.ascw svg{position:absolute;left:0;top:0;width:100%;height:100%}.al{font:56px "Malgun Gothic";fill:#a69b8a;text-anchor:middle}.al.on{font-weight:bold;font-size:62px;fill:#ffe9b8}.al.o{fill:#0d0b09;stroke:#0d0b09;stroke-width:16px;stroke-linejoin:round}.al.s{fill:#7fd7ff}.ab{font:bold 66px "Malgun Gothic";fill:#15120f;text-anchor:middle}.an1{display:flex;padding:8px 0;border-top:1px solid #2a241e}.an1 img{width:36px;height:36px;border-radius:50%;border:2px solid #6b6257;margin:2px 10px 0 4px;flex:none}.an1.big img{width:44px;height:44px;margin-left:0;border-color:#ffc861}.an1 .tx{flex:1 1 0%;width:0}.an1 b{color:#ffe9b8;font-size:15px}.an1 .md{font-size:13px;color:#d9cfbf;line-height:1.55;margin-top:2px}.an1 .ch1{color:#f0b25e}.ascr{margin-top:5px;font-size:13.5px;line-height:1.5}.ascr b{color:#ffc861;margin-right:4px}.ascr.later{color:#968a78}.ascr.later b{color:#8fb4ff}
 .chip.nw{background:#3a2a17;color:#fff}
 .guide p{margin:5px 0}
 .guide .k{color:#fff;font-weight:bold}
@@ -2225,6 +2436,15 @@ function Get-BuildOvRows {
         if ($nx.Range -and $lv) { $gap = $nx.Range[0] - $lv; if ($gap -gt 0) { $w = " ($($gap)레벨 남음)" } else { $w = ' (지금 넘어가도 돼요)' } }
         [void]$rows.Add(@('dim', "내 레벨 $lv · 다음 ▶ $($nx.Title)$w"))
     } else { [void]$rows.Add(@('dim', "내 레벨 $lv · 마지막 단계")) }
+    $plan = Get-AscPlan $g
+    if ($plan -and $plan.Phases.Count) {
+        [void]$rows.Add(@('head', "전직 · $($plan.Ko)")); $ad = (Get-AscData)[$plan.Id]; $ps = $plan.Pos[$si]; $ap = $plan.Phases[(Get-AscPhaseIndex $plan $ps)]
+        if ($ap.From -eq $ps -and $ap.From -ne $plan.Phases[0].From) { [void]$rows.Add(@('warn', '이 단계에서 전직을 다시 찍어요')) }
+        foreach ($as in $ap.Steps) {
+            $nm = (@($as.Nodes) | ForEach-Object { Clean-Rich (Get-AscNodeName $ad $_) }) -join ' → '; if ($as.Free.Count) { $nm += ' (' + ((@($as.Free) | ForEach-Object { Clean-Rich (Get-AscNodeName $ad $_) }) -join ', ') + ')' }
+            if ($as.At -le $ps) { [void]$rows.Add(@('text', "{@yellow.$($as.No)차} $nm")) } else { [void]$rows.Add(@('dim', "$($as.No)차 $nm ($(Get-StageWhen $g $as.At))")) }
+        }
+    }
     if ($p -and $p.Skills.Count) {
         [void]$rows.Add(@('head', '스킬 · 서포트'))
         $pn = @(); if ($hasPrev) { $pn = @($prev.Pob.Skills | ForEach-Object { $_.Active -replace ' \(Lv \d+~\)$', '' }) }
@@ -3296,8 +3516,8 @@ function Render-BuildTop {
     }
     $lv = Get-CurLevel; $lvShow = '–'; if ($lv) { $lvShow = $lv }
     $o += "</select><span class=""lvctl"">레벨 미리보기 Lv $lvShow<a href=""javascript:go('app://lvl/down')"">−</a><a href=""javascript:go('app://lvl/up')"">+</a><a href=""javascript:go('app://lvl/auto')"" title=""게임 레벨 따라가기"">↺</a></span>"
-    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; if ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
-    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
+    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; if ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
+    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
@@ -3367,6 +3587,7 @@ function Render-Build {
     $prev = $null; if ($si -gt 0) { $prev = Get-StageView $g ($si - 1) }
     $p = $v.Pob
     if ($script:Cfg.BView -eq 'tree') { return (Render-Tree $p $prev $v) }
+    if ($script:Cfg.BView -eq 'asc') { return (Render-Asc $g $si) }
     $note = $err
     if ($v.From) { $note += "<div class=""note"">이 단계는 파일 내용이 비어 있어서 <b>$(Esc $v.From)</b> 단계 구성을 대신 보여줘요. 세부 변경은 가이드 원문을 확인하세요.</div>" }
 
@@ -3421,6 +3642,7 @@ function Render-Build {
     if ($g.Intro.Count) { $head += "<div class=""sub"" style=""margin-top:6px"">$(Esc ($g.Intro -join ' '))</div>" }
     if ($g.Link) { $head += "<div style=""margin-top:8px""><a class=""btn"" href=""$(Esc $g.Link)"">가이드 원문 열기 ↗</a></div>" }
     $c3 += Card '지금 단계' "$($si + 1) / $($g.Stages.Count)" $head
+    $c3 += Render-AscCard $g $si
     if ($st.Lines -and $st.Lines.Count) { $c3 += Card '가이드 메모' '' "<div class=""guide"">$(Render-GuideLines $st.Lines)</div>" }
 
     if ($p -and -not $p.Nodes.Count -and $p.PSObject.Properties['PlannerPassives'] -and $p.PlannerPassives) {
@@ -3507,7 +3729,7 @@ function Get-TreeLayout([string]$ver) {
 }
 
 # 트리 부가 정보: 시작 노드·직업, 주얼, 연결 없이 찍은 노드, 목걸이 부여, 무기 세트, 속성 선택
-$ClassKoFallback = @{ Warrior = '워리어'; Ranger = '레인저'; Huntress = '헌트리스'; Mercenary = '머서너리'; Druid = '드루이드'; Witch = '위치'; Sorceress = '소서리스'; Monk = '몽크'; Duelist = '듀얼리스트'; Shadow = '섀도우'; Marauder = '머라우더'; Templar = '템플러' }
+$ClassKoFallback = @{ Warrior = '워리어'; Ranger = '레인저'; Huntress = '헌트리스'; Mercenary = '머서너리'; Druid = '드루이드'; Witch = '위치'; Sorceress = '소서리스'; Monk = '몽크'; Duelist = '듀얼리스트'; Shadow = '쉐도우'; Marauder = '머라우더'; Templar = '템플러' }
 function Get-TreeExtras($p, $lay, $alloc) {
     $nodes = $lay.Nodes
     $al = @{}; foreach ($x in $alloc) { $al[[string]$x] = 1 }
@@ -3536,6 +3758,7 @@ function Get-TreeExtras($p, $lay, $alloc) {
         $ascEn = [string]$p.Ascend
         if ($ascEn -match '^([A-Za-z]+?)(\d)$') { $c = @($lay.Classes | Where-Object { $_.Name -eq $Matches[1] }); $k = [int]$Matches[2]; if ($c.Count -and $c[0].Asc.Count -ge $k) { $clsEn = $c[0].Name; $ascEn = $c[0].Asc[$k - 1] } }
     }
+    $aid = Find-AscId $ascEn; if ($aid -and -not $clsEn) { $clsEn = $aid -replace '\d.*$', ''; $clsEn = $clsEn.Substring(0, 1).ToUpper() + $clsEn.Substring(1) }
     if (-not $clsEn -and $ascEn) { $c = @($lay.Classes | Where-Object { $_.Asc -contains $ascEn }); if ($c.Count) { $clsEn = $c[0].Name } }
     if (-not $clsEn -and $startId) {
         $cands = @($isStart[$startId].Classes); $known = @($cands | Where-Object { ($lay.Classes | ForEach-Object { $_.Name }) -contains $_ }); $unknown = @($cands | Where-Object { ($lay.Classes | ForEach-Object { $_.Name }) -notcontains $_ })
@@ -3543,6 +3766,7 @@ function Get-TreeExtras($p, $lay, $alloc) {
     }
     $clsKo = ''; if ($clsEn) { $clsKo = Tr $clsEn; if ($clsKo -eq $clsEn -and $ClassKoFallback.ContainsKey($clsEn)) { $clsKo = $ClassKoFallback[$clsEn] } }
     $ascKo = ''; if ($ascEn) { $ascKo = Tr $ascEn; if ($ascKo -eq $ascEn -and $ascEn -match '-') { $ascKo = (($ascEn -split '-') | ForEach-Object { if ($_.Length) { $_.Substring(0, 1).ToUpper() + $_.Substring(1) } }) -join ' ' } }
+    if ($aid) { $ascKo = [string](Get-AscData)[$aid]['ko'] }
     # 연결 없이 찍은 노드
     $disc = @()
     if ($startId) {
@@ -3604,10 +3828,13 @@ function Render-Tree($p, $prev, $v) {
         if ($n['ascendancyName']) { if ($n['isNotable']) { $asc += $nm }; continue }
         [void]$info.Append('"' + $id + '":["' + ($nm -replace '\\', '' -replace '"', "'") + '","' + (($st -replace '"', "'") -replace '[\r\n]+', ' ') + '"],')
     }
+    $plan = Get-AscPlan $script:Guide; $ascNow = @()
+    if ($plan -and $plan.Phases.Count) { $sx = $plan.Pos[[array]::IndexOf(@($script:Guide.Stages), $v.Stage)]; $ad = (Get-AscData)[$plan.Id]; foreach ($as in $plan.Phases[(Get-AscPhaseIndex $plan $sx)].Steps) { if ($as.At -le $sx) { foreach ($x in @($as.Nodes) + @($as.Free)) { $ascNow += "$($as.No)차 $(Get-AscNodeName $ad $x)" } } } }
+    if ($ascNow.Count) { $asc = $ascNow }
     $tx = Get-TreeExtras $p $lay $alloc
     $data = $lay.Js + 'var TA=[' + (($alloc | ForEach-Object { $_ }) -join ',') + '];var TW=[' + ($new -join ',') + '];var TI={' + $info.ToString().TrimEnd(',') + '};var TV="' + (Esc $script:Cfg.TreeView) + '";' + $tx.Js
     $mainCount = @($alloc | Where-Object { -not $nodes[[string]$_]['ascendancyName'] }).Count
-    $ascHtml = ''; if ($asc.Count) { $ascHtml = '<div class="tl2"><b>전직</b> ' + (($asc | ForEach-Object { "<span class=""chip asc"">$(Esc $_)</span>" }) -join '') + '</div>' }
+    $ascHtml = ''; if ($asc.Count) { $ascHtml = '<div class="tl2"><b>전직</b> ' + (($asc | ForEach-Object { "<span class=""chip asc"">$(Esc $_)</span>" }) -join '') + ' <a class="btn" href="javascript:go(''app://bview/asc'')">전직 트리 보기</a></div>' }
     $newTxt = ''; if ($prevSet.Count) { $newTxt = " · <span style=""color:#9aa6ff"">이번 단계 새로 $($new.Count)개</span>" }
     @"
 <div class="col" id="treecol" style="padding:0;overflow:hidden;position:relative">
@@ -3754,6 +3981,8 @@ function Get-GameContext {
                 [void]$L.Add("패시브: $($p.Nodes.Count)포인트 · 주요 노드: " + (($nk | Select-Object -First 40) -join ', '))
             }
         }
+        $plan = Get-AscPlan $g
+        if ($plan -and $plan.Phases.Count) { $ad = (Get-AscData)[$plan.Id]; [void]$L.Add("전직: $($plan.Class) → $($plan.Ko) · " + ((@($plan.Phases[(Get-AscPhaseIndex $plan $plan.Pos[$si])].Steps) | ForEach-Object { "$($_.No)차 " + ((@($_.Nodes) + @($_.Free) | ForEach-Object { Get-AscNodeName $ad $_ }) -join '·') }) -join ' / ')) }
         if ($st.Lines -and $st.Lines.Count) { [void]$L.Add('가이드 메모: ' + ($st.Lines -join ' ')) }
     } else { [void]$L.Add('따라하는 빌드: 아직 고르지 않음') }
     if ($script:Area -and $script:Area.Act) {
@@ -4100,6 +4329,7 @@ $cmdTimer.Add_Tick({
             }
             switch ($cmd) {
                 'bview'  { $script:Cfg.BView = $arg; $script:Scroll = @{} }
+        'ascph'  { $sg = $script:Guide; if ($sg -and $arg -match '^\d+$') { $script:AscPh = "$($script:Cfg.Target)|$(Select-Stage $sg (Get-CurLevel))|$arg"; $script:Scroll = @{} } }
                 'importopen' { $script:ImportOpen = -not $script:ImportOpen; $script:ImportMsg = $null; if ($script:ImportOpen) { $script:FocusImp = $true } }
                 'import' {
                     $val = ''; try { $val = [string]$wb.Document.GetElementById('imp').GetAttribute('value') } catch {}
