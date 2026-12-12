@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.3",
-    "date":  "2026-12-12 09:07",
+    "version":  "1.0.4",
+    "date":  "2026-12-12 09:21",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -15,13 +15,23 @@
                   },
                   {
                       "p":  "app/keyhelper.ps1",
-                      "sha256":  "0af9037e3a31c3b94b5c132480130c73738cdf6f85b26965fd6d7edfe443a8c2",
+                      "sha256":  "fc75d9ac8d1173370b2a8950ea8ee87b1c521453c407bba69a73d81fef19cbac",
                       "size":  4936
                   },
                   {
+                      "p":  "app/map-variants.zip",
+                      "sha256":  "acb942af475d7e036114216f9407f8c8342b06892213a18b6a224f73b234b49c",
+                      "size":  5285322
+                  },
+                  {
+                      "p":  "app/p2map.cs",
+                      "sha256":  "f95dd683a6f3e308b67eb764e10ff291de473d04045a4a59a3937c41e1293da8",
+                      "size":  30282
+                  },
+                  {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "82e2d5f88861de0500e087d0cb12fd0be83efd9cb214e04e3658662dc19772fc",
-                      "size":  303172
+                      "sha256":  "60f31aca16ce529f605aa05ea305eabd714a4a8f2ed6c32e0517cf41c1d0b77f",
+                      "size":  321372
                   },
                   {
                       "p":  "app/update.ps1",
@@ -50,7 +60,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "0a09096f43024b7ddb2a75cde075e0640b510475a9a037d231bba1fea8c5c04f",
+                      "sha256":  "2087396b015b7e82ad6c2f857c817c625816b31172e75071ba943e1b7fc32980",
                       "size":  19
                   }
               ]

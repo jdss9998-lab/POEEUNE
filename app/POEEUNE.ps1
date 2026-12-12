@@ -220,7 +220,7 @@ function Scan-Chars {
 }
 $script:ManualLevel = 0   # 0 = 로그 따라감
 
-$reArea  = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*Generating level (\d+) area "([^"]+)"'
+$reArea  = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*Generating level (\d+) area "([^"]+)"(?: with seed (\d+))?'
 $reLvKo  = '\] : (.+?)\((.+?)\) 님이 (\d+)레벨이 되었습니다'
 $reLvEn  = '\] : (.+?) \((.+?)\) is now level (\d+)'
 $reDieKo = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) 님이 사망했습니다'
@@ -229,7 +229,7 @@ $reDieEn = '^(\d{4}/\d\d/\d\d \d\d:\d\d:\d\d).*\] : (.+?) has been slain'
 function Process-Line([string]$line) {
     if ($line -match $reArea) {
         $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
-        $id = $Matches[3]; $lv = [int]$Matches[2]
+        $id = $Matches[3]; $lv = [int]$Matches[2]; $script:AreaSeed = [string]$Matches[4]; $script:AreaLive = $script:Live
         if ($script:Area -and $script:Area.Id -eq $id) { return $true }
         $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t
         [void]$script:Visits.Add([pscustomobject]@{ Id = $id; Level = $lv; Time = $t; Char = $null; Maybe = $null })
@@ -381,7 +381,7 @@ function Find-Ko([string]$en) {
     $null
 }
 # 게임 데이터에 없는 이름 (직접 번역, 1.0 데이터가 나오면 거기 표기가 우선)
-$ManualKo = @{ 'Crossbow Shot' = '석궁 사격' }
+$ManualKo = @{ 'Crossbow Shot' = '석궁 사격'; 'Parry Sword' = '흘려보내기 (검)'; 'ParrySword' = '흘려보내기 (검)'; 'Player Default1HSword' = '기본 공격 (한손 검)' }
 function Tr([string]$en) {
     if (-not $en) { return $en }
     $k = Find-Ko $en; if ($k) { return $k }
@@ -798,6 +798,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
 .hud .ctl .brand .btn.gear.on{background:#b06a22;color:#fff}
 .helpbar{background:#4a2a12;border:2px solid #f0a040;border-radius:8px;margin:10px 16px;padding:12px 16px;font-size:16px;line-height:1.6;color:#ffe9cc}.helpbar .btn{margin-right:14px}.helpbar .hm{color:#ffb0a0;margin-top:6px}
+.vt{font-weight:bold;color:#8cd7ff;padding:2px 0 8px}.vths{padding:8px 0}.vth{display:inline-block;position:relative;border:1px solid #3a3228;border-radius:8px;margin:0 6px 6px 0;padding:2px}.vth img{display:block;width:84px;height:84px}.vth b{position:absolute;left:7px;top:4px;color:#f2c94c}.vth.on{border-color:#e89a3c}.vauto{margin:0 8px 6px 0;vertical-align:top}
 .bovrow{display:flex;flex-wrap:wrap;align-items:center;padding:2px 16px 10px}.bovrow>*{margin-right:10px}
 .lootsum{background:#26211b;border:1px solid #40372d;border-left:4px solid #e8a04a;border-radius:8px;padding:14px 18px;margin-top:10px}
 .lootbig{font-size:26px;color:#efe7da;margin-top:4px}.lootbig b{color:#f0b25e;font-size:30px}
@@ -1266,6 +1267,8 @@ elseif ($script:Cfg.MapXf -is [hashtable]) { $mx = $script:Cfg.MapXf }
 $script:Cfg.MapXf = $mx
 if ($null -eq $script:Cfg.Overlay) { $script:Cfg.Overlay = $true }
 if (-not $script:Cfg.OvPos) { $script:Cfg.OvPos = 'tl' }
+if ($null -eq $script:Cfg.MapAuto) { $script:Cfg.MapAuto = $true }
+$mpk = @{}; if ($script:Cfg.MapPick -is [hashtable]) { $mpk = $script:Cfg.MapPick } elseif ($script:Cfg.MapPick) { foreach ($p in $script:Cfg.MapPick.PSObject.Properties) { $mpk[$p.Name] = [string]$p.Value } }; $script:Cfg.MapPick = $mpk
 if (-not $script:Cfg.BOvPos) { $script:Cfg.BOvPos = 'auto' }
 if (-not $script:Cfg.BOvSize) { $script:Cfg.BOvSize = 400 }
 if (-not $script:Cfg.OvSize) { $script:Cfg.OvSize = 420 }
@@ -1550,6 +1553,123 @@ function Get-MapPng([string]$aid, $hiDest) {
     $script:MapImg[$key] = $b64
     $b64
 }
+# ---- 지도 버전 (지역마다 생김새가 몇 가지로 정해져 있음. 그림: Exile-UI, MIT)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$VarZip = Join-Path $PanelDir 'map-variants.zip'; $script:MV = @{}; $script:MVBytes = @{}; $script:ML = $null; $script:MLVer = -1; $script:MLDec = ''; $script:VarImg = @{}
+# 그림 속 표시 설명 (지역마다 다른 것만)
+$VarNote = @{
+    'G1_2' = '초록 선 = 다리나 길 모양'; 'G1_8' = '흰 네모 = 입구 방, 회색 = 옆방, 주황 점선 = 지역 끝, 점1 = 보스 방, 점2 = 보스 방이 될 수 있는 다른 곳'; 'G1_13_1' = '주황 선 = 길, 점1 = 오두막과 류트'
+    'G1_15' = '층마다 그림이 따로 있어요. hole = 구멍'; 'G2_5_2' = '점1 = 체크포인트, 점2 = 보스 방. 지형이 많이 바뀌는 곳'; 'G2_6' = '체크포인트가 입구의 어느 쪽에 있는지로 구분해요'; 'G2_8' = '점1 = 장인의 오브, 점2 = 편지, 점3 = 독수리(바리아), 점4 = 출구'
+    'G3_1' = '점1 = 의식, 점2 = 목매단 나무(반지), 점3 = 아자크 야영지, 점4 = 출구'; 'G3_2_1' = '점1 = 아자크 습지대, 점2 = 키메랄 습지대, 점3 = 마틀란 수로'; 'G3_3' = '월드맵에서 다음 지역이 왼쪽(west)인지 오른쪽(east)인지로 구분. 점1 = 야영지(장갑), 점2 = 무덤(허리띠)'
+    'G3_8' = '점1 = 녹아내린 금고(있을 수 있는 곳), 점2 = 다음 구역. 지형이 많이 바뀌는 곳'; 'G3_11' = '점1 = 바로 가는 길, 점2 = 오물의 여왕, 점3 = 다른 길, 점4 = 돌아가는 길. 주황 = 매번 바뀌는 곳'; 'G3_12' = '첫째 그림 = 1층, 둘째 그림 = 2층'; 'G3_16' = '점1 = 피의 제물, 점2 = 출구. 주황 = 매번 바뀌는 곳'
+    'G4_4_1' = '점1~3 = 시험, 점4 = 고요의 방, 점5 = 출구'; 'G4_4_2' = '점1~3 = 시험, 점4 = 야마, 점5 = 출구'; 'G4_5_1' = '점1 = 감옥 입구, 점2 = 잠긴 문. 지형이 많이 바뀌는 곳'; 'G4_8B' = '점1 = 로란디스, 점2 = 다음 구역'
+    'P1_4' = '점1 = 룬 상인, 점2 = 울븐홀드, 점3 = 홀튼 영지'; 'P1_6' = '점1 = 다음 층, 점2 = 보스 방 입구'; 'P2_6' = '점1 = 기둥 7개, 점2 = 출구'; 'P3_3' = '점1 = 울부짖는 동굴, 점2 = 크리아 봉우리'; 'P3_5' = '점1 = 이름 없는 예언자, 점2 = 출구'
+}
+$VarFloors = @('G1_15', 'G3_8')   # 다음 층/구역 그림이 이어지는 지역: 이어진 그림을 같이 보여줌
+function Init-MapVar {
+    if (-not (Test-Path -LiteralPath $VarZip)) { return }
+    try {
+        $z = [IO.Compression.ZipFile]::OpenRead($VarZip)
+        try { foreach ($en in $z.Entries) { if ($en.Name -match '^(.+)~([\d_]+)\.png$') { $zn = $Matches[1]; if (-not $script:MV[$zn]) { $script:MV[$zn] = New-Object Collections.ArrayList }; [void]$script:MV[$zn].Add($Matches[2]) } } } finally { $z.Dispose() }
+        if (-not ('P2Live' -as [type])) { Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PanelDir 'p2map.cs'), [Text.Encoding]::UTF8)) -ReferencedAssemblies System.Drawing }
+        $script:ML = New-Object P2Live
+    } catch { $script:MV = @{}; $script:ML = $null }
+}
+function Get-VarBytes([string]$zone) {
+    $zone = $zone.ToUpper(); if ($script:MVBytes.ContainsKey($zone)) { return $script:MVBytes[$zone] }
+    $h = @{}; $z = [IO.Compression.ZipFile]::OpenRead($VarZip)
+    try { foreach ($n in $script:MV[$zone]) { $st = $z.GetEntry("$zone~$n.png").Open(); $ms = New-Object IO.MemoryStream; $st.CopyTo($ms); $st.Dispose(); $h[$n] = $ms.ToArray(); $ms.Dispose() } } finally { $z.Dispose() }
+    if ($script:MVBytes.Count -gt 6) { $script:MVBytes.Clear() }; $script:MVBytes[$zone] = $h; $h
+}
+function Get-VarKids([string]$zone, [string]$n) { $l = $script:MV[$zone.ToUpper()]; if ($n -eq '') { @($l | Where-Object { $_ -notmatch '_' }) } else { @($l | Where-Object { $_ -match "^$($n)_\d+$" }) } }
+function Get-VarLeaves([string]$zone) { @($script:MV[$zone.ToUpper()] | Where-Object { -not @(Get-VarKids $zone $_).Count } | Sort-Object { ($_ -split '_' | ForEach-Object { '{0:d3}' -f [int]$_ }) -join '_' }) }
+# 이 지역에서 보여줄 그림: Show(이름들), How(auto/hand/wait/none/preview)
+function Get-VarState([string]$zone) {
+    if (-not $zone -or -not $script:MV.ContainsKey($zone.ToUpper())) { return $null }
+    $here = $script:Area -and $script:Area.Id -eq $zone; $k = "$zone|$($script:AreaSeed)"; $how = 'preview'; $n = ''
+    $leaves = @(Get-VarLeaves $zone)
+    if ($here) {
+        if ($script:Cfg.MapPick.ContainsKey($k)) { $p = [string]$script:Cfg.MapPick[$k]; $n = $p.Substring(2); $how = if ($p -like 'm:*') { 'hand' } else { 'auto' } }
+        elseif ($script:ML -and $script:ML.Key -eq $k) { $n = [string]$script:ML.Decided; $how = if ($n) { 'auto' } elseif ($script:ML.Anchor) { 'wait' } else { 'none' } }
+        else { $how = 'none' }
+    }
+    $show = @(); if ($n -eq '' -and $leaves.Count -eq 1) { $n = $leaves[0]; if ($here) { $how = 'one' } }
+    if ($n) { $kd = @(Get-VarKids $zone $n); $show = @(if ($kd.Count) { $kd } else { $n }) } else { $show = @(Get-VarKids $zone ''); while ($show.Count -eq 1 -and @(Get-VarKids $zone $show[0]).Count) { $show = @(Get-VarKids $zone $show[0]) } }
+    if ($n -and $show.Count -eq 1 -and $VarFloors -contains $zone.ToUpper()) { $ps = $show[0] -split '_'; $show = @(for ($i = 1; $i -lt $ps.Count; $i++) { ($ps[0..$i]) -join '_' }) }
+    $idx = [array]::IndexOf($leaves, $(if ($show.Count) { $show[-1] } else { '' }))
+    [pscustomobject]@{ Zone = $zone; Key = $k; Name = $n; Show = @($show); How = $how; Leaves = $leaves; Index = $idx; Here = $here }
+}
+function Get-VarTitle($vs) {
+    $no = if ($vs.Index -ge 0 -and $vs.Leaves.Count -gt 1) { "$($vs.Index + 1)/$($vs.Leaves.Count)" } else { '' }
+    switch ($vs.How) {
+        'auto' { if ($vs.Show.Count -eq 1 -or $VarFloors -contains $vs.Zone.ToUpper()) { "지도 버전 $no · 자동 인식" } else { "후보 $($vs.Show.Count)개로 좁힘 · 확인 중" } }
+        'hand' { "지도 버전 $no · 직접 고름" }
+        'one'  { '지도 · 버전이 1가지인 지역' }
+        'wait' { '지도 버전 확인 중… 조금 걸어가면 정해져요' }
+        'none' { "지도 버전을 아직 몰라요 · $(KL 'var')로 고르기" }
+        default { "지도 버전 $($vs.Leaves.Count)가지" }
+    }
+}
+# 다음 버전으로 (자동 → 1 → 2 … → 자동)
+function Step-VarPick { $zv = Get-ZoneView; $vs = Get-VarState $zv.MapId; if (-not $vs -or -not $vs.Here -or $vs.Leaves.Count -lt 2) { return }; $i = -1; if ($vs.How -eq 'hand') { $i = [array]::IndexOf($vs.Leaves, $vs.Name) }; $i++; if ($i -ge $vs.Leaves.Count) { Set-VarPick $vs '' } else { Set-VarPick $vs $vs.Leaves[$i] } }
+function Set-VarPick($vs, [string]$n) {
+    if ($n) { $script:Cfg.MapPick[$vs.Key] = "m:$n" } else { $script:Cfg.MapPick.Remove($vs.Key) }
+    while ($script:Cfg.MapPick.Count -gt 60) { $script:Cfg.MapPick.Remove(@($script:Cfg.MapPick.Keys)[0]) }
+}
+function Get-VarSkin([string]$zone, [string]$n, [int]$size, [bool]$solid) {
+    $k = "$zone|$n|$size|$solid"; if ($script:VarImg.ContainsKey($k)) { return $script:VarImg[$k] }
+    $ms = New-Object IO.MemoryStream(, [byte[]](Get-VarBytes $zone)[$n]); $b = New-Object Drawing.Bitmap $ms; $o = [P2Map]::Skin($b, $size, $solid); $b.Dispose(); $ms.Dispose()
+    if ($script:VarImg.Count -gt 60) { $script:VarImg.Clear() }; $script:VarImg[$k] = $o; $o
+}
+# 버전 그림들을 한 장으로. 여러 개면 번호를 붙여 나란히
+function Draw-Variants($vs, [int]$W, [bool]$overlay) {
+    $c = $vs.Show.Count; $cols = if ($c -le 1) { 1 } elseif ($c -le 4) { 2 } else { 3 }; $cell = [int][Math]::Floor($W / $cols); $rows = [int][Math]::Ceiling($c / $cols)
+    $bmp = New-Object Drawing.Bitmap($W, ($rows * $cell), [Drawing.Imaging.PixelFormat]::Format32bppArgb); $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAlias
+    if ($overlay) { $g.Clear([Drawing.Color]::Transparent) } else { $g.Clear([Drawing.Color]::FromArgb(255, 18, 15, 12)) }
+    $ft = New-Object Drawing.Font('Malgun Gothic', 10, [Drawing.FontStyle]::Bold)
+    for ($i = 0; $i -lt $c; $i++) {
+        $x = ($i % $cols) * $cell; $y = [int][Math]::Floor($i / $cols) * $cell; $n = $vs.Show[$i]
+        $g.DrawImage((Get-VarSkin $vs.Zone $n $cell (-not $overlay)), $x, $y, $cell, $cell)
+        if ($c -gt 1) { $lb = if ($VarFloors -contains $vs.Zone.ToUpper() -and $vs.Name) { "$($i + 1)번째 층" } else { "$($i + 1)" }; Draw-Label $g $lb $ft ($x + 8) ($y + 6) ([Drawing.Color]::FromArgb(255, 242, 201, 76)) }
+        if ($vs.Here -and $script:ML -and $script:ML.Key -eq $vs.Key -and $vs.How -eq 'auto' -and $c -eq 1) {
+            $me = $script:ML.Me($n)
+            if ($me) { $px = $x + $me[0] * $cell / 600; $py = $y + $me[1] * $cell / 600
+                if ($px -gt $x -and $py -gt $y -and $px -lt $x + $cell -and $py -lt $y + $cell) {
+                    $b1 = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(70, 80, 220, 255)); $g.FillEllipse($b1, [float]($px - 13), [float]($py - 13), 26, 26); $b1.Dispose()
+                    $b2 = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 80, 220, 255)); $g.FillEllipse($b2, [float]($px - 5), [float]($py - 5), 10, 10); $b2.Dispose(); $p2 = New-Object Drawing.Pen([Drawing.Color]::Black, 1.5); $g.DrawEllipse($p2, [float]($px - 5), [float]($py - 5), 10, 10); $p2.Dispose() } }
+        }
+    }
+    $ft.Dispose(); $g.Dispose(); $bmp
+}
+# 150ms마다: 화면 인식 작업에 지금 지역을 알려 주고, 결과가 바뀌면 다시 그림
+function Step-MapVar {
+    if (-not $script:ML -or -not $script:Area) { return }
+    $zone = $script:Area.Id; $k = "$zone|$($script:AreaSeed)"
+    if ($k -ne $script:MLKey) {
+        $script:MLKey = $k; $script:MLDec = ''; $script:ML.Fresh = [bool]$script:AreaLive
+        if ($script:MV.ContainsKey($zone.ToUpper()) -and $script:AreaSeed) { $by = Get-VarBytes $zone; $nm = [string[]]@($by.Keys | Sort-Object); $dt = New-Object 'byte[][]' $nm.Count; for ($i = 0; $i -lt $nm.Count; $i++) { $dt[$i] = $by[$nm[$i]] }; $script:ML.SetZone($k, $nm, $dt) } else { $script:ML.SetZone($k, [string[]]@(), (New-Object 'byte[][]' 0)) }
+    }
+    $on = [bool]$script:Cfg.Overlay -and $script:Cfg.MapAuto -and $script:GamePids.Count -gt 0 -and ($script:GamePids -contains [P2Clip]::ForegroundPid()) -and $script:MV.ContainsKey($zone.ToUpper())
+    $gs = if ($on) { Get-GameScreen } else { $null }
+    if ($gs) { $own = @(foreach ($o in $script:Ov, $script:BOv, $script:PcOv) { if ($o -and $o.Visible) { $o.Shown } }); $b = $gs.Bounds; $script:ML.Screen($true, $b.X, $b.Y, $b.Width, $b.Height, [Drawing.Rectangle[]]$own) } else { $script:ML.Screen($false, 0, 0, 1920, 1080, $null) }
+    $d = [string]$script:ML.Decided
+    if ($d -ne $script:MLDec) {
+        $script:MLDec = $d; if ($d -and @(Get-VarLeaves $zone) -contains $d -and -not ([string]$script:Cfg.MapPick[$k] -like 'm:*')) { $script:Cfg.MapPick[$k] = "a:$d"; while ($script:Cfg.MapPick.Count -gt 60) { $script:Cfg.MapPick.Remove(@($script:Cfg.MapPick.Keys)[0]) }; Save-Cfg }
+        Update-Overlay -Force; if ($script:Cfg.Tab -eq 'act') { Update-View }
+    } elseif ($script:ML.Ver -ne $script:MLVer) { $script:MLVer = $script:ML.Ver; Update-Overlay }
+}
+function Render-VarBox($vs) {
+    $pc = { param($b) $ms = New-Object IO.MemoryStream; $b.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $r = [Convert]::ToBase64String($ms.ToArray()); $ms.Dispose(); $r }
+    $big = Draw-Variants $vs 620 $false; $h = "<div class=""vt"">$(Esc (Get-VarTitle $vs))</div><div class=""mapbox""><img src=""data:image/png;base64,$(& $pc $big)"" alt=""""></div>"; $big.Dispose()
+    if ($vs.Leaves.Count -gt 1) {
+        $h += '<div class="vths">'
+        if ($vs.Here) { $c = if ($vs.How -ne 'hand') { ' on' } else { '' }; $h += "<a class=""btn vauto$c"" href=""javascript:go('app://mv/auto')"">자동</a>" }
+        for ($i = 0; $i -lt $vs.Leaves.Count; $i++) { $n = $vs.Leaves[$i]; $c = if ($vs.Name -eq $n) { ' on' } else { '' }; $im = "<img src=""data:image/png;base64,$(& $pc (Get-VarSkin $vs.Zone $n 110 $true))"">"; $h += if ($vs.Here) { "<a class=""vth$c"" href=""javascript:go('app://mv/pick:$n')"">$im<b>$($i + 1)</b></a>" } else { "<span class=""vth"">$im<b>$($i + 1)</b></span>" } }
+        $h += '</div>'
+    }
+    $nt = $VarNote[$vs.Zone.ToUpper()]; if ($nt) { $nt = "<br><b>이 지역</b> $(Esc $nt)" }
+    $h + "<div class=""sub"">보라 네모 = 입구 · 점 찍힌 네모 = 가야 할 곳 · 노랑/초록 네모 = 둘 중 한 곳 · 금색 해골 = 보스 · 은색 해골 = 안 잡아도 되는 보스 · 주황 문 = 다른 지역 · 하늘색 점 = 내 위치(대략)$nt<br>같은 버전이라도 작은 바위나 길은 조금 다를 수 있어요. 그림: Exile-UI (MIT)</div>"
+}
 # 지금 보여줄 단계 · 지도 지역 · 다음 목적지
 function Get-ZoneView {
     $ch = Get-GuideChapter
@@ -1599,14 +1719,16 @@ function Render-ZoneGuide {
     $tips = ''
     foreach ($nt in $ch.Notes) { if ($nt.Kind -notin 'tip', 'info') { continue }; $v = ''; if ($nt.Ver) { $v = " <span class=""zver"">$(Esc $nt.Ver)</span>" }; $tips += "<li>$(Format-P2W $nt.Body)$v</li>" }
     if ($tips) { $body += "<div class=""zh"">공략 팁</div><ul class=""ztips"">$tips</ul>" }
-    # 지도
-    $png = Get-MapPng $zv.MapId $zv.Hi
+    # 지도: 버전 그림이 있으면 그것을, 없으면 POE2WAY 예시 지도
+    $vs = Get-VarState $zv.MapId; $png = $null
+    if (-not $vs) { $png = Get-MapPng $zv.MapId $zv.Hi }
     $xf = Get-MapXf $zv.MapId
     $mapHtml = ''
-    if ($png) {
+    if ($vs) { try { $mapHtml = Render-VarBox $vs } catch { $mapHtml = '<div class="empty">지도 버전 그림을 그리지 못했어요.</div>' } }
+    elseif ($png) {
         $tb = "<div class=""mtool""><a class=""btn"" href=""javascript:go('app://mapxf/fx')"">좌우 반전</a><a class=""btn"" href=""javascript:go('app://mapxf/fy')"">상하 반전</a><a class=""btn"" href=""javascript:go('app://mapxf/rl')"">↺ 90°</a><a class=""btn"" href=""javascript:go('app://mapxf/rr')"">↻ 90°</a>"
         if ($xf.Key -ne '0,0,0') { $tb += "<a class=""btn"" href=""javascript:go('app://mapxf/reset')"">초기화</a>" }
-        $tb += "<span class=""sub"" style=""margin-left:6px"">게임 지형과 방향이 다르면 돌려 맞추세요. 지역마다 기억해요.</span></div>"
+        $tb += "<span class=""sub"" style=""margin-left:6px"">이 지역은 버전 자료가 아직 없어서 예시 지도 1장만 있어요. 실제 지형과 다를 수 있어요.</span></div>"
         $mapHtml = "<div class=""mapbox""><img src=""data:image/png;base64,$png"" alt=""""></div>$tb"
     } elseif ($script:NoMap.ContainsKey($zv.MapId)) { $mapHtml = '<div class="empty">이 지역은 POE2WAY 지도가 없어요.</div>' }
     else { $mapHtml = '<div class="empty">지도를 받는 중이에요…</div>' }
@@ -1645,7 +1767,8 @@ public class P2Overlay : Form {
     public P2Overlay() { FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; TopMost = true; }
     protected override CreateParams CreateParams { get { CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8000000 | 0x8; return cp; } }
     protected override bool ShowWithoutActivation { get { return true; } }
-    public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) {
+    public Rectangle Shown;
+    public void SetBitmap(Bitmap bmp, byte opacity, int x, int y) { Shown = new Rectangle(x, y, bmp.Width, bmp.Height);
         IntPtr sdc = GetDC(IntPtr.Zero), mdc = CreateCompatibleDC(sdc), hb = IntPtr.Zero, old = IntPtr.Zero;
         try {
             hb = bmp.GetHbitmap(Color.FromArgb(0)); old = SelectObject(mdc, hb);
@@ -1662,7 +1785,7 @@ public class P2Overlay : Form {
     public void TestHotkeyId(int id) { Message m = Message.Create(Handle, 0x0312, (IntPtr)id, IntPtr.Zero); WndProc(ref m); }
     public int[] Hits = new int[16]; public int FailMask = 0;
     protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { int id = (int)m.WParam; if (id >= 0 && id < 16) Hits[id]++; if (id == 14) FailMask = (int)m.LParam.ToInt64(); if (id == 8) PriceHits++; else if (id == 7) HotkeyHits++; } base.WndProc(ref m); }
-    protected override void OnHandleDestroyed(EventArgs e) { for (int i = 6; i < 14; i++) UnregisterHotKey(Handle, i); base.OnHandleDestroyed(e); }
+    protected override void OnHandleDestroyed(EventArgs e) { for (int i = 5; i < 14; i++) UnregisterHotKey(Handle, i); base.OnHandleDestroyed(e); }
 }
 '@
 function Init-Overlay {
@@ -1725,7 +1848,8 @@ function Draw-Rich($g, [string]$text, $font, [float]$x, [float]$y, [float]$w, [b
 }
 function Draw-OverlayBitmap($zv, [int]$W, [bool]$withText) {
     $md = $null; if ($zv.MapId) { $md = Get-MapData $zv.MapId }
-    if (-not $md -and -not ($withText -and $zv.Ch)) { return $null }
+    $vs = Get-VarState $zv.MapId; if ($vs) { $md = $null }
+    if (-not $md -and -not $vs -and -not ($withText -and $zv.Ch)) { return $null }
     $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
     $fT = New-Object Drawing.Font('Malgun Gothic', 11.5, [Drawing.FontStyle]::Bold); $fB = New-Object Drawing.Font('Malgun Gothic', 9.5)
     $pad = 10; $headH = 0; $purpose = ''
@@ -1742,6 +1866,7 @@ function Draw-OverlayBitmap($zv, [int]$W, [bool]$withText) {
     if ($preview -and $headH -gt 0) { $headH += $fB.GetHeight($tg) + 2 }
     $mapBmp = $null; $mapH = 0
     if ($md) { $mapBmp = Draw-Map $md $W 0 (Get-MapXf $zv.MapId) $zv.Hi $true; $mapH = $mapBmp.Height }
+    if ($vs) { $mapBmp = Draw-Variants $vs $W $true; $mapH = $mapBmp.Height + 22 }
     $tg.Dispose(); $tmp.Dispose()
     $H = [int][Math]::Ceiling($headH + $mapH); if ($H -lt 20) { $H = 20 }
     $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -1767,6 +1892,8 @@ function Draw-OverlayBitmap($zv, [int]$W, [bool]$withText) {
         }
         if ($preview) { $pb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 150, 140, 125)); $g.DrawString('미리보기 · 게임이 꺼져 있어요', $fB, $pb, $pad, $y + 2); $pb.Dispose() }
     }
+    if ($vs) { $cb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 140, 215, 255)); if ($vs.How -in 'none', 'wait') { $cb.Dispose(); $cb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 255, 190, 110)) }; $g.DrawString((Get-VarTitle $vs), $fB, $cb, $pad, [int]$headH + 4); $cb.Dispose(); $headH += 22 }
+    elseif ($mapBmp) { $cb = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 170, 158, 138)); $g.DrawString('예시 지도 (실제와 다를 수 있음)', $fB, $cb, $pad, [int]$headH + 2); $cb.Dispose() }
     if ($mapBmp) { $g.DrawImage($mapBmp, 0, [int]$headH, $mapBmp.Width, $mapBmp.Height); $mapBmp.Dispose() }
     $fT.Dispose(); $fB.Dispose(); $g.Dispose()
     $bmp
@@ -1880,10 +2007,10 @@ function Update-Overlay([switch]$Force) {
     try {
         $want = [bool]$script:Cfg.Overlay -and -not $script:OvHidden
         $gs = $null; if ($want) { $gs = Get-GameScreen; if (-not $gs) { $want = $false } }
-        $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.Ch -and -not (Get-MapData $zv.MapId)) { $want = $false } }
+        $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.Ch -and -not (Get-VarState $zv.MapId) -and -not (Get-MapData $zv.MapId)) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $hasMap = [bool](Get-MapData $zv.MapId)
+        $vs = Get-VarState $zv.MapId; $hasMap = if ($vs) { $mv = ""; if ($vs.Here -and $script:ML -and $script:ML.Key -eq $vs.Key -and $vs.How -eq "auto") { $mv = $script:ML.Ver }; "$($vs.Show -join ',')|$($vs.How)|$mv" } else { [bool](Get-MapData $zv.MapId) }
         $key = "$($zv.MapId)|$((Get-MapXf $zv.MapId).Key)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvText)|$($gs.Bounds)|$hasMap"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $bmp = Draw-OverlayBitmap $zv $W ([bool]$script:Cfg.OvText)
@@ -2324,6 +2451,7 @@ function Render-Loot {
 $KeyDefs = [ordered]@{
     price = @{ Id = 8;  Name = '시세 확인';                 Def = 'F2' }
     map   = @{ Id = 9;  Name = '게임 위 지도 켜기/끄기';     Def = 'F3' }
+    var   = @{ Id = 5;  Name = '지도 버전 직접 고르기 (누를 때마다 다음)'; Def = 'F7' }
     build = @{ Id = 6;  Name = '게임 위 빌드 가이드 켜기/끄기'; Def = 'F6' }
     pop   = @{ Id = 12; Name = '게임 위 시세 창 켜기/끄기';  Def = 'Ctrl+Shift+P' }
     up    = @{ Id = 10; Name = '게임 위 창 밝게';            Def = 'Ctrl+Shift+Up' }
@@ -2361,7 +2489,7 @@ $script:KeyFail = @{}
 function Reset-Hotkeys {
     if (-not $script:Ov) { return }
     if ($script:HelperUp) { $script:KeyFail = @{}; $script:HelperFail = -1; Write-HelperCfg; return }
-    foreach ($i in 6..13) { $script:Ov.UnregisterKeyId($i) }
+    foreach ($i in 5..13) { $script:Ov.UnregisterKeyId($i) }
     $script:F2On = $false; $script:OvKeysOn = $false; $script:KeyFail = @{}
     $k = Parse-Key (Get-Key 'hide'); $script:OvKeyOk = $script:Ov.RegisterKeyId(7, $k.Mods, $k.Vk); if (-not $script:OvKeyOk) { $script:KeyFail['hide'] = 1 }
 }
@@ -2400,7 +2528,7 @@ function Step-Helper {
     if ($script:Ov.Hits[15] -ne $script:HelperBeat) { $script:HelperBeat = $script:Ov.Hits[15]; $script:HelperAt = Get-Date }
     $up = [bool]($script:HelperAt -and ((Get-Date) - $script:HelperAt).TotalSeconds -lt 5)
     if ($up -and -not $script:HelperUp) {
-        foreach ($i in 6..13) { $script:Ov.UnregisterKeyId($i) }
+        foreach ($i in 5..13) { $script:Ov.UnregisterKeyId($i) }
         $script:F2On = $false; $script:OvKeysOn = $false; $script:F2Fail = $false; $script:KeyFail = @{}; $script:HelperUp = $true; $script:HelperStart = $null; $script:HelperMsg = ''
     } elseif (-not $up -and $script:HelperUp) { $script:HelperUp = $false; Reset-Hotkeys }
     if ($script:HelperStart -and ((Get-Date) - $script:HelperStart).TotalSeconds -gt 20) { $script:HelperStart = $null; $script:HelperMsg = '단축키 도우미가 켜지지 않았어요. 다시 눌러 주세요.' }
@@ -2435,14 +2563,15 @@ function Update-F2Key {
     # 지도 오버레이: F3 켜기/끄기, Ctrl+Shift+↑/↓ 밝기 (게임 화면이 앞에 있을 때만)
     if ($game -and -not $script:OvKeysOn) {
         $allOk = $true
-        foreach ($n in 'map', 'up', 'down', 'pop', 'build') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
+        foreach ($n in 'map', 'up', 'down', 'pop', 'build', 'var') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
         $script:OvKeysOn = $true; $script:OvKeysFail = -not $allOk
-    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
+    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 5, 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
 }
-$script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0, 0)
+$script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0, 0, 0)
 function Poll-OvKeys {
     if (-not $script:Ov) { return }
     $h = $script:Ov.Hits
+    if ($h[5] -ne $script:OvKeyHits[5]) { $script:OvKeyHits[5] = $h[5]; Step-VarPick; $script:Cfg.Overlay = $true; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[6] -ne $script:OvKeyHits[4]) { $script:OvKeyHits[4] = $h[6]; $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '지도 켜짐' } else { '' }); Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[12] -ne $script:OvKeyHits[3]) { $script:OvKeyHits[3] = $h[12]; $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } elseif ($script:PC) { Show-PricePopup }; Save-Cfg; Update-View }
@@ -2657,7 +2786,7 @@ if ($script:P2WSearch.Count) { $script:Guide = Get-GuideData $script:Cfg.Target 
 
 # ---------------------------------------------------------------- 빌드 탭
 
-$SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '스왑 무기'; 'Weapon 2 Swap' = '스왑 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트' }
+$SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '스왑 무기'; 'Weapon 2 Swap' = '스왑 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트'; 'Offhand2' = '스왑 보조'; 'Weapon2' = '스왑 무기' }
 $SlotOrder = @('Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Belt', 'Ring 1', 'Ring 2', 'Ring 3', 'Weapon 1 Swap', 'Weapon 2 Swap')
 
 function Test-PobFilled($p) { $p -and ($p.Skills.Count -or $p.Items.Count -or $p.Nodes.Count) }
@@ -3501,6 +3630,22 @@ if ($Test) {
     "log: $($script:Cfg.LogPath)"; "char: $($script:Char.Name) $($script:Char.Class) Lv$($script:Char.Level)"; "area: $($script:Area.Id) $($script:Area.Name) Lv$($script:AreaLevel)"; "visits: $($script:Visits.Count)"
     Set-Content -LiteralPath (Join-Path $TestOut 'context.txt') -Value (Get-GameContext) -Encoding UTF8
     if ($env:PANEL_LOOTDEMO) { $now = Get-Date; foreach ($d in @(@('신성한 오브', 'currency', 2, 1.0, 'divine', 'divine'), @('엑잘티드 오브', 'currency', 14, 0.004, 'divine', 'exalted'), @('고통의 멍에', 'unique', 1, 35, 'exalted', ''), @('재앙 고리 (자수정 반지)', 'rare', 1, $null, '', ''))) { [void]$script:Loot.Add([pscustomobject]@{ T = $now.AddMinutes(-[int](Get-Random -Maximum 90)); Name = $d[0]; Rarity = $d[1]; Qty = $d[2]; Amt = $d[3]; Cur = $d[4]; CurId = $d[5] }) } }
+    if ($env:PANEL_VARTEST) {
+        Init-MapVar; "variant zones $($script:MV.Count) live=$([bool]$script:ML)"
+        if ($env:PANEL_VARTEST -like 'feed:*') {
+            $null, $zn, $dir, $a0, $a1 = $env:PANEL_VARTEST -split '[:|]', 5; $script:Cfg.Tab = 'build'; $script:Cfg.MapPick = @{}; $script:Area = Get-AreaInfo $zn; $script:AreaSeed = '7'; $script:AreaLive = $true; Step-MapVar; $vs = Get-VarState $zn; "before: $($vs.How) $(Get-VarTitle $vs)"
+            foreach ($q in Get-ChildItem (Join-Path $env:PANEL_VARDIR $dir) -Filter *.png | Sort-Object Name | Where-Object { $_.BaseName -ge $a0 -and $_.BaseName -le $a1 }) { $b = New-Object Drawing.Bitmap $q.FullName; [void]$script:ML.Feed($b, $false); $b.Dispose(); Step-MapVar }
+            $vs = Get-VarState $zn; "after: $($vs.How) $(Get-VarTitle $vs) pick=$($script:Cfg.MapPick["$zn|7"]) me=$($script:ML.Me($vs.Name) -join ',')"
+            $env:PANEL_OVTEST = '1'; $sw = [Diagnostics.Stopwatch]::StartNew(); $b = Draw-OverlayBitmap (Get-ZoneView) 420 $true; "draw $($sw.ElapsedMilliseconds)ms"; $sw.Restart(); $b2 = Draw-OverlayBitmap (Get-ZoneView) 420 $true; "draw again $($sw.ElapsedMilliseconds)ms"; $b2.Dispose(); $b.Save((Join-Path $TestOut 'var_feed.png')); $b.Dispose()
+            1..4 | ForEach-Object { Step-VarPick; $vs = Get-VarState $zn; "F7 x$($_): $($vs.How) $(Get-VarTitle $vs)" }; return
+        }
+        foreach ($case in ($env:PANEL_VARTEST -split ';')) {   # 지역=이름
+            $zn, $pk = $case -split '='; $script:Area = Get-AreaInfo $zn; $script:AreaSeed = '7'; $script:Cfg.MapPick = @{}; if ($pk) { $script:Cfg.MapPick["$zn|7"] = $pk }; $script:GuidePick = -1
+            $env:PANEL_OVTEST = '1'; $zv = Get-ZoneView; $vs = Get-VarState $zv.MapId; $b = Draw-OverlayBitmap $zv 420 $true; $b.Save((Join-Path $TestOut "var_$($zn)_$(($pk -replace '\W', '')).png")); "$zn map=$($zv.MapId) how=$($vs.How) show=$($vs.Show -join ',') of $($vs.Leaves.Count) | $(Get-VarTitle $vs) | $($b.Width)x$($b.Height)"; $b.Dispose(); $env:PANEL_OVTEST = $null
+            $script:Cfg.Tab = 'act'; [IO.File]::WriteAllText((Join-Path $TestOut "panel_var_$zn.html"), (Render-Page), [Text.Encoding]::UTF8)
+        }
+        return
+    }
     if ($env:PANEL_BOVTEST) { $env:PANEL_OVTEST = '1'; $bb = Draw-BuildBitmap ([int]$script:Cfg.BOvSize) 918; $bb.Save((Join-Path $TestOut 'overlay_build.png')); "build overlay $($bb.Width)x$($bb.Height)"; $bb.Dispose(); $env:PANEL_OVTEST = $null }
     $tabs = @('act', 'build', 'tree', 'chat', 'settings', 'loot'); if ($TestMyPob) { $tabs += 'cmp' }
     foreach ($tab in $tabs) {
@@ -3677,6 +3822,7 @@ $cmdTimer.Add_Tick({
                     if (Test-Path -LiteralPath $bat) { Start-Process -FilePath $bat -WorkingDirectory (Split-Path -Parent $bat); $form.Close() }
                 }
                 'helper' { Start-Helper }
+                'mv'     { $vs = Get-VarState (Get-ZoneView).MapId; if ($vs -and $vs.Here) { if ($arg -eq 'auto') { Set-VarPick $vs '' } elseif ($arg -like 'pick:*' -and $vs.Leaves -contains $arg.Substring(5)) { Set-VarPick $vs $arg.Substring(5) } } }
                 'bov'    {
                     if ($arg -eq 'toggle') { $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false }
                     elseif ($arg -like 'pos:*') { $script:Cfg.BOvPos = $arg.Substring(4) }
@@ -3751,10 +3897,11 @@ $ovTimer.Add_Tick({
     try { if ($script:Ov -and $script:Ov.HotkeyHits -ne $script:OvHits) { $script:OvHits = $script:Ov.HotkeyHits; $script:OvHidden = -not $script:OvHidden; Update-Overlay -Force } } catch {}
     try { if (Poll-Price) { Update-View } } catch {}
     try { Poll-OvKeys } catch {}
+    try { Step-MapVar } catch {}
 })
 
 $form.Add_FormClosing({
-    $timer.Stop(); $askTimer.Stop(); $ovTimer.Stop(); if ($script:AskProc) { try { $script:AskProc.Kill() } catch {} }
+    $timer.Stop(); $askTimer.Stop(); $ovTimer.Stop(); if ($script:ML) { $script:ML.Stop() }; if ($script:AskProc) { try { $script:AskProc.Kill() } catch {} }
     if ($script:Ov) { try { $script:Ov.Close(); $script:Ov.Dispose() } catch {} }
     if ($script:PcOv) { try { $script:PcOv.Close(); $script:PcOv.Dispose() } catch {} }
     if ($script:Http) { try { $script:Http.Dispose() } catch {} }
@@ -3764,7 +3911,7 @@ $form.Add_FormClosing({
     Save-Cfg
 })
 
-$form.Add_Shown({ Initialize-Log; Init-Overlay; Update-View; $timer.Start(); $ovTimer.Start(); Update-Overlay -Force })
+$form.Add_Shown({ Init-MapVar; Initialize-Log; Init-Overlay; if ($script:ML -and -not $Test) { $script:ML.Start() }; Update-View; $timer.Start(); $ovTimer.Start(); Update-Overlay -Force })
 
 if ($SelfTestLog) {
     # 개발용: 화면의 링크/버튼을 실제 클릭처럼 눌러 보고(click 이벤트) 상태를 기록

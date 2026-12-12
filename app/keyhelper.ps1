@@ -39,7 +39,7 @@ public class KeyHelper : NativeWindow {
         IntPtr h = new IntPtr(long.Parse(w.Groups[1].Value)); uint owner; GetWindowThreadProcessId(h, out owner); target = owner == panelPid ? h : IntPtr.Zero;
         foreach (Match m in Regex.Matches(s, @"key=(\d{1,2}),(\d{1,5}),(\d{1,3})")) {
             K k = new K(); k.Id = int.Parse(m.Groups[1].Value); k.Mods = int.Parse(m.Groups[2].Value); k.Vk = int.Parse(m.Groups[3].Value);
-            if (k.Id >= 6 && k.Id <= 13) keys.Add(k);
+            if (k.Id >= 5 && k.Id <= 13) keys.Add(k);
         }
     }
     void Step() {
