@@ -1,4 +1,4 @@
-﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.7)
+﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.8)
 
 [받기]
 https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Download ZIP]
@@ -17,10 +17,9 @@ https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Down
 - 오늘 획득: 얻은 아이템 위에 마우스를 올리고 F4 → 오늘 번 재화를 대략 값으로 합계
 
 [게임 안 단축키] (기본값 · 오른쪽 위 ⚙ 설정에서 원하는 키로 바꿀 수 있어요 · 게임 창이 앞에 있을 때만)
-F2 시세 확인 · F4 오늘 획득에 기록 · F3 지도 켜기/끄기 · F7 지도 버전 직접 고르기 · F8 지도 알아보기 · F6 빌드 가이드 켜기/끄기 · Ctrl+Shift+P 시세 창 켜기/끄기 · Ctrl+Shift+↑/↓ 밝기 · Ctrl+Shift+M 지도·빌드 창 잠깐 숨기기
+F2 시세 확인 · F4 오늘 획득에 기록 · F3 지도 켜기/끄기 · F7 지도 모양 직접 고르기 · F6 빌드 가이드 켜기/끄기 · Ctrl+Shift+P 시세 창 켜기/끄기 · Ctrl+Shift+↑/↓ 밝기 · Ctrl+Shift+M 지도·빌드 창 잠깐 숨기기
 
 지도 버전 그림: Exile-UI (https://github.com/Lailloken/Exile-UI, MIT License). 라이선스 전문은 app/map-variants.zip 안의 LICENSE.txt 에 있습니다.
-지도 알아보기(F8): 키를 누를 때 화면을 한 번만 읽어 지도와 맞춰 봅니다. 저장하거나 어디로 보내지 않습니다.
 
 [업데이트]
 POEEUNE.bat 으로 켤 때마다 새 버전이 있으면 자동으로 받아요. 켜 둔 동안 새 버전이 나오면 오른쪽 위에 [새 버전 업데이트] 버튼이 떠요.
