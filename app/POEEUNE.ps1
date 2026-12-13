@@ -45,6 +45,51 @@ try {
         foreach ($p in $j.PSObject.Properties) { $script:Cfg[$p.Name] = $p.Value }
     }
 } catch {}
+$script:Splash = $null; $script:OneShow = $null; $script:OneAck = $null
+if (-not $PSBoundParameters.Count) {
+    try {
+        $oneId = [BitConverter]::ToString([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($PanelDir.ToLower()))).Replace('-', '')
+        $script:OneShow = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, "Local\POEEUNE_show_$oneId")
+        $script:OneAck = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, "Local\POEEUNE_ack_$oneId")
+        $script:OneMx = New-Object Threading.Mutex($false, "Local\POEEUNE_one_$oneId")
+        $mine = $false; try { $mine = $script:OneMx.WaitOne(0) } catch { $mine = $true }   # 먼저 켠 것이 갑자기 꺼졌으면 예외 = 내 차례
+        if (-not $mine) {
+            [void]$script:OneAck.Reset(); [void]$script:OneShow.Set(); $one0 = Get-Date
+            while (-not $mine -and ((Get-Date) - $one0).TotalSeconds -lt 25) {   # 25초 동안 대답이 없으면 멈춘 것으로 보고 새로 켬
+                if ($script:OneAck.WaitOne(0)) { exit }
+                try { $mine = $script:OneMx.WaitOne(200) } catch { $mine = $true }
+            }
+        }
+        [void]$script:OneShow.Reset()
+    } catch {}
+    try {
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $spScr = [Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | Select-Object -First 1; if (-not $spScr) { $spScr = [Windows.Forms.Screen]::PrimaryScreen }
+        if ($null -ne $script:Cfg.X -and $null -ne $script:Cfg.Y) { $spScr = [Windows.Forms.Screen]::FromPoint((New-Object Drawing.Point(([int]$script:Cfg.X + 60), ([int]$script:Cfg.Y + 60)))) }
+        # 안내창은 따로 돌림: 같이 돌리면 본 창이 안내창에 딸린 창이 되어, 안내창을 닫을 때 본 창까지 닫힘
+        if (-not ('P2Splash' -as [type])) { Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing @"
+using System; using System.Drawing; using System.Threading; using System.Windows.Forms;
+public class P2Splash {
+    Form f; readonly ManualResetEvent ready = new ManualResetEvent(false);
+    public double Opacity = 1;
+    public void Start(string text, Rectangle r) {
+        Thread t = new Thread(delegate() {
+            try {
+                f = new Form(); f.FormBorderStyle = FormBorderStyle.None; f.StartPosition = FormStartPosition.Manual; f.ShowInTaskbar = false; f.TopMost = true; f.BackColor = Color.FromArgb(28, 24, 20); f.Bounds = r; f.Opacity = Opacity;
+                Label l = new Label(); l.Dock = DockStyle.Fill; l.TextAlign = ContentAlignment.MiddleCenter; l.ForeColor = Color.FromArgb(250, 204, 21); l.Font = new Font("Malgun Gothic", 13, FontStyle.Bold); l.Text = text; f.Controls.Add(l);
+                f.Shown += delegate { ready.Set(); };
+                Application.Run(f);
+            } catch { } finally { ready.Set(); }
+        });
+        t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
+    }
+    public void Stop() { ready.WaitOne(3000); try { if (f != null && f.IsHandleCreated) f.BeginInvoke((MethodInvoker)delegate { f.Close(); }); } catch { } }
+}
+"@ }
+        $sa = $spScr.WorkingArea; $sp = New-Object P2Splash
+        $sp.Start('POEEUNE 켜는 중…', (New-Object Drawing.Rectangle(($sa.Left + [int](($sa.Width - 340) / 2)), ($sa.Top + [int](($sa.Height - 90) / 2)), 340, 90))); $script:Splash = $sp
+    } catch {}
+}
 $script:Cfg.Checks = @($script:Cfg.Checks)
 $as = @{}; if ($script:Cfg.AutoSeen -is [hashtable]) { $as = $script:Cfg.AutoSeen } elseif ($script:Cfg.AutoSeen) { foreach ($p in $script:Cfg.AutoSeen.PSObject.Properties) { $as[$p.Name] = 1 } }; $script:Cfg.AutoSeen = $as
 if ($script:Cfg.Tab -eq 'settings') { $script:Cfg.Tab = 'act' }
@@ -581,7 +626,10 @@ function Tr-Gem([string]$id) {
     if ($id -match 'SkillGemSummonBeast$') { return '반려수 (길들인 야수)' } elseif ($id -match 'SkillGemSkeletalWarriorWeaponSkill$') { return '해골 전사' }
     if ($id -match 'SkillGemPlayerDefault(\w+)$') { $dk = @{ Unarmed = '기본 공격 (맨손)'; Quarterstaff = '기본 공격 (육척봉)'; '1HSword' = '기본 공격 (한손 검)'; SwordShield = '기본 공격 (한손 검)'; SwordSword = '기본 공격 (쌍검)'; '2HSword' = '기본 공격 (양손 검)'; '1HMace' = '기본 공격 (한손 철퇴)'; MaceMace = '기본 공격 (쌍철퇴)'; '2HMace' = '기본 공격 (양손 철퇴)'; Spear = '기본 공격 (창)'; SpearOffHand = '기본 공격 (창)'; Bow = '활 사격'; Crossbow = '석궁 사격' }[$Matches[1]]; if ($dk) { return $dk } }
     if ($id -match 'SkillGemParrySwordTwoHand$') { return '흘려보내기 (양손 검)' }
-    if ($script:Ko) { $seg = ($id -split '/')[-1]; if ($script:Ko['ids'].ContainsKey($seg)) { return [string]$script:Ko['ids'][$seg] } }
+    $seg = ($id -split '/')[-1]
+    if ($script:Ko -and $script:Ko['ids'].ContainsKey($seg)) { $k = [string]$script:Ko['ids'][$seg]; if ($k -match '[가-힣]') { return $k } }
+    # 번호와 실제 이름이 다른 젬 (예: WeaponmasterTriggeredBladePillar = 검은 근위대의 칼날) → 빌드자료.zip의 gid
+    if ((Load-BuildData) -and $script:BD.ContainsKey('gid') -and $script:BD['gid'].ContainsKey($seg)) { return [string]$script:BD['gid'][$seg] }
     Tr (ConvertFrom-GemId $id)
 }
 function Tr-Node([string]$id, [string]$en) {
@@ -2756,6 +2804,25 @@ public static class P2Adm {
     }
 }
 "@ }
+# 관리자 허용 창([예]/[아니요])은 답할 때까지 부른 쪽을 멈추게 함 → 패널이 안 멈추게 따로 부름
+if (-not ('P2Run' -as [type])) { Add-Type @"
+using System; using System.Diagnostics; using System.Threading;
+public class P2Run {
+    public volatile bool Done; public volatile string Err = "";
+    public P2Run(string file, string args, string verb, IntPtr owner) {
+        Thread t = new Thread(delegate() {
+            try {
+                ProcessStartInfo p = new ProcessStartInfo(file, args); p.UseShellExecute = true; p.Verb = verb; p.WindowStyle = ProcessWindowStyle.Hidden;
+                if (owner != IntPtr.Zero) { p.ErrorDialog = true; p.ErrorDialogParentHandle = owner; }
+                using (Process x = Process.Start(p)) { }
+            } catch (Exception e) { Err = e.Message; if (Err == "") Err = "?"; }
+            Done = true;
+        });
+        t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
+    }
+}
+"@ }
+$script:HelperRun = $null; $script:HelperRedraw = $false
 $script:SelfElev = [P2Adm]::IsElevated([uint32]$PID); $script:GameElev = $false
 $HelperFile = Join-Path $PanelDir 'keyhelper.ps1'; $HelperCfg = Join-Path $DataDir 'keyhelper.txt'
 $script:HelperEvt = $null; $script:HelperBeat = 0; $script:HelperAt = $null; $script:HelperUp = $false; $script:HelperTried = $false; $script:HelperStart = $null; $script:HelperMsg = ''; $script:HelperText = ''; $script:HelperFail = -1; $script:NeedHelper = $false
@@ -3438,18 +3505,22 @@ function Write-HelperCfg {
     try { [IO.File]::WriteAllText($HelperCfg, $s); $script:HelperText = $s } catch {}
 }
 function Start-Helper {
+    if ($script:HelperRun -or $script:HelperStart) { return }   # 이미 허용 창이 떠 있음
     $script:HelperTried = $true; $script:HelperMsg = ''
     if (-not $script:Ov -or -not (Test-Path -LiteralPath $HelperFile)) { $script:HelperMsg = '단축키 도우미 파일(keyhelper.ps1)을 찾지 못했어요.'; return }
     try {
         if (-not $script:HelperEvt) { $script:HelperEvt = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, "Local\POEEUNE_copy_$PID") }
         $script:HelperText = ''; Write-HelperCfg
-        Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$HelperFile`" -PanelPid $PID -Config `"$HelperCfg`""
-        $script:HelperStart = Get-Date; $script:Cfg.KeyHelper = $true; Save-Cfg
-    } catch { $script:HelperStart = $null; $script:Cfg.KeyHelper = $false; Save-Cfg; $script:HelperMsg = '허용하지 않아서 단축키를 켜지 못했어요. 다시 눌러서 [예]를 골라 주세요.' }
+        $script:HelperRun = New-Object P2Run('powershell.exe', "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$HelperFile`" -PanelPid $PID -Config `"$HelperCfg`"", 'runas', $form.Handle)
+    } catch { $script:HelperRun = $null; $script:HelperMsg = '단축키 도우미를 켜지 못했어요. 다시 눌러 주세요.' }
 }
 # 상태가 바뀌면 $true
 function Step-Helper {
-    $was = "$($script:NeedHelper)|$($script:HelperUp)|$($script:HelperMsg)"
+    $was = "$($script:NeedHelper)|$($script:HelperUp)|$($script:HelperMsg)|$([bool]$script:HelperRun)|$([bool]$script:HelperStart)"
+    if ($script:HelperRun -and $script:HelperRun.Done) {
+        if ($script:HelperRun.Err) { $script:Cfg.KeyHelper = $false; $script:HelperMsg = '허용하지 않아서 단축키를 켜지 못했어요. 다시 눌러서 [예]를 골라 주세요.' } else { $script:HelperStart = Get-Date; $script:Cfg.KeyHelper = $true }
+        $script:HelperRun = $null; Save-Cfg
+    }
     $script:NeedHelper = $script:GameElev -and -not $script:SelfElev
     if ($script:Ov.Hits[15] -ne $script:HelperBeat) { $script:HelperBeat = $script:Ov.Hits[15]; $script:HelperAt = Get-Date }
     $up = [bool]($script:HelperAt -and ((Get-Date) - $script:HelperAt).TotalSeconds -lt 5)
@@ -3462,12 +3533,13 @@ function Step-Helper {
         Write-HelperCfg
         if ($script:Ov.Hits[14] -ne $script:HelperFail) { $script:HelperFail = $script:Ov.Hits[14]; $script:KeyFail = @{}; foreach ($n in $KeyDefs.Keys) { if ($script:Ov.FailMask -band (1 -shl $KeyDefs[$n].Id)) { $script:KeyFail[$n] = 1 } }; $script:F2Fail = $script:KeyFail.ContainsKey('price') }
     } elseif ($script:NeedHelper -and $script:Cfg.KeyHelper -and -not $script:HelperTried) { Start-Helper }
-    $was -ne "$($script:NeedHelper)|$($script:HelperUp)|$($script:HelperMsg)"
+    $was -ne "$($script:NeedHelper)|$($script:HelperUp)|$($script:HelperMsg)|$([bool]$script:HelperRun)|$([bool]$script:HelperStart)"
 }
 function Render-HelperBar {
     if (-not $script:Ov -and $script:OvErr) { return "<div class=""helpbar""><b>게임 위 안내 창과 단축키를 켜지 못했어요.</b> 프로그램을 껐다 켜도 그대로면 이 글을 알려 주세요: $(Esc $script:OvErr.Substring(0, [Math]::Min(160, $script:OvErr.Length)))</div>" }
     if (-not $script:NeedHelper -or $script:HelperUp) { return '' }
     $b = '<a class="btn big" href="javascript:go(''app://helper'')">단축키 켜기</a>'; if ($script:HelperStart) { $b = '<b>켜는 중…</b>' }
+    if ($script:HelperRun) { return '<div class="helpbar"><b>단축키를 켜는 중이에요.</b> 윈도우 허용 창에서 <b>[예]</b>를 눌러 주세요. 창이 안 보이면 <b>작업 표시줄에서 깜빡이는 방패 그림</b>을 눌러 주세요. 다른 기능은 지금 바로 쓸 수 있어요.</div>' }
     $m = ''; if ($script:HelperMsg) { $m = "<div class=""hm"">$(Esc $script:HelperMsg)</div>" }
     "<div class=""helpbar"">$b<b>지금은 게임 안에서 단축키가 안 먹어요.</b> 게임이 관리자 권한으로 켜져 있어서 윈도우가 막고 있어요. 버튼을 누르고 윈도우 창이 뜨면 <b>[예]</b>를 눌러 주세요.$m</div>"
 }
@@ -3536,7 +3608,7 @@ function Restore-Clip {
 function Poll-Price {
     $changed = $false
     try { Update-F2Key } catch {}
-    if ($script:HelperChanged) { $script:HelperChanged = $false; $changed = $true }
+    if ($script:HelperChanged) { $script:HelperChanged = $false; $changed = $true; $script:HelperRedraw = $true }
     if ($script:Ov -and $script:Ov.PriceHits -ne $script:F2Hits) { $script:F2Hits = $script:Ov.PriceHits; $script:LootNext = $null; try { On-F2 } catch {} }
     if ($script:Ov -and $script:Ov.Hits[13] -ne $script:LootHits) { $script:LootHits = $script:Ov.Hits[13]; $script:LootNext = Get-Date; try { On-F2 } catch {} }
     if ($script:Cfg.PriceOn) {
@@ -5027,7 +5099,9 @@ $ovTimer = New-Object Windows.Forms.Timer
 $ovTimer.Interval = 150
 $ovTimer.Add_Tick({
     try { if ($script:Ov -and $script:Ov.HotkeyHits -ne $script:OvHits) { $script:OvHits = $script:Ov.HotkeyHits; $script:OvHidden = -not $script:OvHidden; Update-Overlay -Force } } catch {}
-    try { if (Poll-Price) { Update-View } } catch {}
+    # 시세가 바뀌어도 시세/전리품 탭을 보고 있을 때만 화면을 다시 그림 (다른 탭은 바뀔 게 없는데 그리느라 멈칫했음)
+    try { if (Poll-Price) { if ($script:HelperRedraw -or $script:Cfg.Tab -in 'price', 'loot') { Update-View }; $script:HelperRedraw = $false } } catch {}
+    try { if ($script:OneShow -and $script:OneShow.WaitOne(0)) { [void]$script:OneAck.Set(); if ($form.WindowState -eq 'Minimized') { $form.WindowState = $(if ($script:Cfg.Fill) { 'Maximized' } else { 'Normal' }) }; $tm = $form.TopMost; $form.TopMost = $true; $form.TopMost = $tm; $form.Activate() } } catch {}
     try { Poll-OvKeys } catch {}
 })
 
@@ -5042,7 +5116,10 @@ $form.Add_FormClosing({
     Save-Cfg
 })
 
-$form.Add_Shown({ Init-MapVar; Initialize-Log; Init-Overlay; Update-View; $timer.Start(); $ovTimer.Start(); Update-Overlay -Force })
+$form.Add_Shown({
+    try { Init-MapVar; Initialize-Log; Init-Overlay; Update-View; $timer.Start(); $ovTimer.Start(); Update-Overlay -Force }
+    finally { if ($script:Splash) { try { $script:Splash.Stop() } catch {}; $script:Splash = $null; try { $form.Activate() } catch {} } }
+})
 
 if ($SelfTestLog) {
     # 개발용: 화면의 링크/버튼을 실제 클릭처럼 눌러 보고(click 이벤트) 상태를 기록
