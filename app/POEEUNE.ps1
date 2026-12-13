@@ -2589,7 +2589,7 @@ function Get-OvRows($zv) {
     [void]$rows.Add(@('title', $(if ($zv.Ch) { $zv.Ch.Title } else { (Get-AreaInfo $zv.MapId).Name })))
     if ($zv.Next) { [void]$rows.Add(@('dim', "다음 ▶ $($zv.Next.Title)")) }
     if ($script:Cfg.OvTodo -and $zv.Ch) { [void]$rows.Add(@('head', '할 일')); [void]$rows.Add(@('text', $zv.Ch.Purpose.Trim())) }
-    $need = @(); if ($zv.Ch) { if (-not $rw.Count -and $zv.Ch.Rewards -match '\{@green') { $need += @($zv.Ch.Rewards -split "`n" | Where-Object { $_.Trim() }) }; $need += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'required' -and $_.Body -notmatch '보상 항목 참고' } | ForEach-Object { $_.Body }) }
+    $need = @(); if ($zv.Ch) { if (-not $rw.Count -and $zv.Ch.Rewards -match '\{@green') { $need += @($zv.Ch.Rewards -split "`n" | Where-Object { $_.Trim() }) }; $need += @($zv.Ch.Notes | Where-Object { $_.Kind -eq 'required' -and $_.Body -notmatch '보상 항목 참고' -and -not ($rw.Count -and $_.Body -match '\{@green') } | ForEach-Object { $_.Body }) }
     $lk = @($rw | Where-Object { Test-LikelyGot $_ }); $rw = @($rw | Where-Object { $lk -notcontains $_ })
     if ($rw.Count -or ($need.Count -and -not $lk.Count)) {
         if (@($rw | Where-Object { $_.Kind -eq '패시브' -and $script:Cfg.Checks -notcontains $_.Id }).Count) { [void]$rows.Add(@('warn', '★ 이 지역 필수 보상 · 아직 안 챙겼어요')) } else { [void]$rows.Add(@('head', '★ 꼭 챙길 보상')) }
