@@ -395,7 +395,7 @@ function Process-Line([string]$line) {
         $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
         $id = $Matches[3]; $lv = [int]$Matches[2]; $script:AreaSeed = [string]$Matches[4]
         if ($script:Area -and $script:Area.Id -eq $id) { return $true }
-        $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t; $script:MechSeen = @()
+        $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t; $script:MechSeen = @(); $mk0 = "$id|$($script:AreaSeed)"; if ($script:MechBySeed.ContainsKey($mk0)) { $script:MechSeen = @($script:MechBySeed[$mk0]) }
         [void]$script:Visits.Add([pscustomobject]@{ Id = $id; Level = $lv; Time = $t; Char = $null; Maybe = $null })
         if ($script:Visits.Count -gt 600) { $script:Visits.RemoveRange(0, 100) }
         return $true
@@ -1448,7 +1448,8 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
 .egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
-.mico{vertical-align:middle;margin:0 10px 0 0;border-radius:50%;border:2px solid #6b5733}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
+.mico{vertical-align:middle;margin:0 10px 0 0;border-radius:50%;border:2px solid #6b5733}
+.mbar{display:flex;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:8px 12px;background:#1a1712;border:1px solid #6b5733;border-radius:10px;font-size:14px;color:#d9cfbf}.mbar>span{margin-right:10px}.mbar b{color:#f0c27e}.mbar .btn{margin-left:4px}.mb{display:inline-block;padding:3px 12px 3px 4px;margin:2px 6px 2px 0;border:1px solid #4c4236;border-radius:18px;color:#d9cfbf;text-decoration:none;font-size:14px}.mb:hover{border-color:#a08a64;color:#fff}.mb.on{background:#3d2f15;border-color:#f0c27e;color:#fff;font-weight:bold}.mb .mico{margin:0 6px 0 0;border-width:1px}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
 .atn{border-top:1px solid #2c2620;padding:7px 0}.atn .atl{font-size:14px;color:#cfc4b2;line-height:1.6;margin-top:2px}.atn.ks b{color:#ff9f6b}.atn.nt b{color:#f0c27e}.akt{font-size:12px;color:#968a78;border:1px solid #40372d;border-radius:4px;padding:0 5px}.atc{font-size:13px;color:#cfc4b2;margin:4px 0 0 12px;line-height:1.6}.wsn{font-size:12px;color:#1d1a16;background:#7ee0a0;border-radius:4px;padding:0 5px}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
@@ -1831,7 +1832,7 @@ function Render-Top {
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
-    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a>$(Render-Rates)</div>$(Render-HelperBar)$(Render-MechBar)$extra</div>"
 }
 
 # 빌드별 주얼 추천 (POEEUNE가 고른 것. 빌드 원작자 추천이 아님). 키 = 빌드 링크에 들어 있는 글자
@@ -1949,15 +1950,48 @@ function Get-MechImgTag([string]$key, [int]$px) {
 # 지도 안에서 기믹 NPC가 말하면 그 기믹이 있다고 봄 (게임 로그 글만 읽음)
 function Scan-Mech($parts) {
     if (-not $script:Area -or $script:Area.Id -notmatch '^(Map|Conquerors_)') { return $false }
-    $ch = $false
-    foreach ($pl in $parts) {
-        if ($pl.IndexOf('Generating level', [StringComparison]::Ordinal) -ge 0) { if ($script:MechSeen.Count) { $script:MechSeen = @(); $ch = $true }; continue }
-        if ($pl.IndexOf('[INFO Client', [StringComparison]::Ordinal) -lt 0) { continue }
-        foreach ($mk in $Mech.Keys) { if ($script:MechSeen -contains $mk) { continue }; foreach ($sp in $Mech[$mk][5]) { if ($pl.IndexOf("] $($sp): ", [StringComparison]::Ordinal) -ge 0) { $script:MechSeen += $mk; $ch = $true; break } } }
+    $st = 0; for ($i = $parts.Count - 1; $i -ge 0; $i--) { if ($parts[$i].IndexOf('Generating level', [StringComparison]::Ordinal) -ge 0) { $st = $i + 1; break } }
+    $l = @($script:MechSeen); $ch = $false
+    for ($i = $st; $i -lt $parts.Count; $i++) {
+        $pl = $parts[$i]; if ($pl.IndexOf('[INFO Client', [StringComparison]::Ordinal) -lt 0) { continue }
+        foreach ($mk in $Mech.Keys) { if ($l -contains $mk) { continue }; foreach ($sp in $Mech[$mk][5]) { if ($pl.IndexOf("] $($sp): ", [StringComparison]::Ordinal) -ge 0) { $l += $mk; $ch = $true; break } } }
     }
+    if ($ch) { Set-MechSeen $l }
     $ch
 }
-# 게임 위 안내 창: 엔드게임 지도
+# 이 지도에 있는 기믹 (패널에서 직접 체크하거나 NPC 대사로 앎). 같은 지도(지역+시드)에 다시 들어오면 그대로
+$script:MechBySeed = @{}
+function Set-MechSeen($list) {
+    $script:MechSeen = @($list | Select-Object -Unique)
+    if ($script:Area) { if ($script:MechBySeed.Count -gt 300) { $script:MechBySeed.Clear() }; $script:MechBySeed["$($script:Area.Id)|$($script:AreaSeed)"] = @($script:MechSeen) }
+}
+function Test-EndMap { [bool]($script:Area -and $script:Area.Id -match '^(Map|Conquerors_)' -and $script:Area.Id -notmatch '(?i)hideout') }
+function Get-MapTitle {
+    $id = $script:Area.Id; $nm = (Get-AreaInfo $id).Name
+    if ($script:Ko -and $script:Ko.ContainsKey('maps') -and $script:Ko['maps'].ContainsKey($id) -and $script:Ko['maps'][$id][0]) { $nm = [string]$script:Ko['maps'][$id][0] }
+    if ($script:AreaLevel -ge 65 -and $id -match '^Map[A-Z]') { $nm += " · $($script:AreaLevel - 64)등급" }
+    $nm
+}
+# 패널 위쪽 줄: 지금 지도의 기믹 체크 버튼
+function Render-MechBar {
+    if (-not (Test-EndMap)) { return '' }
+    $h = "<div class=""mbar""><span>지금 지도 <b>$(Esc (Get-MapTitle))</b> · 게임 오른쪽 '지도 콘텐츠'에 보이는 기믹을 눌러 주세요</span>"
+    foreach ($k in 'abyss', 'ritual', 'expedition', 'breach', 'delirium', 'temple') { $c = 'mb'; if ($script:MechSeen -contains $k) { $c += ' on' }; $h += "<a class=""$c"" href=""javascript:go('app://mech/$k')"">$(Get-MechImgTag $k 26)$($Mech[$k][0])</a>" }
+    if ($script:MechSeen.Count) { $h += "<a class=""btn"" href=""javascript:go('app://mech/clear')"">지우기</a>" }
+    $h + '<span class="sub">누르면 게임 위 안내 창에 설명이 떠요</span></div>'
+}function Get-HideoutOvRows {
+    $rows = New-Object Collections.ArrayList
+    [void]$rows.Add(@('title', '은신처'))
+    [void]$rows.Add(@('dim', '지도에 들어가면 지도 이름 · 등급 · 보스 · 기믹이 여기에 나와요'))
+    [void]$rows.Add(@('head', '기믹 그림'))
+    [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple'))
+    [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영'))
+    [void]$rows.Add(@('dim', '처음엔 기믹 하나만 골라 그 트리 포인트를 모아요 (outputlag)'))
+    [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
+    , $rows
+}
+# F3으로 켰는데 이 지역에 보여 줄 안내가 없으면, 켜졌다는 표시를 5초만 보여 줌
+function Test-OvToast { [bool]($script:OvToast -and $script:OvToastAt -and ((Get-Date) - $script:OvToastAt).TotalSeconds -lt 5) }# 게임 위 안내 창: 엔드게임 지도
 function Get-EndOvRows {
     $rows = New-Object Collections.ArrayList; $id = $script:Area.Id
     $nm = (Get-AreaInfo $id).Name; $mi = $null
@@ -2840,6 +2874,7 @@ function Get-ZoneTips($zv) {
 # 게임 위 안내 창에 쓸 글: 꼭 챙길 보상 · 길 찾기 · 있으면 챙기기
 function Get-OvRows($zv) {
     $rows = New-Object Collections.ArrayList
+    if ($script:Area -and $script:Area.Id -match '(?i)hideout' -and ($zv.MapId -eq $script:Area.Id -or -not $zv.Ch)) { return , (Get-HideoutOvRows) }   # 은신처
     if ($script:Area -and $zv.MapId -eq $script:Area.Id -and $script:Area.Id -match '^(Map|Conquerors_)' -and $script:Area.Id -notmatch '(?i)hideout') { return , (Get-EndOvRows) }   # 엔드게임 지도: 지도 정보 + 기믹 그림
     if ($zv.MapId -match '^G(\d+)_town$') {   # 마을: 이번 막의 꼭 챙길 보상 목록
         $act = [int]$Matches[1]; $rw = @($script:Rewards | Where-Object { $_.Act -eq $act })
@@ -3057,9 +3092,9 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
-        $rows = Get-OvRows $zv; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
+        $rows = Get-OvRows $zv; if (-not $rows.Count -and -not $script:MoveMode -and (Test-OvToast)) { [void]$rows.Add(@('title', '게임 위 안내 켜짐')); [void]$rows.Add(@('dim', '이 지역은 보여 줄 안내가 없어요. 캠페인 지역 · 은신처 · 지도에 들어가면 나와요')) }; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
         $a = $gs.Bounds; $m = 16; if ($script:Ov.Dragging) { return }; $bmp = Add-MoveFrame (Draw-RowsBitmap $rows $W ([int]($a.Height * 0.8)))
         switch ($script:Cfg.OvPos) {
@@ -3878,7 +3913,7 @@ function Poll-OvKeys {
     if ($h[5] -ne $script:OvKeyHits[5]) { $script:OvKeyHits[5] = $h[5]; Set-MoveMode (-not $script:MoveMode); Update-View }
     Step-Move
     if ($h[6] -ne $script:OvKeyHits[4]) { $script:OvKeyHits[4] = $h[6]; $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
-    if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '안내 켜짐' } else { '' }); Save-Cfg; Update-Overlay -Force; Update-View }
+    if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '안내 켜짐' } else { '' }); $script:OvToastAt = Get-Date; Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[12] -ne $script:OvKeyHits[3]) { $script:OvKeyHits[3] = $h[12]; $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } elseif ($script:PC) { Show-PricePopup }; Save-Cfg; Update-View }
     $d = 0
     if ($h[10] -ne $script:OvKeyHits[1]) { $script:OvKeyHits[1] = $h[10]; $d = 0.1 }
@@ -5337,7 +5372,7 @@ $cmdTimer.Add_Tick({
                     }
                 }
                 'ov'     {
-                    if ($arg -eq 'toggle') { $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false }
+                    if ($arg -eq 'toggle') { $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '안내 켜짐' } else { '' }); $script:OvToastAt = Get-Date }
                     elseif ($arg -eq 'move') { Set-MoveMode (-not $script:MoveMode) }
                     elseif ($arg -eq 'text') { $script:Cfg.OvTodo = -not $script:Cfg.OvTodo }
                     elseif ($arg -like 'pos:*') { $script:Cfg.OvPos = $arg.Substring(4) }
@@ -5365,6 +5400,7 @@ $cmdTimer.Add_Tick({
                 }
                 'atree'  { $script:Cfg.ATree = $arg; $script:Scroll = @{} }
                 'atlas'  { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'atlas'; $script:Scroll = @{} }
+                'mech'   { if (Test-EndMap) { if ($arg -eq 'clear') { Set-MechSeen @() } elseif ($Mech.Contains($arg)) { $l = @($script:MechSeen); if ($l -contains $arg) { $l = @($l | Where-Object { $_ -ne $arg }) } else { $l += $arg }; Set-MechSeen $l }; Update-Overlay -Force } }
                 'help'   { if ($script:HelpOpen.ContainsKey($arg)) { $script:HelpOpen.Remove($arg) } else { $script:HelpOpen[$arg] = 1 } }
                 'price'  {
                     if ($arg -eq 'toggle') { $script:Cfg.PriceOn = -not $script:Cfg.PriceOn; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber(); if ($script:Cfg.PriceOn) { Prefetch-TradeData } }
