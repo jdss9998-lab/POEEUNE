@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.18",
-    "date":  "2026-12-12 19:53",
+    "version":  "1.0.19",
+    "date":  "2026-12-13 10:27",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "b5ac419109ea1d8bbd00bb159beefa55b253f3821cc5a579b1f9cfc62a925607",
-                      "size":  402952
+                      "sha256":  "56712bdc6b31afb31c4bbb84d78163f5bc59c47bbaa44494df97370f8449e1c6",
+                      "size":  433247
                   },
                   {
                       "p":  "app/update.ps1",
@@ -45,8 +45,8 @@
                   },
                   {
                       "p":  "app/길찾기팁.txt",
-                      "sha256":  "afcc9d54bc12503256019a987c1a672c75642e64a624eeb30805652e95f8f570",
-                      "size":  11723
+                      "sha256":  "b74a327b9a1a33d5a40fffd2f1a4b59bb32766ffa4115dabed4a253faa7ac90e",
+                      "size":  11836
                   },
                   {
                       "p":  "app/번역사전.json",
@@ -60,17 +60,17 @@
                   },
                   {
                       "p":  "app/영구보상.txt",
-                      "sha256":  "bd5ed64b7ea49fa8fe1f10f1271c719faa24938e4ee9d74147f49206670948d6",
-                      "size":  8956
+                      "sha256":  "86a51f2a8d18c31cf775545817731c5bbd5c7b84c241778d0b682307c4eccbc9",
+                      "size":  9125
                   },
                   {
                       "p":  "app/지역이름.txt",
-                      "sha256":  "c6aa23d0d674f62aca8551115beba81b2265dfef1976b871d324b00181edbdd9",
-                      "size":  5726
+                      "sha256":  "fa8e6f5021a29a12233305e64401c45df727c04d346b85dda0916664693d686a",
+                      "size":  6622
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "9a5a02832cc8a66ac703d0f57cc1227868d577d2ec013006219df66d13815a2d",
+                      "sha256":  "236170c9e05475445c53bb78e1483f7d4435c7114b3b286048e41b94e77f0a00",
                       "size":  20
                   }
               ]

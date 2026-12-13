@@ -1337,7 +1337,15 @@ select.ks{font-size:18px;padding:7px 8px;background:#1d1a16;color:#efe7da;border
 .gwrap{position:relative;max-width:360px}
 .gmark{position:absolute;top:2px;width:4px;height:16px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 0 2px #15120f}
 .fit{font-size:13px;margin-top:2px}
-.tabs{display:flex;padding:0 16px}
+.tabs{display:flex;flex-wrap:wrap;align-items:center;padding:0 16px}
+.rates{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;padding:3px 0}
+.rate{display:inline-block;white-space:nowrap;background:#241d15;border:1px solid #5a4327;border-radius:9px;padding:3px 13px 4px;margin:2px 0 2px 8px;font-size:15px;color:#d9cfbf}
+.rate img{width:27px;height:27px;vertical-align:middle;margin:0 5px 0 0}.rate b+img{margin:0 2px 0 4px}
+.rate b{font-size:23px;color:#ffd98a;vertical-align:middle}.rate .rk,.rate .req{vertical-align:middle}.rate .req{margin:0 8px;color:#968a78}
+.rsrc{font-size:11px;line-height:1.3;color:#968a78;margin-left:10px}
+.cool{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:8px;background:#12301f;color:#9be3b5;font-size:14px;font-weight:bold}.cool.wait{background:#3a2d0e;color:#facc15}
+.pwhy{font-size:15px;color:#efe7da;margin:4px 0 2px}.pwhy.y{color:#facc15}
+.cmp2 td:nth-child(2){font-weight:700}.cmp2 td.g2{color:#4ade80}.cmp2 td.g1{color:#facc15}.cmp2 td.g0{color:#f87171}.cmp2 th b{color:#6ed791;font-size:14px}
 .tab{padding:10px 22px 9px;color:#968a78;font-weight:bold;font-size:15px;border-bottom:3px solid transparent}
 .tab:hover{color:#d9cfbf}
 .tab.on{color:#fff;border-bottom-color:#e8a04a}
@@ -1546,6 +1554,7 @@ body.chaton #main{right:440px}
  #main{display:block;overflow-y:auto;padding:12px 10px 0}
  .col,.col.w2{overflow:visible;padding:0;width:auto}
  .hud .ctl{margin-left:0;text-align:left;width:100%}
+ .rates{margin-left:-8px;width:100%}
  .hud>div{margin-right:18px}
 }
 @media (max-width:560px){ .slot{width:100%} .hud .char .lvl{font-size:26px} .hud .zone .zn{font-size:19px} .tab{padding:9px 12px} }
@@ -1555,7 +1564,7 @@ body.chaton #main{right:440px}
 $PanelJs = @'
 function pad(n){return n<10?'0'+n:''+n}
 function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h>0?h+':'+pad(m):m)+':'+pad(x)}
-function tick(){var els=document.querySelectorAll('[data-since]');var now=new Date().getTime();for(var i=0;i<els.length;i++){var s=parseFloat(els[i].getAttribute('data-since'));var b=parseFloat(els[i].getAttribute('data-base')||'0');els[i].innerHTML=fmt(Math.max(0,Math.floor((now-s)/1000+b)))}}
+function tick(){var els=document.querySelectorAll('[data-since]');var now=new Date().getTime();for(var i=0;i<els.length;i++){var s=parseFloat(els[i].getAttribute('data-since'));var b=parseFloat(els[i].getAttribute('data-base')||'0');els[i].innerHTML=fmt(Math.max(0,Math.floor((now-s)/1000+b)))}var c=document.getElementById('cool');if(c){var r=Math.ceil((parseFloat(c.getAttribute('data-until'))-now)/1000);if(r>0){c.className='cool wait';c.innerHTML='다음 확인: '+(r>=60?Math.floor(r/60)+'분 '+r%60+'초':r+'초')+' 뒤'}else{c.className='cool';c.innerHTML='다음 확인: 바로 가능 · 5분 안에 '+c.getAttribute('data-left')+'번 더'}}}
 function layout(){var t=document.getElementById('top'),m=document.getElementById('main'),c=document.getElementById('chat');if(t&&m){m.style.top=t.offsetHeight+'px'}if(t&&c){c.style.top=t.offsetHeight+'px'}}
 var seq=0;
 function go(u){seq++;document.title='cmd|'+seq+'|'+u;}
@@ -1664,7 +1673,7 @@ function Render-Top {
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
-    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a></div>$(Render-HelperBar)$extra</div>"
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
 }
 
 # ---------------------------------------------------------------- 액트 탭
@@ -2347,7 +2356,7 @@ function Get-MissedRewards([switch]$Unsure) {
     $cur = @(Get-ZoneNames $script:Area.Id); $been = @{}; $ids = @{}; $acts = @{}
     for ($i = $rs; $i -lt $script:Visits.Count; $i++) { $v = $script:Visits[$i]; if ($v.Id -match '^G(\d+)_' -and (Test-Mine $v)) { $va = [int]$Matches[1]; if (-not $ids[$v.Id] -and $v.Id -notmatch '_town$') { $acts[$va] = 1 + [int]$acts[$va] }; $ids[$v.Id] = 1 } }
     foreach ($id in $ids.Keys) { foreach ($n in @(Get-ZoneNames $id)) { $been[$n] = 1 } }
-    @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and ($been.ContainsKey($w) -or (-not $Unsure -and $_.Act -lt $act -and $acts[$_.Act] -ge 6)) })
+    @($open | Where-Object { $w = $_.Where -replace '\s', ''; $cur -notcontains $w -and -not @($_.Steps | Where-Object { $_.Zones -contains $script:Area.Id }).Count -and ($been.ContainsKey($w) -or (-not $Unsure -and $_.Act -lt $act -and $acts[$_.Act] -ge 6)) })
 }
 # 게임이 기록을 안 남기는 "마을에 가져다주는" 선택 보상: 줍는 곳에 90초 넘게 있다가 마을에서 15초 넘게 있었으면 받은 것으로 짐작.
 # 짐작일 뿐이라 체크는 대신 하지 않고, 안내를 "이미 받은 것 같아요"로 낮추기만 함
@@ -2698,8 +2707,8 @@ $HelperFile = Join-Path $PanelDir 'keyhelper.ps1'; $HelperCfg = Join-Path $DataD
 $script:HelperEvt = $null; $script:HelperBeat = 0; $script:HelperAt = $null; $script:HelperUp = $false; $script:HelperTried = $false; $script:HelperStart = $null; $script:HelperMsg = ''; $script:HelperText = ''; $script:HelperFail = -1; $script:NeedHelper = $false
 $script:F2On = $false; $script:F2Fail = $false; $script:F2Hits = 0; $script:LootHits = 0; $script:LootNext = $null; $script:F2At = $null; $script:ClipBefore = $null; $script:ClipBeforeKind = ''
 $script:GamePids = @(); $script:GamePidsAt = (Get-Date).AddYears(-1)
-$script:PC = $null; $script:PCHist = New-Object Collections.ArrayList; $script:TD = @{}; $script:TradeNextAt = Get-Date; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber()
-$script:Http = $null; $script:PcOv = $null; $script:PcOvUntil = Get-Date; $script:KoRev = $null
+$script:PC = $null; $script:PCHist = New-Object Collections.ArrayList; $script:TD = @{}; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber()
+$script:Http = $null; $script:PcCoolAt = Get-Date; $script:PcCool = ''; $script:PcShown = $null; $script:PcOv = $null; $script:PcOvUntil = Get-Date; $script:KoRev = $null
 $TradeUA = 'POEEUNE/1.0'
 
 function Get-TradeServer {
@@ -2776,7 +2785,7 @@ function Parse-ItemText([string]$text) {
     $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
     if ($lines.Count -lt 3) { return $null }
     if ($lines[0] -notmatch '^(아이템 종류|Item Class):\s*(.+)$') { return $null }
-    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Mods = @(); Raw = $text }
+    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Dps = 0.0; Ar = 0; Ev = 0; Es = 0; Mods = @(); Raw = $text }
     if ($Matches[1] -eq '아이템 종류') { $it.Lang = 'ko' }
     $i = 1
     if ($lines[1] -match '^(아이템 희귀도|Rarity):\s*(.+)$') {
@@ -2788,7 +2797,7 @@ function Parse-ItemText([string]$text) {
     $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
     if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
     $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
-    $mods = @()
+    $mods = @(); $dm = 0.0; $aps = 0.0
     for (; $i -lt $lines.Count; $i++) {
         $l = $lines[$i]; if (-not $l -or $l -eq '--------') { continue }
         if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
@@ -2797,6 +2806,11 @@ function Parse-ItemText([string]$text) {
         if ($it.Rarity -eq 'gem' -and $l -match '^(레벨|Level):\s*(\d+)') { $it.GemLevel = [int]$Matches[2]; continue }
         if ($l -match '^(타락|Corrupted)$') { $it.Corrupted = $true; continue }
         if ($l -match '^(미확인|Unidentified)$') { $it.Unid = $true; continue }
+        if ($l -match '^[^:]*(피해|Damage):\s*(.+)$') { foreach ($mm in [regex]::Matches($Matches[2], '(\d+)\s*[-~–]\s*(\d+)')) { $dm += ([double]$mm.Groups[1].Value + [double]$mm.Groups[2].Value) / 2 }; continue }
+        if ($l -match '^(초당 공격 횟수|Attacks per Second):\s*([\d\.]+)') { $aps = [double]$Matches[2]; continue }
+        if ($l -match '^(방어도|Armour):\s*([\d,]+)') { $it.Ar = [int]($Matches[2] -replace ',', ''); continue }
+        if ($l -match '^(회피[^:]*|Evasion[^:]*):\s*([\d,]+)') { $it.Ev = [int]($Matches[2] -replace ',', ''); continue }
+        if ($l -match '^(에너지 보호막|Energy Shield):\s*([\d,]+)') { $it.Es = [int]($Matches[2] -replace ',', ''); continue }
         if (-not $td) { continue }
         $typ = ''
         if ($l -match '^(.*?)\s*\((implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$') { $l = $Matches[1]; $typ = $Matches[2] }
@@ -2811,7 +2825,7 @@ function Parse-ItemText([string]$text) {
         $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average }
         $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v }
     }
-    $it.Mods = $mods
+    $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1)
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
     if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = $b; break } } }
     if ($it.Rarity -in 'normal', 'currency', 'gem', 'other' -and -not $it.Base) { $it.Base = $it.Name }
@@ -2827,14 +2841,108 @@ function Get-EnName([string]$ko) {
     $ko
 }
 
+# ---- 화폐 시세 (poe.ninja 공개 시세, 리그별로 30분마다 새로 받음). Ex = 그 화폐 1개가 엑잘티드 오브 몇 개인지
+$script:NinjaVal = $null; $script:NinjaKey = ''; $script:CurIcons = @{}
+function Get-Ninja {
+    $lg = Get-TradeLeague
+    $p = Join-Path $MapDir ('ninja-' + ($lg -replace '[^\w]', '_') + '.json')
+    $fi = $null; if (Test-Path -LiteralPath $p) { $fi = Get-Item -LiteralPath $p }
+    if (-not $fi -or ((Get-Date) - $fi.LastWriteTime).TotalMinutes -gt 30) { Start-Fetch "https://poe.ninja/poe2/api/economy/exchange/current/overview?league=$([uri]::EscapeDataString($lg))&type=Currency" $p }
+    if (-not $fi -or ((Get-Date) - $fi.LastWriteTime).TotalHours -gt 6) { $script:NinjaPath = $p; return $null }   # 오래된 시세는 쓰지 않음
+    $key = "$p|$($fi.LastWriteTime.Ticks)"
+    if ($key -ne $script:NinjaKey) {
+        $script:NinjaKey = $key; $script:NinjaVal = $null
+        try {
+            $j = (New-Json).DeserializeObject([IO.File]::ReadAllText($p, [Text.Encoding]::UTF8))
+            $pv = @{}; foreach ($e in $j['lines']) { if ([double]$e['primaryValue'] -gt 0) { $pv[[string]$e['id']] = [double]$e['primaryValue'] } }
+            $mul = 0.0; if ([string]$j['core']['primary'] -eq 'divine') { try { $mul = [double]$j['core']['rates']['exalted'] } catch {} }
+            if ($mul -le 0 -and $pv['exalted']) { $mul = 1.0 / $pv['exalted'] }
+            if ($mul -gt 0 -and $pv.Count) { $ex = @{}; foreach ($k in $pv.Keys) { $ex[$k] = $pv[$k] * $mul }; $ex['exalted'] = 1.0; $script:NinjaVal = @{ Ex = $ex; At = $fi.LastWriteTime } }
+        } catch {}
+    }
+    $script:NinjaVal
+}
+function Get-ExValue([string]$cur) { if ($cur -eq 'exalted') { return 1.0 }; $n = Get-Ninja; if ($n -and $n.Ex.ContainsKey($cur)) { return [double]$n.Ex[$cur] }; $null }
+$CurIconSrc = @{
+    divine  = '/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png'
+    exalted = '/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png'
+    chaos   = '/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png'
+    mirror  = '/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lEdXBsaWNhdGUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/26bc31680e/CurrencyDuplicate.png'
+}
+function Get-CurIcon([string]$id) {
+    if ($script:CurIcons.ContainsKey($id)) { return $script:CurIcons[$id] }
+    $p = Join-Path $MapDir "cur-$id.png"
+    if (-not (Test-Path -LiteralPath $p)) { Start-Fetch "https://web.poecdn.com$($CurIconSrc[$id])" $p; return '' }
+    $h = ''; try { $h = '<img src="data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) + '" alt="">' } catch {}
+    $script:CurIcons[$id] = $h
+    $h
+}
+# 맨 위 탭 줄 오른쪽 빈칸에 나오는 화폐 시세
+function Render-Rates {
+    $n = Get-Ninja
+    if (-not $n) { $w = '화폐 시세 받는 중…'; if ($script:NinjaPath -and $script:FetchFail.ContainsKey($script:NinjaPath)) { $w = '화폐 시세를 못 받았어요 (잠시 뒤 다시 받아요)' }; return "<div class=""rates""><span class=""rsrc"">$w</span></div>" }
+    $ix = Get-CurIcon 'exalted'; $o = '<div class="rates">'
+    foreach ($c in @(@('divine', '신성'), @('chaos', '카오스'), @('mirror', '거울'))) {
+        if (-not $n.Ex.ContainsKey($c[0])) { continue }
+        $full = Get-CurText $c[0]
+        $o += "<span class=""rate"" title=""$(Esc $full) 1개 = 엑잘티드 오브 $(Format-Amt $n.Ex[$c[0]])개"">$(Get-CurIcon $c[0])<span class=""rk"">$($c[1]) 1개</span><span class=""req"">=</span><b>$(Format-Amt $n.Ex[$c[0]])</b>$ix<span class=""rk"">엑잘</span></span>"
+    }
+    $o + "<span class=""rsrc"">poe.ninja<br>$($n.At.ToString('HH:mm')) 기준</span></div>"
+}
+
 # ---- 검색 조건 만들기
-function New-TradeQuery($it, [string]$srv, [double]$loose = 0.85, [int]$maxMods = 8) {
+$CatByKind = @{ 'Two Hand Sword' = 'weapon.twosword'; 'One Hand Sword' = 'weapon.onesword'; 'Two Hand Axe' = 'weapon.twoaxe'; 'One Hand Axe' = 'weapon.oneaxe'; 'Two Hand Mace' = 'weapon.twomace'; 'One Hand Mace' = 'weapon.onemace'; 'Dagger' = 'weapon.dagger'; 'Claw' = 'weapon.claw'; 'Flail' = 'weapon.flail'; 'Spear' = 'weapon.spear'; 'Wand' = 'weapon.wand'; 'Sceptre' = 'weapon.sceptre'; 'Bow' = 'weapon.bow'; 'Crossbow' = 'weapon.crossbow'; 'Talisman' = 'weapon.talisman'; 'Focus' = 'armour.focus'; 'Helmet' = 'armour.helmet'; 'Body Armour' = 'armour.chest'; 'Gloves' = 'armour.gloves'; 'Boots' = 'armour.boots' }
+$CatByClass = @(@('^(반지|Rings?)$', 'accessory.ring'), @('^(목걸이|Amulets?)$', 'accessory.amulet'), @('^(허리띠|벨트|Belts?)$', 'accessory.belt'), @('^(장화|신발|Boots)$', 'armour.boots'), @('^(장갑|Gloves)$', 'armour.gloves'), @('^(투구|Helmets?)$', 'armour.helmet'), @('^(갑옷|BodyArmours?)$', 'armour.chest'), @('^(화살통|Quivers?)$', 'armour.quiver'), @('^(버클러|Bucklers?)$', 'armour.buckler'), @('^(방패|Shields?)$', 'armour.shield'), @('^(집중구|Foci|Focus)$', 'armour.focus'),
+    @('^(양손검|TwoHandSwords?)$', 'weapon.twosword'), @('^(한손검|OneHandSwords?)$', 'weapon.onesword'), @('^(양손도끼|TwoHandAxes?)$', 'weapon.twoaxe'), @('^(한손도끼|OneHandAxes?)$', 'weapon.oneaxe'), @('^(양손철퇴|TwoHandMaces?)$', 'weapon.twomace'), @('^(한손철퇴|OneHandMaces?)$', 'weapon.onemace'), @('^(육척봉|Quarterstaves|Quarterstaff)$', 'weapon.warstaff'), @('^(지팡이|Staves|Staff)$', 'weapon.staff'), @('^(석궁|Crossbows?)$', 'weapon.crossbow'), @('^(활|Bows?)$', 'weapon.bow'), @('^(창|Spears?)$', 'weapon.spear'), @('^(단검|Daggers?)$', 'weapon.dagger'), @('^(마법봉|Wands?)$', 'weapon.wand'), @('^(셉터|Sceptres?)$', 'weapon.sceptre'), @('^(도리깨|Flails?)$', 'weapon.flail'), @('^(클로|Claws?)$', 'weapon.claw'), @('^(부적|Talismans?)$', 'weapon.talisman'), @('^(주얼|Jewels?)$', 'jewel'))
+# 거래소의 아이템 종류 (모르면 빈 글자 → 기본 템 이름으로만 찾음)
+function Get-PriceCat($it) {
+    $c = ([string]$it.Class) -replace '\s', ''
+    foreach ($r in $CatByClass) { if ($c -match $r[0]) { return $r[1] } }
+    foreach ($nm in @([string]$it.Base, (([string]$it.Base) -replace '^(룬숙련|우수한)\s+', ''))) {
+        $hit = $null; foreach ($b in (Get-BaseData)['b']) { if ($b[0] -eq $nm) { $hit = $b; break } }
+        if (-not $hit) { continue }
+        if ($hit[1] -eq 'Staff') { if ($nm -match '육척봉') { return 'weapon.warstaff' }; return 'weapon.staff' }
+        if ($hit[1] -eq 'Shield') { if ($nm -match '버클러') { return 'armour.buckler' }; return 'armour.shield' }
+        return [string]$CatByKind[[string]$hit[1]]
+    }
+    ''
+}
+function Get-StatId([string]$id) { if ($id -match '(stat_\d+)') { $Matches[1] } else { $id } }
+# 초당 피해에 이미 들어간 무기 옵션 (따로 비교하면 같은 걸 두 번 세게 됨)
+function Test-DpsMod([string]$t) { $t -match '피해 \d+\s*[~-]\s*\d+ 추가$|^물리 피해 \d+% 증가$|^공격 속도 \d+% 증가$|^Adds \d+ to \d+ .*Damage$|^\d+% increased (Physical Damage|Attack Speed)$' }
+function Test-DpsItem($it) { $it.Dps -gt 0 -and (Get-PriceCat $it) -match '^weapon\.(?!wand|sceptre|staff$)' }
+# 희귀·마법 아이템을 어떤 조건으로 찾을지. Step 0 = 많이 비슷한 것, 1 = 조금 더 넓게
+function Get-PricePlan($it, [int]$step) {
+    $cat = Get-PriceCat $it
+    $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant', 'implicit' }); if (-not $use.Count) { $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' }) }
+    $dpsItem = Test-DpsItem $it; if ($dpsItem) { $use = @($use | Where-Object { -not (Test-DpsMod $_.Text) }) }
+    $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) } | Select-Object -First 9)
+    $must = @(); $rest = @(); $words = @()
+    $loose = 0.85; if ($step -ge 1) { $loose = 0.7 }
+    foreach ($m in $use) {
+        if ($null -ne $m.Value -and $m.Value -gt 0 -and $m.Text -match '^이동 속도|increased Movement Speed|스킬 레벨|Level of all|^정신력 \+|to Spirit') {
+            $mn = [double]$m.Value; if ($mn -ge 10) { $mn = [Math]::Floor($mn * $(if ($step -ge 1) { 0.8 } else { 0.95 })) } elseif ($step -ge 1) { $mn = [Math]::Max(1, $mn - 1) }
+            $must += @{ id = $m.Id; value = @{ min = $mn } }; $words += "[$($m.Text)] 이상"
+        } else {
+            $f = @{ id = $m.Id }; if ($null -ne $m.Value -and $m.Value -gt 0) { $f.value = @{ min = [Math]::Floor($m.Value * $loose * 10) / 10 } }
+            $rest += $f
+        }
+    }
+    $dps = 0.0
+    if ($dpsItem) { $dps = [Math]::Floor($it.Dps * $(if ($step -ge 1) { 0.85 } else { 0.9 })); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+    $n = $rest.Count; $need = $n
+    if ($dps) { $need = [int][Math]::Ceiling($n * 0.34); if ($step -ge 1) { $need = 0 } }
+    elseif ($n -gt 2 -or $step -ge 1) { $need = [int][Math]::Ceiling($n * $(if ($step -ge 1) { 0.5 } else { 0.7 })) }
+    if ($n -and $need) { $words += "옵션 $($n)개 중 $($need)개 이상 비슷" }
+    @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; Words = ($words -join ' · ') }
+}
+function New-TradeQuery($it, [string]$srv, $plan) {
     $nm = $it.Name; $bs = $it.Base
     if ($srv -eq 'intl' -and $it.Lang -eq 'ko') { $nm = Get-EnName $nm; $bs = Get-EnName $bs }
     if ($srv -eq 'kakao' -and $it.Lang -eq 'en') { $nm = Tr $nm; $bs = Tr $bs }
     $q = [ordered]@{ status = @{ option = 'online' } }
     $filters = [ordered]@{}
-    $stats = @()
+    $stats = @(@{ type = 'and'; filters = @() })
     switch ($it.Rarity) {
         'unique' { if ($it.Unid) { $q.type = $nm } else { $q.name = $nm; if ($bs) { $q.type = $bs } }; $filters.type_filters = @{ filters = @{ rarity = @{ option = 'unique' } } } }
         'gem' {
@@ -2844,12 +2952,13 @@ function New-TradeQuery($it, [string]$srv, [double]$loose = 0.85, [int]$maxMods 
             if ($it.Quality) { $filters.type_filters = @{ filters = @{ quality = @{ min = $it.Quality } } } }
         }
         { $_ -in 'rare', 'magic' } {
-            if ($bs) { $q.type = $bs }
-            $filters.type_filters = @{ filters = @{ rarity = @{ option = 'nonunique' } } }
-            foreach ($m in @($it.Mods | Where-Object { $_.Type -ne 'rune' -and $_.Type -ne 'enchant' -and ($maxMods -ge 8 -or $_.Type -ne 'implicit') } | Select-Object -First $maxMods)) {
-                $f = @{ id = $m.Id }
-                if ($null -ne $m.Value -and $m.Value -gt 0) { $f.value = @{ min = [Math]::Floor($m.Value * $loose * 10) / 10 } }
-                $stats += $f
+            $tf = @{ rarity = @{ option = 'nonunique' } }
+            if ($plan -and $plan.Cat -and -not $it.Unid) { $tf.category = @{ option = $plan.Cat } } elseif ($bs) { $q.type = $bs }
+            $filters.type_filters = @{ filters = $tf }
+            if ($plan -and -not $it.Unid) {
+                $stats = @(@{ type = 'and'; filters = @($plan.Must) })
+                if ($plan.Need -gt 0) { $stats += @{ type = 'count'; value = @{ min = $plan.Need }; filters = @($plan.Rest) } }
+                if ($plan.Dps) { $filters.equipment_filters = @{ filters = @{ dps = @{ min = $plan.Dps } } } }
             }
         }
         default {
@@ -2858,7 +2967,7 @@ function New-TradeQuery($it, [string]$srv, [double]$loose = 0.85, [int]$maxMods 
         }
     }
     if ($it.Corrupted -and $it.Rarity -in 'unique', 'gem') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'true' } }
-    $q.stats = @(@{ type = 'and'; filters = @($stats) })
+    $q.stats = $stats
     if ($filters.Count) { $q.filters = $filters }
     @{ query = $q; sort = @{ price = 'asc' } }
 }
@@ -2878,16 +2987,84 @@ function Get-Http {
     }
     $script:Http
 }
+# ---- 거래소 요청 제한 (예: 10초에 5번 · 1분에 15번 · 5분에 30번). 응답에 적혀 오는 제한과 지금까지 쓴 횟수를 그대로 따름
+$script:RL = @{}
+function Get-RL([string]$n) {
+    if (-not $script:RL.ContainsKey($n)) {
+        $r = @(@(5, 10), @(15, 60), @(30, 300)); if ($n -eq 'exchange') { $r = @(@(5, 15), @(10, 90), @(30, 300)) } elseif ($n -eq 'fetch') { $r = @(@(12, 4), @(16, 12), @(50, 300)) }
+        $script:RL[$n] = @{ Rules = $r; T = (New-Object Collections.ArrayList); Block = [datetime]::MinValue }
+    }
+    $script:RL[$n]
+}
+function Add-RL([string]$n) { [void](Get-RL $n).T.Add((Get-Date)) }
+function Get-RLReady([string]$n) {
+    $o = Get-RL $n; $now = Get-Date; $at = $now.AddSeconds(-1); if ($o.Block -gt $at) { $at = $o.Block }
+    $mxp = 0; foreach ($r in $o.Rules) { if ($r[1] -gt $mxp) { $mxp = $r[1] } }
+    for ($i = $o.T.Count - 1; $i -ge 0; $i--) { if (($now - $o.T[$i]).TotalSeconds -ge $mxp) { $o.T.RemoveAt($i) } }
+    foreach ($r in $o.Rules) {
+        $mx = [Math]::Max(1, $r[0] - 1)   # 한 번은 남겨 둠 (막히면 1분~30분 못 씀)
+        $in = @($o.T | Where-Object { ($now - $_).TotalSeconds -lt $r[1] } | Sort-Object)
+        if ($in.Count -ge $mx) { $t = $in[$in.Count - $mx].AddSeconds($r[1] + 1); if ($t -gt $at) { $at = $t } }
+    }
+    $at
+}
+function Get-TradeReady([string]$kind) {
+    if ($kind -eq 'exchange') { return (Get-RLReady 'exchange') }
+    $a = Get-RLReady 'search'; $b = Get-RLReady 'fetch'; if ($b -gt $a) { $b } else { $a }
+}
+# 5분 안에 더 찾을 수 있는 횟수
+function Get-TradeLeft { $o = Get-RL 'search'; $now = Get-Date; $left = 99; foreach ($r in $o.Rules) { if ($r[1] -gt 60 -and $r[1] -le 300) { $left = [Math]::Min($left, [Math]::Max(0, $r[0] - 1 - @($o.T | Where-Object { ($now - $_).TotalSeconds -lt $r[1] }).Count)) } }; $left }
+function Format-Wait([double]$s) { $s = [int][Math]::Ceiling($s); if ($s -ge 60) { "$([int][Math]::Floor($s / 60))분 $($s % 60)초" } else { "$($s)초" } }
+function Get-CoolText {
+    $k = 'search'; if ($script:PC -and $script:PC.Cooling) { $k = $script:PC.Kind }
+    $w = ((Get-TradeReady $k) - (Get-Date)).TotalSeconds
+    if ($w -gt 0.2) { "다음 확인: $(Format-Wait $w) 뒤" } else { "다음 확인: 바로 가능 · 5분 안에 $(Get-TradeLeft)번 더" }
+}
+function Read-RateLimit($resp, [string]$n) {
+    try {
+        $o = Get-RL $n; $now = Get-Date; $vals = $null; $sts = $null
+        if ($resp.Headers.TryGetValues('X-Rate-Limit-Ip', [ref]$vals) -and $resp.Headers.TryGetValues('X-Rate-Limit-Ip-State', [ref]$sts)) {
+            $lim = @((@($vals) -join ',') -split ','); $st = @((@($sts) -join ',') -split ','); $rules = @(); $prev = 0
+            for ($k = 0; $k -lt [Math]::Min($lim.Count, $st.Count); $k++) {
+                $a = $lim[$k] -split ':'; $b = $st[$k] -split ':'; $per = [int]$a[1]
+                $rules += , @([int]$a[0], $per)
+                # 다른 곳(브라우저 거래소 등)에서 쓴 횟수까지 맞춤
+                $c = @($o.T | Where-Object { ($now - $_).TotalSeconds -lt $per }).Count
+                for (; $c -lt [int]$b[0]; $c++) { [void]$o.T.Add($now.AddSeconds(-$prev)) }
+                if ([int]$b[2] -gt 0) { $o.Block = $now.AddSeconds([int]$b[2] + 1) }
+                $prev = $per
+            }
+            if ($rules.Count) { $o.Rules = $rules }
+        }
+        if ($resp.Headers.RetryAfter -and $resp.Headers.RetryAfter.Delta) { $t = $now.AddSeconds($resp.Headers.RetryAfter.Delta.TotalSeconds + 1); if ($t -gt $o.Block) { $o.Block = $t } }
+    } catch {}
+}
+
+$script:PCMemo = @{}   # 방금 확인한 아이템은 5분 동안 다시 찾지 않고 바로 보여 줌
 function Start-PriceCheck([string]$text) {
+    $loot = ($script:LootNext -and ((Get-Date) - $script:LootNext).TotalSeconds -lt 3)
+    $srv = Get-TradeServer; $lg = Get-TradeLeague; $key = "$srv|$lg|$text"
+    $old = $script:PC
+    if ($old -and $old.Key -eq $key -and $old.Stage -notin 'done', 'error') {   # 같은 아이템을 찾는 중에 또 누름
+        if ($loot) { $old.Loot = $true; $script:LootNext = $null }
+        Show-PricePopup; return $true
+    }
+    $mm = $script:PCMemo[$key]
+    if ($mm -and ((Get-Date) - $mm.DoneAt).TotalSeconds -lt 300) {
+        $mm.Started = Get-Date; $mm.Memo = $true; $mm.Msg = $mm.BaseMsg
+        if ($loot) { $script:LootNext = $null; Add-Loot $mm.Result; $mm.Msg = "오늘 획득에 기록 · $($mm.BaseMsg)" }
+        $script:PC = $mm; Show-PricePopup; return $true
+    }
     $it = $null; try { $it = Parse-ItemText $text } catch {}
     if (-not $it) { return $false }
-    $srv = Get-TradeServer
-    $pc = @{ Item = $it; Srv = $srv; Host = (Get-TradeHost $srv); League = (Get-TradeLeague); Stage = 'wait'; Task = $null; Try = 0; Started = (Get-Date); Msg = '거래소에서 찾는 중…'; Result = $null; Kind = 'search'; Url = '' }
+    $pc = @{ Item = $it; Key = $key; Srv = $srv; Host = (Get-TradeHost $srv); League = $lg; Stage = 'wait'; Task = $null; Try = 0; Started = (Get-Date); Msg = '거래소에서 찾는 중…'; Result = $null; Kind = 'search'; Url = ''; Plan = $null }
     $cid = $null; if ($it.Rarity -eq 'currency' -or ($it.Rarity -eq 'other' -and $it.Stack)) { $cid = Get-CurrencyId $it }
     if ($cid) { $pc.Kind = 'exchange'; $pc.CurId = $cid }
-    if ($script:LootNext -and ((Get-Date) - $script:LootNext).TotalSeconds -lt 3) { $pc.Loot = $true; $pc.Msg = '오늘 획득에 기록하는 중… 거래소에서 찾는 중'; $script:LootNext = $null }
+    if ($loot) { $pc.Loot = $true; $pc.Msg = '오늘 획득에 기록하는 중… 거래소에서 찾는 중'; $script:LootNext = $null }
     elseif ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count -and -not $it.Unid) { $pc.Stage = 'error'; $pc.Msg = '옵션을 읽지 못했어요. 게임 언어와 거래소 서버 설정을 확인해 주세요.' }
+    if ($it.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $it 0 }
     $script:PC = $pc
+    if ($cid -and $null -ne (Get-ExValue $cid)) { Finish-NinjaPrice $pc $cid }   # 화폐는 정리된 시세가 있으면 바로
     Show-PricePopup
     $true
 }
@@ -2899,33 +3076,17 @@ function Send-TradeRequest($pc) {
         $body = (New-Json).Serialize(@{ query = @{ status = @{ option = 'online' }; have = @($have); want = @($pc.CurId) }; sort = @{ have = 'asc' }; engine = 'new' })
         $pc.Url = "$($pc.Host)/trade2/exchange/poe2/$lg"
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
-        $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
+        Add-RL 'exchange'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
     } else {
-        $loose = 0.85; $mx = 8; if ($pc.Try -ge 1) { $loose = 0.7; $mx = 3 }
-        $body = (New-Json).Serialize((New-TradeQuery $pc.Item $pc.Srv $loose $mx))
+        if ($pc.Item.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $pc.Item $pc.Try }
+        $body = (New-Json).Serialize((New-TradeQuery $pc.Item $pc.Srv $pc.Plan))
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
-        $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/search/poe2/$lg", $c); $pc.Stage = 'search'
+        Add-RL 'search'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/search/poe2/$lg", $c); $pc.Stage = 'search'
     }
-    $script:TradeNextAt = (Get-Date).AddSeconds(2.5)
-}
-function Read-RateLimit($resp) {
-    try {
-        $wait = 0
-        $vals = $null; $sts = $null
-        if ($resp.Headers.TryGetValues('X-Rate-Limit-Ip', [ref]$vals) -and $resp.Headers.TryGetValues('X-Rate-Limit-Ip-State', [ref]$sts)) {
-            $lim = @(([string]@($vals)[0]) -split ','); $st = @(([string]@($sts)[0]) -split ',')
-            for ($k = 0; $k -lt [Math]::Min($lim.Count, $st.Count); $k++) {
-                $a = $lim[$k] -split ':'; $b = $st[$k] -split ':'
-                if ([int]$b[0] -ge [int]$a[0] - 1) { $wait = [Math]::Max($wait, [int]$a[1]) }
-                if ([int]$b[2] -gt 0) { $wait = [Math]::Max($wait, [int]$b[2]) }
-            }
-        }
-        if ($resp.Headers.RetryAfter -and $resp.Headers.RetryAfter.Delta) { $wait = [Math]::Max($wait, [int]$resp.Headers.RetryAfter.Delta.TotalSeconds) }
-        if ($wait -gt 0) { $script:TradeNextAt = (Get-Date).AddSeconds($wait + 1) }
-    } catch {}
+    $pc.SentAt = Get-Date
 }
 function Get-Median($a) { $s = @($a | Sort-Object); if (-not $s.Count) { return $null }; $s[[int][Math]::Floor(($s.Count - 1) / 2)] }
-function Format-Amt($v) { if ($null -eq $v) { return '' }; if ($v -ge 100) { '{0:N0}' -f $v } elseif ($v -ge 10) { '{0:0.#}' -f $v } else { '{0:0.##}' -f $v } }
+function Format-Amt($v) { if ($null -eq $v) { return '' }; if ($v -ge 100) { '{0:N0}' -f $v } elseif ($v -ge 10) { '{0:0.#}' -f $v } elseif ($v -ge 0.1 -or $v -eq 0) { '{0:0.##}' -f $v } else { '{0:0.####}' -f $v } }
 function Get-CurText([string]$id) {
     foreach ($lang in 'ko', 'en') { if ($script:TD.ContainsKey($lang) -and $script:TD[$lang].Cur.ContainsKey($id)) { if ($lang -eq 'ko' -or (Get-TradeServer) -eq 'intl') { return $script:TD[$lang].Cur[$id] } } }
     try { $d = Get-TradeData 'ko'; if ($d.Cur.ContainsKey($id)) { return $d.Cur[$id] } } catch {}
@@ -2935,17 +3096,18 @@ function Step-PriceCheck {
     $pc = $script:PC; if (-not $pc) { return $false }
     if ($pc.Stage -in 'done', 'error') { return $false }
     if ($pc.Stage -eq 'wait') {
-        if ((Get-Date) -lt $script:TradeNextAt) { $pc.Msg = "거래소 요청 간격을 지키는 중… $([int][Math]::Ceiling(($script:TradeNextAt - (Get-Date)).TotalSeconds))초"; return $false }
+        if ((Get-Date) -lt (Get-TradeReady $pc.Kind)) { $pc.Msg = '잠깐 기다리는 중…'; $pc.Cooling = $true; return $false }
+        $pc.Cooling = $false; $pc.Msg = '거래소에서 찾는 중…'; if ($pc.Try -ge 1) { $pc.Msg = '비슷한 매물이 적어 조건을 넓혀 다시 찾는 중…' }
         try { Send-TradeRequest $pc } catch { $pc.Stage = 'error'; $pc.Msg = "요청 실패: $($_.Exception.Message)" }
         return $true
     }
-    if (-not $pc.Task.IsCompleted) { if (((Get-Date) - $pc.Started).TotalSeconds -gt 40) { $pc.Stage = 'error'; $pc.Msg = '거래소 응답이 없어요. 잠시 후 다시 해 주세요.'; return $true }; return $false }
+    if (-not $pc.Task.IsCompleted) { if (((Get-Date) - $pc.SentAt).TotalSeconds -gt 30) { $pc.Stage = 'error'; $pc.Msg = '거래소 응답이 없어요. 잠시 후 다시 해 주세요.'; return $true }; return $false }
     $t = $pc.Task; $pc.Task = $null
     if ($t.IsFaulted -or $t.IsCanceled) { $pc.Stage = 'error'; $pc.Msg = '거래소에 연결하지 못했어요.'; return $true }
     if ($pc.Stage -in 'search', 'fetch', 'exch') {
-        $resp = $t.Result; Read-RateLimit $resp
+        $resp = $t.Result; Read-RateLimit $resp $(@{ search = 'search'; fetch = 'fetch'; exch = 'exchange' }[$pc.Stage])
         $code = [int]$resp.StatusCode
-        if ($code -eq 429) { $pc.Stage = 'wait'; $pc.Msg = '요청이 많아 잠시 기다려요…'; return $true }
+        if ($code -eq 429) { $o = Get-RL $(@{ search = 'search'; fetch = 'fetch'; exch = 'exchange' }[$pc.Stage]); if ($o.Block -lt (Get-Date)) { $o.Block = (Get-Date).AddSeconds(60) }; $pc.Stage = 'wait'; return $true }
         $pc.Code = $code; $pc.Task = $resp.Content.ReadAsStringAsync(); $pc.Stage = $pc.Stage + '-read'; return $false
     }
     $txt = $t.Result
@@ -2958,17 +3120,15 @@ function Step-PriceCheck {
         'search-read' {
             $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
             $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
-            if (-not $ids.Count) {
-                if ($pc.Try -eq 0 -and $pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count) { $pc.Try = 1; $pc.Stage = 'wait'; $pc.Msg = '똑같은 매물이 없어 조건을 넓혀 다시 찾는 중…'; return $true }
-                Finish-PriceCheck $pc @(); return $true
-            }
+            if ($ids.Count -lt 3 -and $pc.Try -eq 0 -and $pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count) { $pc.Try = 1; $pc.Stage = 'wait'; return $true }
+            if (-not $ids.Count) { Finish-PriceCheck $pc @(); return $true }
             $take = @($ids | Select-Object -First 10)
+            Add-RL 'fetch'; $pc.SentAt = Get-Date
             $pc.Task = (Get-Http).GetAsync("$($pc.Host)/api/trade2/fetch/$($take -join ',')?query=$($pc.QueryId)"); $pc.Stage = 'fetch'
             return $false
         }
         'fetch-read' {
-            $prices = @()
-            foreach ($r in @($j['result'])) { try { $p = $r['listing']['price']; if ($p -and $p['amount']) { $prices += [pscustomobject]@{ Amt = [double]$p['amount']; Cur = [string]$p['currency'] } } } catch {} }
+            $prices = @(); foreach ($r in @($j['result'])) { try { $x = Read-Listing $r; if ($x) { $prices += $x } } catch {} }
             Finish-PriceCheck $pc $prices; return $true
         }
         'exch-read' {
@@ -2977,37 +3137,105 @@ function Step-PriceCheck {
             if ($res -is [Collections.IDictionary]) { $vals = $res.Values } else { $vals = @($res) }
             foreach ($r in $vals) { try { foreach ($o in @($r['listing']['offers'])) { $ex = [double]$o['exchange']['amount']; $im = [double]$o['item']['amount']; if ($im -gt 0) { $prices += [pscustomobject]@{ Amt = ($ex / $im); Cur = [string]$o['exchange']['currency'] } } } } catch {} }
             $pc.Total = $prices.Count
-            Finish-PriceCheck $pc @($prices | Sort-Object Amt | Select-Object -First 10); return $true
+            Finish-PriceCheck $pc @($prices | Sort-Object Amt); return $true
         }
     }
     $false
 }
-function Finish-PriceCheck($pc, $prices) {
-    $pc.Stage = 'done'
-    $it = $pc.Item
-    $nm = $it.Name; if ($it.Rarity -in 'rare', 'magic' -and $it.Base -and $it.Base -ne $it.Name) { $nm = "$($it.Name) ($($it.Base))" }
-    $res = [ordered]@{ Time = Get-Date; Name = $nm; Rarity = $it.Rarity; Srv = $pc.Srv; League = $pc.League; Url = $pc.Url; Total = [int]$pc.Total; Prices = @($prices); Amt = $null; Cur = ''; Min = $null; MinCur = ''; Loose = ($pc.Try -ge 1); Stack = $it.Stack; Kind = $pc.Kind; CurId = $pc.CurId }
-    $pr = @($prices)
-    if ($pr.Count) {
-        if ($pc.Kind -eq 'exchange') {
-            $grp = @($pr | Group-Object Cur | Sort-Object Count -Descending)[0]
-            $vals = @($grp.Group | ForEach-Object { $_.Amt } | Select-Object -First 5)
-            $res.Cur = $grp.Name; $res.Amt = Get-Median $vals; $res.Min = ($vals | Measure-Object -Minimum).Minimum
-        } else {
-            # 거래소가 값 순서(화폐 환산)로 정렬해 주므로, 너무 싼 미끼 매물을 피해 앞에서 몇 번째 값을 대략 값으로 씀
-            $k = 0; if ($pr.Count -ge 5) { $k = 2 } elseif ($pr.Count -ge 3) { $k = 1 }
-            $res.Cur = $pr[$k].Cur; $res.Amt = $pr[$k].Amt
-            $res.Min = $pr[0].Amt; $res.MinCur = $pr[0].Cur
+
+# ---- 매물 하나 읽기: 값 + 옵션 (내 아이템과 나란히 보여 주려고)
+function Clear-TradeText([string]$s) { [regex]::Replace($s, '\[(?:[^\]\|]*\|)?([^\]]*)\]', '$1') }
+function Get-ModNum([string]$s) { $n = @([regex]::Matches($s, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value }); if ($n.Count) { ($n | Measure-Object -Average).Average } else { $null } }
+function Get-ModShort([string]$s) { $m = [regex]::Match($s, '[+-]?\d+(?:\.\d+)?(?:\s*[~–-]\s*\d+(?:\.\d+)?)?%?'); if ($m.Success) { $m.Value } else { '있음' } }
+function Read-Listing($r) {
+    $l = $r['listing']; $i = $r['item']; $p = $l['price']; if (-not $p -or -not $p['amount']) { return $null }
+    $mods = [ordered]@{}
+    foreach ($k in 'implicitMods', 'explicitMods', 'fracturedMods', 'desecratedMods', 'craftedMods') {
+        foreach ($m in @($i[$k])) {
+            if (-not $m) { continue }
+            if ($m -is [string]) { continue }
+            $id = Get-StatId ([string]$m['hash']); $tx = (Clear-TradeText ([string]$m['description'])) -replace '\s*\n\s*', ' '
+            if ($id -and -not $mods.Contains($id)) { $mods[$id] = [pscustomobject]@{ Text = $tx; Val = (Get-ModNum $tx) } }
         }
     }
-    $pc.Result = [pscustomobject]$res
-    if ($res.Amt) {
-        $pc.Msg = "대략 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"
-        if ($pc.Kind -eq 'exchange') { $pc.Msg = "1개당 대략 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)" }
-    } else { $pc.Msg = '비슷한 매물이 없어요. 희귀하거나 값이 낮은 아이템일 수 있어요.' }
+    $x = $i['extended']; $num = { param($n) $v = 0.0; try { if ($x -and $null -ne $x[$n]) { $v = [double]$x[$n] } } catch {}; $v }
+    $at = $null; try { $at = [DateTimeOffset]::Parse([string]$l['indexed'], [Globalization.CultureInfo]::InvariantCulture).LocalDateTime } catch {}
+    $who = ''; try { $who = [string]$l['account']['name'] } catch {}
+    $cur = [string]$p['currency']; $ev = Get-ExValue $cur; $ex = $null; if ($null -ne $ev) { $ex = $ev * [double]$p['amount'] }
+    [pscustomobject]@{ Amt = [double]$p['amount']; Cur = $cur; Ex = $ex; Who = $who.GetHashCode(); At = $at; Base = (Clear-TradeText ([string]$i['typeLine'])); Mods = $mods; Dps = (& $num 'dps'); Ar = (& $num 'ar'); Ev = (& $num 'ev'); Es = (& $num 'es'); Same = 0 }
+}
+function Format-Ago($t) { if (-not $t) { return '' }; $m = ((Get-Date) - $t).TotalMinutes; if ($m -lt 1) { '방금' } elseif ($m -lt 60) { "$([int]$m)분 전" } elseif ($m -lt 1440) { "$([int][Math]::Floor($m / 60))시간 전" } else { "$([int][Math]::Floor($m / 1440))일 전" } }
+# 내 아이템과 매물을 한 줄씩 비교. Ok: 2 비슷하거나 좋음 · 1 낮음 · 0 없음
+function Get-CompareRows($it, $x) {
+    $rows = @()
+    if ($it.Dps -gt 0 -and $x.Dps -gt 0) { $rows += [pscustomobject]@{ Mine = "초당 피해 $([int]$it.Dps)"; His = "$([int]$x.Dps)"; Ok = $(if ($x.Dps -ge $it.Dps * 0.9) { 2 } else { 1 }); Stat = $false } }
+    foreach ($d in @(@('방어도', $it.Ar, $x.Ar), @('회피', $it.Ev, $x.Ev), @('에너지 보호막', $it.Es, $x.Es))) { if ($d[1] -gt 0) { $rows += [pscustomobject]@{ Mine = "$($d[0]) $($d[1])"; His = $(if ($d[2] -gt 0) { "$([int]$d[2])" } else { '없음' }); Ok = $(if ($d[2] -ge $d[1] * 0.85) { 2 } elseif ($d[2] -gt 0) { 1 } else { 0 }); Stat = $false } } }
+    $mine = @{}; $dw = $it.Rarity -in 'rare', 'magic' -and $x.Dps -gt 0 -and (Test-DpsItem $it)
+    foreach ($m in @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' -and -not ($dw -and (Test-DpsMod $_.Text)) })) {
+        $id = Get-StatId $m.Id; if ($mine.ContainsKey($id)) { continue }; $mine[$id] = 1
+        if ($x.Mods.Contains($id)) {
+            $o = $x.Mods[$id]; $ok = 2; if ($null -ne $m.Value -and $m.Value -gt 0 -and $null -ne $o.Val -and $o.Val -lt $m.Value * 0.85) { $ok = 1 }
+            $rows += [pscustomobject]@{ Mine = $m.Text; His = (Get-ModShort $o.Text); Ok = $ok; Stat = $true }
+        } else { $rows += [pscustomobject]@{ Mine = $m.Text; His = '없음'; Ok = 0; Stat = $true } }
+    }
+    $more = @($x.Mods.Keys | Where-Object { -not $mine.ContainsKey($_) } | ForEach-Object { $x.Mods[$_].Text } | Where-Object { -not ($dw -and (Test-DpsMod $_)) })
+    @{ Rows = $rows; More = $more; Same = @($rows | Where-Object { $_.Stat -and $_.Ok -eq 2 }).Count; N = @($rows | Where-Object { $_.Stat }).Count }
+}
+function New-PriceResult($pc) {
+    $it = $pc.Item
+    $nm = $it.Name; if ($it.Rarity -in 'rare', 'magic' -and $it.Base -and $it.Base -ne $it.Name) { $nm = "$($it.Name) ($($it.Base))" }
+    [ordered]@{ Time = Get-Date; Name = $nm; Rarity = $it.Rarity; Srv = $pc.Srv; League = $pc.League; Url = $pc.Url; Total = [int]$pc.Total; Prices = @(); Amt = $null; Cur = ''; Ex = $null; Min = $null; MinCur = ''; Loose = ($pc.Try -ge 1); Stack = $it.Stack; Kind = $pc.Kind; CurId = $pc.CurId; Ref = $null; Cmp = $null; Why = ''; Note = ''; Src = 'trade' }
+}
+function Complete-PriceCheck($pc, $res, [string]$msg) {
+    $pc.Stage = 'done'; $pc.Result = [pscustomobject]$res; $pc.BaseMsg = $msg; $pc.Msg = $msg; $pc.DoneAt = Get-Date
+    if ($script:PCMemo.Count -gt 60) { $script:PCMemo.Clear() }; $script:PCMemo[$pc.Key] = $pc
     [void]$script:PCHist.Insert(0, $pc.Result)
     while ($script:PCHist.Count -gt 40) { $script:PCHist.RemoveAt($script:PCHist.Count - 1) }
     if ($pc.Loot) { Add-Loot $pc.Result; $pc.Msg = "오늘 획득에 기록 · $($pc.Msg)" }
+}
+# 화폐: poe.ninja 시세
+function Finish-NinjaPrice($pc, [string]$cid) {
+    $n = Get-Ninja; $ex = [double]$n.Ex[$cid]; $div = [double]$n.Ex['divine']; $res = New-PriceResult $pc
+    $res.Cur = 'exalted'; $res.Amt = $ex; $res.Ex = $ex
+    if ($cid -eq 'exalted' -or ($div -gt 0 -and $ex -ge $div -and $cid -ne 'divine')) { $res.Cur = 'divine'; $res.Amt = $ex / $div }
+    $res.Min = $res.Amt; $res.Src = 'ninja'; $pc.Url = "$($pc.Host)/trade2/exchange/poe2/$([uri]::EscapeDataString($pc.League))"; $res.Url = $pc.Url
+    $msg = "1개당 약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"
+    if ($cid -eq 'exalted') { $msg = "$(Format-Amt $div)개 = $(Get-CurText 'divine') 1개" }
+    if ($pc.Item.Stack -gt 1 -and $res.Amt * $pc.Item.Stack -ge 0.1) { $res.Note = "$($pc.Item.Stack)개 모두: 약 $(Format-Amt ($res.Amt * $pc.Item.Stack)) $(Get-CurText $res.Cur)" }
+    $res.Why = "게임 안 화폐 교환 시세 (poe.ninja $($n.At.ToString('HH:mm')) 기준)"
+    Complete-PriceCheck $pc $res $msg
+}
+function Finish-PriceCheck($pc, $prices) {
+    $it = $pc.Item; $res = New-PriceResult $pc; $pr = @($prices)
+    if ($pc.Kind -eq 'exchange') {
+        if ($pr.Count) {
+            # 싼 쪽에는 낚시 매물이 많아서 한가운데 값을 씀
+            $grp = @($pr | Group-Object Cur | Sort-Object Count -Descending)[0]; $vals = @($grp.Group | ForEach-Object { $_.Amt })
+            $res.Cur = $grp.Name; $res.Amt = Get-Median $vals; $res.Ex = $null; $v = Get-ExValue $res.Cur; if ($null -ne $v) { $res.Ex = $v * $res.Amt }
+            $res.Min = (@($vals | Where-Object { $_ -ge $res.Amt * 0.5 }) | Measure-Object -Minimum).Minimum
+            $res.Why = "거래소 교환 매물 $($vals.Count)개의 가운데 값"
+            if ($it.Stack -gt 1) { $res.Note = "$($it.Stack)개 모두: 약 $(Format-Amt ($res.Amt * $it.Stack)) $(Get-CurText $res.Cur)" }
+        }
+    } elseif ($pr.Count) {
+        # 같은 사람이 여러 개 올린 것은 하나로, 값이 터무니없이 싼 미끼는 뺌
+        $seen = @{}; $l = @($pr | Where-Object { $k = "$($_.Who)|$($_.Amt)|$($_.Cur)"; if ($seen.ContainsKey($k)) { $false } else { $seen[$k] = 1; $true } })
+        $known = @($l | Where-Object { $null -ne $_.Ex }).Count -eq $l.Count
+        if ($known) { $l = @($l | Sort-Object Ex); if ($l.Count -ge 5) { $md = $l[[int][Math]::Floor(($l.Count - 1) / 2)].Ex; $l = @($l | Where-Object { $_.Ex -ge $md * 0.2 }) } }
+        $cm = @{}; for ($i = 0; $i -lt $l.Count; $i++) { $c = Get-CompareRows $it $l[$i]; $l[$i].Same = $c.Same; $cm[$i] = $c }
+        $score = { param($i) $l[$i].Same * 100 + $(if ($it.Base -and $l[$i].Base.Contains([string]$it.Base)) { 50 } else { 0 }) + @($cm[$i].Rows | Where-Object { $_.Ok -eq 2 }).Count * 10 - $cm[$i].More.Count }
+        $mid = [int][Math]::Floor(($l.Count - 1) / 2); $res.Cur = $l[$mid].Cur; $res.Amt = $l[$mid].Amt; $res.Ex = $l[$mid].Ex
+        $res.Min = $l[0].Amt; $res.MinCur = $l[0].Cur; $res.Prices = $l
+        # 근거로 보여 줄 매물: 그 값에 올라온 것 중 내 옵션과 가장 많이 겹치는 것
+        $ri = $mid; for ($i = 0; $i -lt $l.Count; $i++) { $near = ($l[$i].Cur -eq $res.Cur -and $l[$i].Amt -eq $res.Amt) -or ($known -and $res.Ex -gt 0 -and [Math]::Abs($l[$i].Ex - $res.Ex) -le $res.Ex * 0.1); if ($near -and (& $score $i) -gt (& $score $ri)) { $ri = $i } }
+        $res.Ref = $l[$ri]; $res.Cmp = $cm[$ri]
+        $what = '같은 아이템'; if ($it.Rarity -in 'rare', 'magic') { $what = '비슷한 매물' }
+        $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교한 가운데 값"
+        if ($res.Total -lt 5) { $res.Note = '매물이 적어서 실제와 많이 다를 수 있어요' }
+    }
+    if ($res.Amt) {
+        $msg = "약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"; if ($pc.Kind -eq 'exchange') { $msg = "1개당 $msg" }
+    } else { $msg = '비슷한 매물이 없어요'; $res.Note = '아주 좋은 옵션이거나, 아무도 안 파는 아이템일 수 있어요' }
+    Complete-PriceCheck $pc $res $msg
 }
 
 # ---------------------------------------------------------------- 오늘 획득 (획득한 아이템에 F4 → 기록 + 대략 값 합계)
@@ -3028,6 +3256,7 @@ function Add-Loot($r) {
 # 신성한 오브 1개가 다른 화폐로 얼마인지 (오늘 확인한 시세에서)
 function Get-DivRates {
     $rt = @{ divine = 1.0 }
+    $n = Get-Ninja; if ($n -and $n.Ex['divine']) { foreach ($k in $n.Ex.Keys) { if ($k -ne 'divine' -and $n.Ex[$k] -gt 0) { $rt[$k] = [double]$n.Ex['divine'] / [double]$n.Ex[$k] } } }
     foreach ($h in @($script:PCHist) + @($script:Loot)) {
         if (-not $h.Amt -or -not $h.Cur) { continue }
         if ($h.CurId -eq 'divine' -and -not $rt.ContainsKey($h.Cur)) { $rt[$h.Cur] = [double]$h.Amt }                  # 신성 1개 = Amt Cur
@@ -3269,54 +3498,114 @@ function Poll-Price {
         [void](Step-PriceCheck)
         if ("$($script:PC.Stage)|$($script:PC.Msg)" -ne $before) { $changed = $true; Show-PricePopup }
     }
-    if ($script:PcOv -and $script:PcOv.Visible -and (Get-Date) -gt $script:PcOvUntil) { $script:PcOv.Hide() }
+    if ($script:PC -and $script:PC.Stage -notin 'done', 'error') { $script:PcOvUntil = (Get-Date).AddSeconds(12) }
+    if ($script:PcOv -and $script:PcOv.Visible) {
+        if ((Get-Date) -gt $script:PcOvUntil) { $script:PcOv.Hide() }
+        elseif (((Get-Date) - $script:PcCoolAt).TotalMilliseconds -gt 500) { $script:PcCoolAt = Get-Date; if ((Get-CoolText) -ne $script:PcCool) { Show-PricePopup $script:PcShown -Keep } }
+    }
     $changed
 }
 
 # ---- 게임 위 작은 시세 창 (마우스 옆)
-function Draw-PriceBitmap($pc) {
-    $W = 330; $pad = 12
-    $fT = New-Object Drawing.Font('Malgun Gothic', 10.5, [Drawing.FontStyle]::Bold); $fP = New-Object Drawing.Font('Malgun Gothic', 15, [Drawing.FontStyle]::Bold); $fS = New-Object Drawing.Font('Malgun Gothic', 9)
-    $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
-    $it = $pc.Item; $title = $it.Name; if ($it.Base -and $it.Base -ne $it.Name) { $title += " · $($it.Base)" }
-    $l2 = $pc.Msg; $l3 = "$(Get-ServerName $pc.Srv) · $($pc.League)"
-    if ($pc.Result) {
-        $r = $pc.Result
-        if ($r.Amt) { $mc = $r.MinCur; if (-not $mc) { $mc = $r.Cur }; $l3 = "최저 $(Format-Amt $r.Min) $(Get-CurText $mc) · 매물 $($r.Total)개 · $(Get-ServerName $pc.Srv)"; if ($r.Loose) { $l3 += ' · 비슷한 옵션 기준' } }
-        else { $l3 = "검색 결과 $($r.Total)개 · $(Get-ServerName $pc.Srv)" }
+# 줄 목록: T 왼쪽 글 · R 오른쪽 글 · F 글꼴(t 제목, p 큰 값, b 굵게, s 작게) · C/D 왼쪽/오른쪽 색 · G 위 간격 · Line 줄 긋기
+function Get-PopupRows($pc) {
+    $green = '110,215,145'; $gray = '200,205,215'; $dim = '176,160,138'; $white = '239,231,218'; $red = '255,140,130'; $yel = '250,204,21'
+    $it = $pc.Item; $r = $pc.Result; $rows = New-Object Collections.ArrayList
+    $title = $it.Name; if ($it.Base -and $it.Base -ne $it.Name -and -not $it.Name.Contains([string]$it.Base)) { $title += " · $($it.Base)" }
+    $tc = @{ unique = '232,162,77'; rare = '242,208,75'; magic = '143,180,255'; gem = '94,200,180' }[[string]$it.Rarity]; if (-not $tc) { $tc = '220,224,230' }
+    [void]$rows.Add(@{ T = $title; F = 't'; C = $tc })
+    $pcol = $gray; if ($pc.Stage -eq 'error') { $pcol = $red } elseif ($r -and $r.Amt) { $pcol = $green }
+    [void]$rows.Add(@{ T = $pc.Msg; F = 'p'; C = $pcol; G = 3 })
+    if ($pc.Cooling) {
+        $w = ((Get-TradeReady $pc.Kind) - (Get-Date)).TotalSeconds
+        [void]$rows.Add(@{ T = "$(Format-Wait ([Math]::Max(1, $w))) 뒤 자동으로 찾아요"; F = 'b'; C = $yel; G = 2 })
+        [void]$rows.Add(@{ T = '다시 누르지 않아도 돼요 (거래소가 횟수를 제한해요)'; F = 's'; C = $dim; G = 2 })
+        return , $rows
     }
-    $hT = $tg.MeasureString($title, $fT, ($W - 2 * $pad)).Height; $hP = $tg.MeasureString($l2, $fP, ($W - 2 * $pad)).Height; $hS = $fS.GetHeight($tg)
+    if ($r) {
+        if ($r.Amt) {
+            $sub = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $sub = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
+            if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and $r.Prices.Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { $q = "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))"; if ($sub) { $sub += "  ·  $q" } else { $sub = $q } }
+            if ($sub) { [void]$rows.Add(@{ T = $sub; F = 'b'; C = $white; G = 1 }) }
+        }
+        if ($r.Note) { [void]$rows.Add(@{ T = $r.Note; F = 'b'; C = $yel; G = 2 }) }
+        if ($r.Why) { [void]$rows.Add(@{ T = "근거: $($r.Why)"; F = 's'; C = $gray; G = 5 }) }
+        if ($pc.Plan -and $pc.Plan.Words -and $r.Amt) { [void]$rows.Add(@{ T = "찾은 조건: $($pc.Plan.Words)"; F = 's'; C = $dim; G = 1 }) }
+        if ($r.Ref) {
+            $x = $r.Ref; $ago = Format-Ago $x.At; if ($ago) { $ago = " ($ago 올림)" }
+            [void]$rows.Add(@{ Line = $true; G = 7 })
+            [void]$rows.Add(@{ T = "내 아이템"; R = "$(Format-Amt $x.Amt) $(Get-CurText $x.Cur)에 파는 매물"; F = 'b'; C = $white; D = $green; G = 6 })
+            [void]$rows.Add(@{ T = ''; R = "$($x.Base)$ago"; F = 's'; C = $dim; D = $dim; G = 0 })
+            $n = 0; foreach ($c in $r.Cmp.Rows) { $n++; if ($n -gt 9) { break }; [void]$rows.Add(@{ T = $c.Mine; R = $c.His; F = 's'; C = $white; D = @($red, $yel, $green)[$c.Ok]; G = 2 }) }
+            if ($r.Cmp.More.Count) { [void]$rows.Add(@{ T = "매물에만 있음: $((@($r.Cmp.More | Select-Object -First 3) -join ', '))"; F = 's'; C = $dim; G = 3 }) }
+            $ot = @($r.Prices | Where-Object { $_ -ne $x })
+            if ($ot.Count) {
+                [void]$rows.Add(@{ Line = $true; G = 7 })
+                [void]$rows.Add(@{ T = '다른 매물'; R = $(if ($r.Cmp.N) { '내 옵션과 겹침' } else { '' }); F = 'b'; C = $white; D = $dim; G = 5 })
+                foreach ($g in @($ot | Group-Object { "$(Format-Amt $_.Amt) $(Get-CurText $_.Cur)" } | Select-Object -First 5)) {
+                    $sm = @($g.Group | ForEach-Object { $_.Same } | Sort-Object); $t = ''; if ($r.Cmp.N) { $t = "$($sm[-1])/$($r.Cmp.N)개"; if ($sm[0] -ne $sm[-1]) { $t = "$($sm[0])~$($sm[-1])/$($r.Cmp.N)개" } }
+                    $cnt = ''; if ($g.Count -gt 1) { $cnt = "  ×$($g.Count)" }
+                    [void]$rows.Add(@{ T = "$($g.Name)$cnt"; R = $t; F = 's'; C = $gray; D = $gray; G = 2 })
+                }
+            }
+            [void]$rows.Add(@{ T = '팔려고 올려놓은 값이에요. 실제로 팔린 값은 거래소가 안 알려줘요.'; F = 's'; C = $dim; G = 6 })
+        }
+    }
+    if ($pc.Stage -in 'done', 'error') {
+        [void]$rows.Add(@{ Line = $true; G = 6 })
+        $cool = Get-CoolText; $mm = ''; if ($pc.Memo) { $mm = "$(Format-Ago $pc.DoneAt) 결과" }
+        [void]$rows.Add(@{ T = $cool; R = $mm; F = 's'; C = $(if ($cool -match '바로') { $green } else { $yel }); D = $dim; G = 5 })
+    }
+    , $rows
+}
+function Draw-PriceBitmap($pc) {
+    $rows = Get-PopupRows $pc
+    $W = 340; if ($pc.Result -and $pc.Result.Ref) { $W = 430 }; $pad = 13; $in = $W - 2 * $pad
+    $fonts = @{ t = (New-Object Drawing.Font('Malgun Gothic', 10.5, [Drawing.FontStyle]::Bold)); p = (New-Object Drawing.Font('Malgun Gothic', 15, [Drawing.FontStyle]::Bold)); b = (New-Object Drawing.Font('Malgun Gothic', 10, [Drawing.FontStyle]::Bold)); s = (New-Object Drawing.Font('Malgun Gothic', 9.5)) }
+    $brush = { param($c) $a = $c -split ','; New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, [int]$a[0], [int]$a[1], [int]$a[2])) }
+    $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp); $y = [double]$pad
+    foreach ($q in $rows) {
+        $y += [double]$q.G; $q.Y = $y
+        if ($q.Line) { $y += 1; continue }
+        $q.RW = 0; if ($q.R) { $q.RW = [Math]::Min($in * 0.62, $tg.MeasureString($q.R, $fonts[$q.F]).Width + 2) }
+        $q.LW = $in; if ($q.RW) { $q.LW = $in - $q.RW - 8 }
+        $h1 = 0; if ($q.T) { $h1 = $tg.MeasureString($q.T, $fonts[$q.F], [int]$q.LW).Height }; $h2 = 0; if ($q.R) { $h2 = $tg.MeasureString($q.R, $fonts[$q.F], [int][Math]::Ceiling($q.RW)).Height }
+        $q.H = [Math]::Max($h1, $h2); $y += $q.H
+    }
     $tg.Dispose(); $tmp.Dispose()
-    $H = [int]($pad + $hT + 4 + $hP + 4 + $hS + $pad)
+    $H = [int][Math]::Ceiling($y + $pad)
     $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit; $g.Clear([Drawing.Color]::Transparent)
     $rr = New-Object Drawing.Drawing2D.GraphicsPath; $rad = 10; $rw = $W - 1; $rh = $H - 1
     $rr.AddArc(0, 0, 2 * $rad, 2 * $rad, 180, 90); $rr.AddArc($rw - 2 * $rad, 0, 2 * $rad, 2 * $rad, 270, 90); $rr.AddArc($rw - 2 * $rad, $rh - 2 * $rad, 2 * $rad, 2 * $rad, 0, 90); $rr.AddArc(0, $rh - 2 * $rad, 2 * $rad, 2 * $rad, 90, 90); $rr.CloseFigure()
-    $bg = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(238, 24, 19, 14)); $g.FillPath($bg, $rr); $bg.Dispose()
+    $bg = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(242, 24, 19, 14)); $g.FillPath($bg, $rr); $bg.Dispose()
     $pen = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 150, 105, 50), 1); $g.DrawPath($pen, $rr); $pen.Dispose(); $rr.Dispose()
-    $col = @{ unique = [Drawing.Color]::FromArgb(255, 232, 162, 77); rare = [Drawing.Color]::FromArgb(255, 242, 208, 75); magic = [Drawing.Color]::FromArgb(255, 143, 180, 255); gem = [Drawing.Color]::FromArgb(255, 94, 200, 180) }[$it.Rarity]
-    if (-not $col) { $col = [Drawing.Color]::FromArgb(255, 220, 224, 230) }
-    $y = $pad
-    $b1 = New-Object Drawing.SolidBrush($col); $g.DrawString($title, $fT, $b1, (New-Object Drawing.RectangleF($pad, $y, ($W - 2 * $pad), $hT))); $b1.Dispose(); $y += $hT + 4
-    $pcol = [Drawing.Color]::FromArgb(255, 110, 215, 145); if ($pc.Stage -eq 'error') { $pcol = [Drawing.Color]::FromArgb(255, 255, 140, 130) } elseif ($pc.Stage -ne 'done') { $pcol = [Drawing.Color]::FromArgb(255, 200, 205, 215) } elseif (-not $pc.Result.Amt) { $pcol = [Drawing.Color]::FromArgb(255, 200, 205, 215) }
-    $b2 = New-Object Drawing.SolidBrush($pcol); $g.DrawString($l2, $fP, $b2, (New-Object Drawing.RectangleF($pad, $y, ($W - 2 * $pad), $hP))); $b2.Dispose(); $y += $hP + 4
-    $b3 = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 176, 160, 138)); $g.DrawString($l3, $fS, $b3, $pad, $y); $b3.Dispose()
-    $fT.Dispose(); $fP.Dispose(); $fS.Dispose(); $g.Dispose()
+    $lp = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 70, 58, 44), 1); $far = New-Object Drawing.StringFormat; $far.Alignment = [Drawing.StringAlignment]::Far
+    foreach ($q in $rows) {
+        if ($q.Line) { $g.DrawLine($lp, [single]$pad, [single]$q.Y, [single]($W - $pad), [single]$q.Y); continue }
+        if ($q.T) { $b = & $brush $q.C; $g.DrawString($q.T, $fonts[$q.F], $b, (New-Object Drawing.RectangleF([single]$pad, [single]$q.Y, [single]$q.LW, [single]($q.H + 2)))); $b.Dispose() }
+        if ($q.R) { $b = & $brush $q.D; $g.DrawString($q.R, $fonts[$q.F], $b, (New-Object Drawing.RectangleF([single]($W - $pad - $q.RW), [single]$q.Y, [single]$q.RW, [single]($q.H + 2))), $far); $b.Dispose() }
+    }
+    $far.Dispose(); $lp.Dispose(); foreach ($f in $fonts.Values) { $f.Dispose() }; $g.Dispose()
     $bmp
 }
-function Show-PricePopup($pcShow) {
+function Show-PricePopup($pcShow, [switch]$Keep) {
     if (-not $pcShow) { $pcShow = $script:PC }
     if (-not $script:Cfg.PricePopup -or -not $pcShow) { return }
     try {
         if (-not $script:PcOv) { if (-not ('P2Overlay' -as [type])) { return }; $script:PcOv = New-Object P2Overlay; [void]$script:PcOv.Handle }
         $bmp = Draw-PriceBitmap $pcShow
-        $cur = [Windows.Forms.Cursor]::Position; $scr = [Windows.Forms.Screen]::FromPoint($cur).Bounds
+        $new = -not ($script:PcPos -and $pcShow.Started -eq $script:PcPosAt)
+        if ($new) { $script:PcCur = [Windows.Forms.Cursor]::Position; $script:PcPosAt = $pcShow.Started }
+        # 창 크기가 바뀌어도 마우스를 누른 자리를 기준으로 놓음 (아이템 설명을 가리지 않게 왼쪽)
+        $cur = $script:PcCur; $scr = [Windows.Forms.Screen]::FromPoint($cur).Bounds
         $x = $cur.X - $bmp.Width - 28; if ($x -lt $scr.Left + 4) { $x = $cur.X + 28 }
         $y = $cur.Y - [int]($bmp.Height / 2); $y = [Math]::Max($scr.Top + 4, [Math]::Min($y, $scr.Bottom - $bmp.Height - 4))
-        if ($script:PcPos -and $pcShow.Started -eq $script:PcPosAt) { $x = $script:PcPos.X; $y = $script:PcPos.Y } else { $script:PcPos = New-Object Drawing.Point($x, $y); $script:PcPosAt = $pcShow.Started }
+        $script:PcPos = New-Object Drawing.Point($x, $y)
         if (-not $script:PcOv.Visible) { $script:PcOv.Show() }
         $script:PcOv.SetBitmap($bmp, (Get-OvAlphaByte), $x, $y); $bmp.Dispose()
-        $script:PcOvUntil = (Get-Date).AddSeconds(12)
+        $script:PcShown = $pcShow; $script:PcCool = Get-CoolText
+        if (-not $Keep) { $sec = 12; if ($pcShow.Result -and $pcShow.Result.Ref) { $sec = 18 }; $script:PcOvUntil = (Get-Date).AddSeconds($sec) }
     } catch {}
 }
 
@@ -3348,9 +3637,9 @@ function Render-Price {
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
     $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
-        '<li><b>대략 값</b>: 거래소에서 비슷한 매물을 싼 순서로 찾아, 너무 싼 미끼 매물을 피한 앞쪽 값이에요. 매물이 적으면 정확하지 않아요.</li>' +
+        '<li><b>값을 정하는 방법</b>: 거래소에서 종류가 같고 옵션이 비슷한 매물을 찾아, 싼 것 10개를 비교한 가운데 값이에요. 무기는 초당 피해, 신발은 이동 속도를 꼭 맞춰서 찾아요. 매물이 적으면 정확하지 않아요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li>' +
         '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
-        '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소 요청 제한 때문에 연속으로 누르면 몇 초 기다려요.</li>' +
+        '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소가 <b>10초에 5번, 1분에 15번, 5분에 30번</b>까지만 찾게 해 줘요. 넘으면 남은 시간이 나오고, 시간이 되면 자동으로 찾아요. 방금 확인한 아이템과 화폐는 횟수를 쓰지 않아요.</li><li>화폐 시세는 poe.ninja에서 30분마다 받아와요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
         '<li>리그를 <b>자동</b>으로 두면 새 시즌 리그가 열리는 대로 그 리그 시세로 바뀌어요.</li>' +
         '<li>게임 안 단축키 (오른쪽 위 ⚙ 설정에서 바꿀 수 있어요): <b>' + (KL 'price') + '</b> 시세 · <b>' + (KL 'pop') + '</b> 시세 창 켜기/끄기 · <b>' + (KL 'up') + ' / ' + (KL 'down') + '</b> 밝기 (게임 위 창 모두)</li></ul>')
@@ -3366,6 +3655,7 @@ function Render-Price {
     foreach ($l in $lgs) { $sel = ''; if (-not $lgAuto -and $l.Id -eq $lg) { $sel = ' selected' }; $t = $l.Text; if ($t -ne $l.Id) { $t += " ($($l.Id))" }; $o += "<option value=""$(Esc $l.Id)""$sel>$(Esc $t)</option>" }
     $o += '<option value="__custom">직접 입력…</option></select></div>'
     $o += "<div class=""cmprow"" style=""margin-top:8px""><span class=""sub"">게임 위 창 밝기 <b>$([int]([double]$script:Cfg.OvAlpha * 100))%</b></span><a class=""btn"" href=""javascript:go('app://ov/alpha:-')"">−</a><a class=""btn"" href=""javascript:go('app://ov/alpha:+')"">+</a></div>"
+    $o += "<div><span id=""cool"" class=""cool"" data-until=""$(To-Ms (Get-TradeReady 'search'))"" data-left=""$(Get-TradeLeft)"">$(Esc (Get-CoolText))</span></div>"
     if ($script:F2Fail) { $o += '<div class="impmsg bad" style="margin-top:8px">다른 프로그램이 ' + (KL 'price') + ' 키를 쓰고 있어서 단축키를 못 잡았어요. ⚙ 설정에서 다른 키로 바꾸거나 Ctrl+C로 복사해 주세요.</div>' }
     $o += '</div>'
 
@@ -3378,10 +3668,23 @@ function Render-Price {
         $cls = 'pbig'; if ($pc.Stage -eq 'error') { $cls += ' bad' } elseif ($pc.Stage -ne 'done' -or -not $r.Amt) { $cls += ' dim' }
         $o += "<div class=""$cls"">$(Esc $pc.Msg)</div>"
         if ($r -and $r.Amt) {
-            $o += "<div class=""sub"">최저 $(Format-Amt $r.Min) $(Esc (Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))) · 싼 순서 앞쪽 매물 기준 · 전체 매물 $($r.Total)개$(if ($r.Loose) { ' · 똑같은 옵션이 없어 비슷한 옵션 기준' })</div>"
-            $o += '<div class="chips" style="margin-top:6px">'; foreach ($p in $r.Prices) { $o += "<span class=""chip"">$(Format-Amt $p.Amt) $(Esc (Get-CurText $p.Cur))</span>" }; $o += '</div>'
+            $ln = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $ln = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
+            if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and @($r.Prices).Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { if ($ln) { $ln += ' · ' }; $ln += "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))" }
+            if ($ln) { $o += "<div class=""pwhy"">$(Esc $ln)</div>" }
         }
-        if ($it.Mods.Count) {
+        if ($r -and $r.Note) { $o += "<div class=""pwhy y"">$(Esc $r.Note)</div>" }
+        if ($r -and $r.Why) { $o += "<div class=""sub"" style=""font-size:13px"">근거: $(Esc $r.Why)$(if ($pc.Plan -and $pc.Plan.Words) { "<br>찾은 조건: $(Esc $pc.Plan.Words)" })</div>" }
+        if ($r -and $r.Ref) {
+            $x = $r.Ref
+            $o += "<table class=""cmptbl cmp2""><thead><tr><th>내 아이템</th><th><b>$(Format-Amt $x.Amt) $(Esc (Get-CurText $x.Cur))</b>에 파는 매물<br>$(Esc $x.Base) · $(Format-Ago $x.At)</th></tr></thead><tbody>"
+            foreach ($c in $r.Cmp.Rows) { $o += "<tr><td>$(Esc $c.Mine)</td><td class=""g$($c.Ok)"">$(Esc $c.His)</td></tr>" }
+            foreach ($m in $r.Cmp.More) { $o += "<tr><td class=""sub"">(내 아이템에 없음)</td><td class=""sub"">$(Esc $m)</td></tr>" }
+            $o += '</tbody></table>'
+            $o += "<table class=""cmptbl"" style=""margin-top:12px""><thead><tr><th>비교한 매물</th><th>값</th><th>엑잘로</th><th>내 옵션과 겹침</th><th>올린 때</th></tr></thead><tbody>"
+            foreach ($p in $r.Prices) { $o += "<tr$(if ($p -eq $x) { ' class="cur"' })><td>$(Esc $p.Base)</td><td>$(Format-Amt $p.Amt) $(Esc (Get-CurText $p.Cur))</td><td>$(if ($null -ne $p.Ex) { Format-Amt $p.Ex } else { '-' })</td><td>$(if ($r.Cmp.N) { "$($p.Same) / $($r.Cmp.N)" } else { '-' })</td><td>$(Format-Ago $p.At)</td></tr>" }
+            $o += '</tbody></table><div class="sub" style="margin-top:6px">팔려고 올려놓은 값이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</div>'
+        }
+        if ($it.Mods.Count -and -not ($r -and $r.Ref)) {
             $o += '<div class="zh" style="margin-top:12px">찾을 때 쓴 옵션</div><ul class="pmods">'
             $n = 0; foreach ($m in $it.Mods) { $n++; $use = ($m.Type -ne 'rune' -and $m.Type -ne 'enchant' -and ($n -le 8)); $tg = @{ implicit = '고정'; rune = '룬'; enchant = '인챈트'; fractured = '분열'; desecrated = '훼손'; crafted = '제작' }[$m.Type]; $liC = ''; if (-not $use) { $liC = ' class="off"' }; $tgH = ''; if ($tg) { $tgH = '<span class="t">' + $tg + '</span>' }; $o += "<li$liC>$tgH$(Esc $m.Text)</li>" }
             $o += '</ul>'
@@ -3405,7 +3708,7 @@ function Render-Price {
             }
             $rc = @{ unique = 'c-u'; rare = 'c-r'; magic = 'c-m'; gem = 'c-g' }[$h.Rarity]
             $hi = $script:PCHist.IndexOf($h)
-            $o += "<tr><td>$($h.Time.ToString('HH:mm:ss'))</td><td class=""$rc"">$(Esc $h.Name)</td><td>$v</td><td>$mn</td><td>$($h.Total)</td><td><a class=""btn"" href=""javascript:go('app://loot/addhist:$hi')"">+ 오늘 획득</a></td></tr>"
+            $o += "<tr><td>$($h.Time.ToString('HH:mm:ss'))</td><td class=""$rc"">$(Esc $h.Name)</td><td>$v</td><td>$mn</td><td>$(if ($h.Src -eq 'ninja') { '-' } else { $h.Total })</td><td><a class=""btn"" href=""javascript:go('app://loot/addhist:$hi')"">+ 오늘 획득</a></td></tr>"
         }
         $o += '</tbody></table>'
         if ($sum.Count) { $o += '<div class="psum">합계 (대략): ' + ((@($sum.Keys | Sort-Object { -$sum[$_] }) | ForEach-Object { "<b>$(Format-Amt $sum[$_])</b> $(Esc (Get-CurText $_))" }) -join ' + ') + '</div>' }
@@ -4634,6 +4937,7 @@ $timer.Add_Tick({
         $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
         $changed = Poll-Log
         if ($changed -and $oldLv -ne "$($script:Char.Name)|$($script:Char.Level)" -and $script:ManualLevel -gt 0) { $script:ManualLevel = 0 }
+        [void](Get-Ninja)
         if (Poll-Fetches) { $changed = $true }
         if ($changed) { Update-View }
         Update-Overlay
