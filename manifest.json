@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.30",
-    "date":  "2026-12-13 23:54",
+    "version":  "1.0.31",
+    "date":  "2026-12-14 00:04",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -15,7 +15,7 @@
                   },
                   {
                       "p":  "app/keyhelper.ps1",
-                      "sha256":  "fc75d9ac8d1173370b2a8950ea8ee87b1c521453c407bba69a73d81fef19cbac",
+                      "sha256":  "e83320279f40edf4df4d32a862d14eefe2d6111a33d3bcaa3094de60197843cd",
                       "size":  4936
                   },
                   {
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "6920f4af66446929d7458db1728ec4119d5a05c94fdcd0611a303d06e7a744a9",
-                      "size":  488638
+                      "sha256":  "8f25c9dc8cbd8d92ce3a020eedf4e2adec82cd0610bbd14ebb6696843ca09003",
+                      "size":  504010
                   },
                   {
                       "p":  "app/update.ps1",
@@ -79,13 +79,18 @@
                       "size":  9214
                   },
                   {
+                      "p":  "app/지도콘텐츠기준.json",
+                      "sha256":  "3ed77190ef6f4224710090bd73a1e06bb45452a8978687444add7cedf2b50f65",
+                      "size":  12455
+                  },
+                  {
                       "p":  "app/지역이름.txt",
                       "sha256":  "fa8e6f5021a29a12233305e64401c45df727c04d346b85dda0916664693d686a",
                       "size":  6622
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "f0602221d5d079e2f4e6b2aae6e6cb5ebbc314e16d88a6adec6ccb62603e7505",
+                      "sha256":  "f32b1cd89c55a3c3b440fe61292a34e7f5fcb9e38c62b1c235e6e2f67198c16c",
                       "size":  20
                   }
               ]

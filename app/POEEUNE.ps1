@@ -1449,7 +1449,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
 .egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
 .mico{vertical-align:middle;margin:0 10px 0 0;border-radius:50%;border:2px solid #6b5733}
-.mbar{display:flex;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:8px 12px;background:#1a1712;border:1px solid #6b5733;border-radius:10px;font-size:14px;color:#d9cfbf}.mbar>span{margin-right:10px}.mbar b{color:#f0c27e}.mbar .btn{margin-left:4px}.mb{display:inline-block;padding:3px 12px 3px 4px;margin:2px 6px 2px 0;border:1px solid #4c4236;border-radius:18px;color:#d9cfbf;text-decoration:none;font-size:14px}.mb:hover{border-color:#a08a64;color:#fff}.mb.on{background:#3d2f15;border-color:#f0c27e;color:#fff;font-weight:bold}.mb .mico{margin:0 6px 0 0;border-width:1px}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
+.mbar{display:flex;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:8px 12px;background:#1a1712;border:1px solid #6b5733;border-radius:10px;font-size:14px;color:#d9cfbf}.mbar>span{margin-right:10px}.mbar b{color:#f0c27e}.mbar .btn{margin-left:4px}.mb{display:inline-block;padding:3px 12px 3px 4px;margin:2px 6px 2px 0;border:1px solid #4c4236;border-radius:18px;color:#d9cfbf;text-decoration:none;font-size:14px}.mb:hover{border-color:#a08a64;color:#fff}.mb.on{background:#3d2f15;border-color:#f0c27e;color:#fff;font-weight:bold}.mb .mico{margin:0 6px 0 0;border-width:1px}.mscan{flex-basis:100%;margin-top:6px;color:#7ee0a0;font-size:14px}.mpend{flex-basis:100%;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #3a3229}.mpend img{width:40px;height:40px;border-radius:50%;margin-right:10px;border:2px solid #f0c27e}.mpend>span{margin-right:10px;color:#ffd27a}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
 .atn{border-top:1px solid #2c2620;padding:7px 0}.atn .atl{font-size:14px;color:#cfc4b2;line-height:1.6;margin-top:2px}.atn.ks b{color:#ff9f6b}.atn.nt b{color:#f0c27e}.akt{font-size:12px;color:#968a78;border:1px solid #40372d;border-radius:4px;padding:0 5px}.atc{font-size:13px;color:#cfc4b2;margin:4px 0 0 12px;line-height:1.6}.wsn{font-size:12px;color:#1d1a16;background:#7ee0a0;border-radius:4px;padding:0 5px}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
@@ -1978,8 +1978,171 @@ function Render-MechBar {
     $h = "<div class=""mbar""><span>지금 지도 <b>$(Esc (Get-MapTitle))</b> · 게임 오른쪽 '지도 콘텐츠'에 보이는 기믹을 눌러 주세요</span>"
     foreach ($k in 'abyss', 'ritual', 'expedition', 'breach', 'delirium', 'temple') { $c = 'mb'; if ($script:MechSeen -contains $k) { $c += ' on' }; $h += "<a class=""$c"" href=""javascript:go('app://mech/$k')"">$(Get-MechImgTag $k 26)$($Mech[$k][0])</a>" }
     if ($script:MechSeen.Count) { $h += "<a class=""btn"" href=""javascript:go('app://mech/clear')"">지우기</a>" }
-    $h + '<span class="sub">누르면 게임 위 안내 창에 설명이 떠요</span></div>'
-}function Get-HideoutOvRows {
+    $h += "<span class=""sub"">누르면 게임 위 안내 창에 설명이 떠요 · 게임 안에서 <b>$(Key-Label (Get-Key 'scan'))</b> 한 번 누르면 저절로 체크</span>"
+    if (Test-ScanMsg) { $h += "<div class=""mscan"">$(Esc $script:ScanMsg)</div>" }
+    for ($i = 0; $i -lt $script:ScanPending.Count; $i++) {
+        $h += "<div class=""mpend""><img src=""data:image/png;base64,$($script:ScanPending[$i].B64)"" alt=""""><span>이 아이콘은 무엇인가요? 한 번만 알려 주면 다음부터 저절로 알아봐요</span>"
+        foreach ($k in $ScanLabels.Keys) { $h += "<a class=""mb"" href=""javascript:go('app://scanlab/$($i):$k')"">$(if ($Mech.Contains($k)) { Get-MechImgTag $k 22 })$($ScanLabels[$k])</a>" }
+        $h += '</div>'
+    }
+    $h + '</div>'
+}$P2ScanCs = @'
+using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+// 지도 콘텐츠 읽기 도우미: 사용자가 키를 한 번 누를 때 한 번만 쓰임 (자동 반복 없음)
+public static class P2Scan {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref PT p);
+    // 게임 창 안쪽(화면 좌표): x, y, 너비, 높이
+    public static int[] ClientRect(IntPtr h) { RECT r; GetClientRect(h, out r); PT p = new PT(); ClientToScreen(h, ref p); return new int[] { p.X, p.Y, r.R - r.L, r.B - r.T }; }
+    static float[] Gray(Bitmap b) {
+        int w = b.Width, h = b.Height; float[] g = new float[w * h];
+        BitmapData d = b.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try { byte[] px = new byte[d.Stride * h]; Marshal.Copy(d.Scan0, px, 0, px.Length);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * d.Stride + x * 4; g[y * w + x] = (px[i] + px[i + 1] + px[i + 2]) / 3f; } }
+        finally { b.UnlockBits(d); }
+        return g;
+    }
+    // 글자 그림(tpl)이 hay 안 어디에 가장 비슷하게 있는지 (정규화 상관). 돌려줌: x, y, 점수(×1000)
+    public static int[] FindLabel(Bitmap hay, Bitmap tpl) {
+        int W = hay.Width, H = hay.Height, w = tpl.Width, h = tpl.Height; if (w > W || h > H) return new int[] { -1, -1, 0 };
+        float[] a = Gray(hay), t = Gray(tpl); int n = w * h; double tm = 0; for (int i = 0; i < n; i++) tm += t[i]; tm /= n;
+        double tv = 0; float[] tc = new float[n]; for (int i = 0; i < n; i++) { tc[i] = (float)(t[i] - tm); tv += tc[i] * tc[i]; } if (tv < 1) return new int[] { -1, -1, 0 };
+        double[] s1 = new double[(W + 1) * (H + 1)], s2 = new double[(W + 1) * (H + 1)];
+        for (int y = 0; y < H; y++) { double r1 = 0, r2 = 0; for (int x = 0; x < W; x++) { double v = a[y * W + x]; r1 += v; r2 += v * v; s1[(y + 1) * (W + 1) + x + 1] = s1[y * (W + 1) + x + 1] + r1; s2[(y + 1) * (W + 1) + x + 1] = s2[y * (W + 1) + x + 1] + r2; } }
+        double best = -2; int bx = -1, by = -1;
+        for (int y = 0; y + h <= H; y++) for (int x = 0; x + w <= W; x++) {
+            int i0 = y * (W + 1) + x, i1 = y * (W + 1) + x + w, i2 = (y + h) * (W + 1) + x, i3 = (y + h) * (W + 1) + x + w;
+            double sm = s1[i3] - s1[i1] - s1[i2] + s1[i0], sq = s2[i3] - s2[i1] - s2[i2] + s2[i0]; double hv = sq - sm * sm / n; if (hv < 50) continue;
+            double num = 0; for (int yy = 0; yy < h; yy++) { int ro = (y + yy) * W + x, to = yy * w; for (int xx = 0; xx < w; xx++) num += tc[to + xx] * a[ro + xx]; }
+            double c = num / Math.Sqrt(tv * hv); if (c > best) { best = c; bx = x; by = y; }
+        }
+        return new int[] { bx, by, (int)(best * 1000) };
+    }
+    // 24×24 아이콘 → RGB 배열 (원 안쪽만 비교에 씀)
+    public static int[] Rgb(Bitmap b) {
+        int[] r = new int[b.Width * b.Height * 3]; int k = 0;
+        for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) { Color c = b.GetPixel(x, y); r[k++] = c.R; r[k++] = c.G; r[k++] = c.B; }
+        return r;
+    }
+    // 두 아이콘의 차이 (원 안쪽 픽셀 평균 차이). 작을수록 같음
+    public static double Diff(int[] p, int[] q, int size) {
+        double s = 0; int n = 0; double c = (size - 1) / 2.0, rr = (size / 2.0) * (size / 2.0);
+        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) { if ((x - c) * (x - c) + (y - c) * (y - c) > rr) continue; int i = (y * size + x) * 3; s += Math.Abs(p[i] - q[i]) + Math.Abs(p[i + 1] - q[i + 1]) + Math.Abs(p[i + 2] - q[i + 2]); n += 3; }
+        return n > 0 ? s / n : 999;
+    }
+    // 가운데가 거의 단색이면 빈 칸
+    public static double CenterStd(int[] p, int size) {
+        double s = 0, q = 0; int n = 0; int a = size / 4, b = size - size / 4;
+        for (int y = a; y < b; y++) for (int x = a; x < b; x++) { int i = (y * size + x) * 3; double v = (p[i] + p[i + 1] + p[i + 2]) / 3.0; s += v; q += v * v; n++; }
+        double m = s / n; return Math.Sqrt(Math.Max(0, q / n - m * m));
+    }
+}
+
+'@
+# ---------------------------------------------------------------- 지도 콘텐츠 읽기 (단축키 한 번 = 화면 오른쪽 칸 한 번 찍기)
+# 게임 오른쪽 '지도 콘텐츠' 줄의 아이콘을 기준 그림과 맞춰 봄. 키를 누를 때만 한 번 읽고, 자동으로 반복하지 않음.
+$ScanShipFile = Join-Path $PanelDir '지도콘텐츠기준.json'
+$script:ScanRefs = $null; $script:ScanTpl = $null; $script:ScanGeo = $null; $script:ScanPending = New-Object Collections.ArrayList; $script:ScanMsg = ''; $script:ScanMsgAt = $null; $script:ScanFound = @()
+$ScanLabels = [ordered]@{ abyss = '심연'; ritual = '의식'; expedition = '탐험'; breach = '균열'; delirium = '환영'; temple = '사원'; boss = '지도 보스'; other = '그 밖 (무시)' }
+function Get-ScanUserFile { Join-Path $DataDir '지도콘텐츠_내가알려준것.json' }
+function Load-ScanRefs {
+    if ($script:ScanRefs) { return }
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+    $script:ScanRefs = New-Object Collections.ArrayList
+    foreach ($f in $ScanShipFile, (Get-ScanUserFile)) {
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        try {
+            $j = $ser.DeserializeObject([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8))
+            if ($j['tpl'] -and -not $script:ScanTpl) { $script:ScanTpl = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String([string]$j['tpl'])))); $script:ScanGeo = $j['geo'] }
+            foreach ($r in @($j['refs'])) { $bm = [Drawing.Bitmap]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String([string]$r[1])))); [void]$script:ScanRefs.Add(@([string]$r[0], [P2Scan]::Rgb($bm), [string]$r[1])); $bm.Dispose() }
+        } catch {}
+    }
+}
+function Resize-Bmp($src, [int]$x, [int]$y, [int]$w, [int]$h, [int]$ow, [int]$oh) {
+    $o = New-Object Drawing.Bitmap($ow, $oh, [Drawing.Imaging.PixelFormat]::Format32bppArgb); $g = [Drawing.Graphics]::FromImage($o); $g.InterpolationMode = 'HighQualityBicubic'; $g.PixelOffsetMode = 'HighQuality'
+    $g.DrawImage($src, (New-Object Drawing.Rectangle 0, 0, $ow, $oh), (New-Object Drawing.Rectangle $x, $y, $w, $h), 'Pixel'); $g.Dispose(); $o
+}
+function To-B64Png($bm) { $ms = New-Object IO.MemoryStream; $bm.Save($ms, [Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($ms.ToArray()) }
+# strip = 게임 창 오른쪽 띠 그림, s = 게임 창 높이 / 1080. 돌려줌: @{ Ok; Icons = @(@{ Label; Diff; B64 }) ; Score }
+function Read-MapContent($strip, [double]$s) {
+    Load-ScanRefs
+    if (-not $script:ScanTpl) { return @{ Ok = $false; Why = '기준 파일(지도콘텐츠기준.json)이 없어요' } }
+    $tw = [Math]::Max(8, [int][Math]::Round($script:ScanTpl.Width * $s)); $th = [Math]::Max(4, [int][Math]::Round($script:ScanTpl.Height * $s))
+    $tp = Resize-Bmp $script:ScanTpl 0 0 $script:ScanTpl.Width $script:ScanTpl.Height $tw $th
+    $lw = [Math]::Min($strip.Width, [int](150 * $s)); $hay = Resize-Bmp $strip ($strip.Width - $lw) 0 $lw $strip.Height $lw $strip.Height   # 글자는 오른쪽 끝 가까이에만 있음
+    $f = [P2Scan]::FindLabel($hay, $tp); $tp.Dispose(); $hay.Dispose()
+    if ($f[0] -lt 0 -or $f[2] -lt 550) { return @{ Ok = $false; Why = "'지도 콘텐츠' 글자를 못 찾았어요"; Score = $f[2] } }
+    $geo = $script:ScanGeo; $cy = $f[1] + $th / 2.0 + [double]$geo['dy'] * $s; $r = [double]$geo['r'] * $s; $side = [int][Math]::Round(2 * 0.8 * $r)
+    $icons = @()
+    for ($k = 0; $k -lt 10; $k++) {
+        $cx = $strip.Width - [double]$geo['off'] * $s - $k * [double]$geo['sp'] * $s
+        $x0 = [int][Math]::Round($cx - $side / 2.0); $y0 = [int][Math]::Round($cy - $side / 2.0)
+        if ($x0 -lt 0 -or $y0 -lt 0 -or $y0 + $side -gt $strip.Height) { break }
+        $ic = Resize-Bmp $strip $x0 $y0 $side $side 24 24; $px = [P2Scan]::Rgb($ic)
+        if ([P2Scan]::CenterStd($px, 24) -lt 14) { $ic.Dispose(); break }
+        $best = $null; $bd = 999.0
+        foreach ($rf in $script:ScanRefs) { $d = [P2Scan]::Diff($px, $rf[1], 24); if ($d -lt $bd) { $bd = $d; $best = $rf[0] } }
+        $lab = $null; if ($bd -lt 30) { $lab = $best }
+        $icons += @{ Label = $lab; Diff = [Math]::Round($bd, 1); B64 = (To-B64Png $ic) }; $ic.Dispose()
+    }
+    @{ Ok = $true; Icons = $icons; Score = $f[2] }
+}
+
+$script:ScanHits = 0
+function Ensure-Scan { if (-not ('P2Scan' -as [type])) { Add-Type -TypeDefinition $P2ScanCs -ReferencedAssemblies System.Drawing } }
+# 단축키를 누를 때 한 번: 게임 창 오른쪽 띠만 한 번 찍어서 읽음
+function Invoke-MapScan {
+    $script:ScanMsgAt = Get-Date
+    if (-not (Test-EndMap)) { $script:ScanMsg = '지도 안에서 누르면 오른쪽 지도 콘텐츠를 읽어요'; return }
+    try { Ensure-Scan } catch { $script:ScanMsg = '읽기 도구를 준비하지 못했어요'; return }
+    if ($env:PANEL_SCANFILE) {
+        # 시험용: 저장해 둔 스크린샷에서 읽기 (실제 화면은 찍지 않음)
+        $src = [Drawing.Image]::FromFile($env:PANEL_SCANFILE); $sc = $src.Height / 1080.0; if ($env:PANEL_SCANSCALE) { $sc = [double]$env:PANEL_SCANSCALE }
+        $sw = [Math]::Min($src.Width, [int](320 * $sc)); $strip = Resize-Bmp $src ($src.Width - $sw) 0 $sw $src.Height $sw $src.Height; $src.Dispose()
+    } else {
+        $p = @(Get-Process -Name 'PathOfExile*' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+        if (-not $p.Count) { $script:ScanMsg = '게임 창을 못 찾았어요'; return }
+        $rc = [P2Scan]::ClientRect($p[0].MainWindowHandle); if ($rc[2] -lt 400 -or $rc[3] -lt 300) { $script:ScanMsg = '게임 창이 너무 작아요'; return }
+        $sc = $rc[3] / 1080.0; $sw = [int](320 * $sc); $sy = [int]($rc[3] * 0.08); $sh = [int]($rc[3] * 0.78)
+        # 우리 창이 찍히지 않게 잠깐 숨김
+        $hid = @(); foreach ($o in $script:Ov, $script:BOv, $script:PcOv) { if ($o -and $o.Visible) { $o.Hide(); $hid += $o } }
+        $strip = New-Object Drawing.Bitmap($sw, $sh)
+        try { if ($hid.Count) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 80 }; $g = [Drawing.Graphics]::FromImage($strip); $g.CopyFromScreen($rc[0] + $rc[2] - $sw, $rc[1] + $sy, 0, 0, $strip.Size); $g.Dispose() }
+        catch { $script:ScanMsg = '화면을 읽지 못했어요'; $strip.Dispose(); foreach ($o in $hid) { $o.Show() }; return }
+        foreach ($o in $hid) { $o.Show() }
+    }
+    try { $strip.Save((Join-Path $DataDir '지도콘텐츠_마지막.png'), [Drawing.Imaging.ImageFormat]::Png) } catch {}
+    $res = $null; try { $res = Read-MapContent $strip $sc } catch { $res = @{ Ok = $false; Why = "읽다가 문제가 생겼어요 ($($_.Exception.Message))" } }
+    $strip.Dispose()
+    if (-not $res.Ok) { $script:ScanMsg = "$($res.Why) · 지도 화면(메뉴·창을 닫은 상태)에서 다시 눌러 주세요"; return }
+    $found = @(); $script:ScanPending.Clear()
+    foreach ($ic in $res.Icons) { if ($ic.Label) { $found += $ic.Label } else { [void]$script:ScanPending.Add($ic) } }
+    $mech = @($found | Where-Object { $Mech.Contains($_) }); if ($mech.Count) { Set-MechSeen (@($script:MechSeen) + $mech) }
+    $script:ScanFound = $found
+    $nm = @($found | Where-Object { $_ -ne 'other' } | ForEach-Object { $ScanLabels[$_] }); $tx = "지도 콘텐츠 $(@($res.Icons).Count)개 읽음"
+    if ($nm.Count) { $tx += ': ' + ($nm -join ' · ') }
+    if ($script:ScanPending.Count) { $tx += " · 모르는 아이콘 $($script:ScanPending.Count)개 (패널에서 한 번만 알려 주세요)" }
+    if (-not @($res.Icons).Count) { $tx = '지도 콘텐츠 아이콘이 없어요' }
+    $script:ScanMsg = $tx
+}
+# 모르는 아이콘에 이름 붙이기 → 다음부터 저절로 앎 (내 설정 폴더에 저장)
+function Add-ScanRef([int]$i, [string]$lab) {
+    if ($i -lt 0 -or $i -ge $script:ScanPending.Count -or -not $ScanLabels.Contains($lab)) { return }
+    $ic = $script:ScanPending[$i]; Ensure-Scan; Load-ScanRefs
+    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
+    $uf = Get-ScanUserFile; $refs = New-Object Collections.ArrayList
+    if (Test-Path -LiteralPath $uf) { try { foreach ($r in @($ser.DeserializeObject([IO.File]::ReadAllText($uf, [Text.Encoding]::UTF8))['refs'])) { [void]$refs.Add(@([string]$r[0], [string]$r[1])) } } catch {} }
+    [void]$refs.Add(@($lab, $ic.B64))
+    try { [IO.File]::WriteAllText($uf, $ser.Serialize(@{ v = 1; refs = $refs.ToArray() }), (New-Object Text.UTF8Encoding $false)) } catch {}
+    $bm = [Drawing.Bitmap]::FromStream((New-Object IO.MemoryStream (, [Convert]::FromBase64String($ic.B64)))); [void]$script:ScanRefs.Add(@($lab, [P2Scan]::Rgb($bm), $ic.B64)); $bm.Dispose()
+    $script:ScanPending.RemoveAt($i)
+    if ($Mech.Contains($lab) -and (Test-EndMap)) { Set-MechSeen (@($script:MechSeen) + $lab) }
+    $script:ScanMsg = "기억했어요: $($ScanLabels[$lab]) · 다음부터 저절로 알아봐요"; $script:ScanMsgAt = Get-Date
+}
+function Test-ScanMsg { [bool]($script:ScanMsg -and $script:ScanMsgAt -and ((Get-Date) - $script:ScanMsgAt).TotalSeconds -lt 12) }
+function Get-HideoutOvRows {
     $rows = New-Object Collections.ArrayList
     [void]$rows.Add(@('title', '은신처'))
     [void]$rows.Add(@('dim', '지도에 들어가면 지도 이름 · 등급 · 보스 · 기믹이 여기에 나와요'))
@@ -1987,6 +2150,7 @@ function Render-MechBar {
     [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple'))
     [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영'))
     [void]$rows.Add(@('dim', '처음엔 기믹 하나만 골라 그 트리 포인트를 모아요 (outputlag)'))
+    if (Test-ScanMsg) { [void]$rows.Add(@('dim', $script:ScanMsg)) }
     [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
     , $rows
 }
@@ -2009,6 +2173,7 @@ function Get-EndOvRows {
     if ($sp) { [void]$rows.Add(@('head', $sp[0])); [void]$rows.Add(@('text', $sp[1])); if ($sp[2]) { [void]$rows.Add(@('text', $sp[2])) } }
     foreach ($k in $script:MechSeen) { $m = $Mech[$k]; [void]$rows.Add(@('mech', $k, "$($m[0]) 있음", $m[3], $m[4])) }
     if (-not $script:MechSeen.Count) { [void]$rows.Add(@('head', '기믹 그림')); [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple')); [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영')) }
+    if (Test-ScanMsg) { [void]$rows.Add(@('dim', $script:ScanMsg)) } elseif ($script:ScanPending.Count) { [void]$rows.Add(@('dim', "모르는 아이콘 $($script:ScanPending.Count)개 · 패널에서 한 번만 알려 주세요")) }
     [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
     , $rows
 }
@@ -3092,7 +3257,7 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$(Test-ScanMsg)|$($script:ScanMsgAt)|$($script:ScanPending.Count)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $rows = Get-OvRows $zv; if (-not $rows.Count -and -not $script:MoveMode -and (Test-OvToast)) { [void]$rows.Add(@('title', '게임 위 안내 켜짐')); [void]$rows.Add(@('dim', '이 지역은 보여 줄 안내가 없어요. 캠페인 지역 · 은신처 · 지도에 들어가면 나와요')) }; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
@@ -3791,6 +3956,7 @@ $KeyDefs = [ordered]@{
     down  = @{ Id = 11; Name = '게임 위 창 어둡게';          Def = 'Ctrl+Shift+Down' }
     hide  = @{ Id = 7;  Name = '안내·빌드 창 잠깐 숨기기';           Def = 'Ctrl+Shift+M' }
     loot  = @{ Id = 13; Name = '오늘 획득에 기록';           Def = 'F4' }
+    scan  = @{ Id = 4;  Name = '지도 콘텐츠 읽기 (지도 안에서 한 번 누르기)'; Def = 'F9' }
 }
 $KeyVk = [ordered]@{}
 for ($i = 1; $i -le 12; $i++) { $KeyVk["F$i"] = 0x6F + $i }
@@ -3902,14 +4068,15 @@ function Update-F2Key {
     # 게임 위 안내: F3 켜기/끄기, Ctrl+Shift+↑/↓ 밝기 (게임 화면이 앞에 있을 때만)
     if ($game -and -not $script:OvKeysOn) {
         $allOk = $true
-        foreach ($n in 'map', 'up', 'down', 'pop', 'build', 'move') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
+        foreach ($n in 'map', 'up', 'down', 'pop', 'build', 'move', 'scan') { $k = Parse-Key (Get-Key $n); if ($script:Ov.RegisterKeyId($KeyDefs[$n].Id, $k.Mods, $k.Vk)) { $script:KeyFail.Remove($n) } else { $script:KeyFail[$n] = 1; $allOk = $false } }
         $script:OvKeysOn = $true; $script:OvKeysFail = -not $allOk
-    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 5, 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
+    } elseif (-not $game -and $script:OvKeysOn) { foreach ($i in 4, 5, 6, 9, 10, 11, 12) { $script:Ov.UnregisterKeyId($i) }; $script:OvKeysOn = $false }
 }
 $script:OvKeysOn = $false; $script:OvKeysFail = $false; $script:OvKeyHits = @(0, 0, 0, 0, 0, 0)
 function Poll-OvKeys {
     if (-not $script:Ov) { return }
     $h = $script:Ov.Hits
+    if ($h[4] -ne $script:ScanHits) { $script:ScanHits = $h[4]; Invoke-MapScan; Update-Overlay -Force; Update-View }
     if ($h[5] -ne $script:OvKeyHits[5]) { $script:OvKeyHits[5] = $h[5]; Set-MoveMode (-not $script:MoveMode); Update-View }
     Step-Move
     if ($h[6] -ne $script:OvKeyHits[4]) { $script:OvKeyHits[4] = $h[6]; $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
@@ -5400,6 +5567,7 @@ $cmdTimer.Add_Tick({
                 }
                 'atree'  { $script:Cfg.ATree = $arg; $script:Scroll = @{} }
                 'atlas'  { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'atlas'; $script:Scroll = @{} }
+                'scanlab' { $q = $arg -split ':'; if ($q.Count -eq 2) { Add-ScanRef ([int]$q[0]) $q[1]; Update-Overlay -Force } }
                 'mech'   { if (Test-EndMap) { if ($arg -eq 'clear') { Set-MechSeen @() } elseif ($Mech.Contains($arg)) { $l = @($script:MechSeen); if ($l -contains $arg) { $l = @($l | Where-Object { $_ -ne $arg }) } else { $l += $arg }; Set-MechSeen $l }; Update-Overlay -Force } }
                 'help'   { if ($script:HelpOpen.ContainsKey($arg)) { $script:HelpOpen.Remove($arg) } else { $script:HelpOpen[$arg] = 1 } }
                 'price'  {
