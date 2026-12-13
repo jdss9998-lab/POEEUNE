@@ -518,18 +518,40 @@ function Read-SkillGroups($setNode) {
 # ---------------- 한글 번역 (POE2WAY가 받아 둔 게임 데이터 → 번역사전.json, 데이터가 바뀌면 자동으로 다시 만듦)
 $DictFile = Join-Path $PanelDir '번역사전.json'
 $script:Ko = $null
-function Load-Dict {
+function Load-Dict([switch]$NoBuild) {
     try {
         $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue
         $p2w = Join-Path $env:APPDATA 'com.poe2way.overlay\game-data\current.json'
         $rev = ''; if (Test-Path -LiteralPath $p2w) { $rev = (Get-Content -LiteralPath $p2w -Raw -Encoding UTF8 | ConvertFrom-Json).revision }
-        $need = -not (Test-Path -LiteralPath $DictFile)
-        if (-not $need) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); if ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems'))) { $need = $true } }
-        if ($need -and $rev) {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PanelDir 'build-dict.ps1') | Out-Null
-            $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile))
+        $part = "$DictFile.part"   # 지난번에 뒤에서 만들다 다 만든 것이 남아 있으면 그걸 씀
+        if (-not $script:DictJob -and (Test-Path -LiteralPath $part) -and ((Get-Date) - (Get-Item -LiteralPath $part).LastWriteTime).TotalSeconds -gt 5) {
+            try { $k = $ser.DeserializeObject([IO.File]::ReadAllText($part)); if ($k -and $k['names']) { Move-Item -LiteralPath $part -Destination $DictFile -Force } else { Remove-Item -LiteralPath $part -Force } } catch { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
+        }
+        if (Test-Path -LiteralPath $DictFile) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); $script:KoLower = $null; $script:KoRev = $null }
+        $need = (-not $script:Ko) -or ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems')))
+        if ($need -and $rev -and -not $NoBuild -and -not $script:DictJob) {
+            $bd = Join-Path $PanelDir 'build-dict.ps1'
+            if (-not $script:Ko -or $Test) {   # 사전이 아예 없으면 만들 때까지 기다림
+                & powershell -NoProfile -ExecutionPolicy Bypass -File $bd | Out-Null
+                $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile))
+            } else {   # 있던 사전으로 먼저 켜고, 새 사전은 뒤에서 만들어 다 되면 바꿔 씀 (예전엔 여기서 40초쯤 멈췄음)
+                Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+                $script:DictJob = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Out "{1}"' -f $bd, $part)
+                try { $script:DictJob.PriorityClass = 'BelowNormal' } catch {}
+            }
         }
     } catch { }
+}
+# 뒤에서 만들던 사전이 다 되면 바꿔 끼움. 바뀌었으면 $true
+function Poll-Dict {
+    if (-not $script:DictJob -or -not $script:DictJob.HasExited) { return $false }
+    $script:DictJob = $null; $part = "$DictFile.part"
+    if (-not (Test-Path -LiteralPath $part) -or (Get-Item -LiteralPath $part).Length -lt 100000) { return $false }
+    try { $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $ser.MaxJsonLength = [int]::MaxValue; $k = $ser.DeserializeObject([IO.File]::ReadAllText($part)); if (-not $k -or -not $k['names']) { return $false } } catch { return $false }
+    Move-Item -LiteralPath $part -Destination $DictFile -Force
+    $script:Ko = $k; $script:KoLower = $null; $script:KoRev = $null
+    try { $script:Guide = Get-GuideData $script:Cfg.Target } catch {}
+    $true
 }
 Load-Dict
 # 이름 사전: 게임 데이터(번역사전) → 대소문자 무시 → POE2WAY 검색 목록(고유 아이템·젬 등)
@@ -1423,7 +1445,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .hud .time .tm{font-size:32px;font-weight:bold;color:#fff;font-family:Consolas,monospace;line-height:1.2}
 .hud .ctl{margin-left:auto;margin-right:0;text-align:right}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
-.hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}
+.hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
 .hud .ctl .brand .btn.gear.on{background:#b06a22;color:#fff}
@@ -1796,7 +1818,7 @@ function Render-Top {
     $gearC = 'btn gear'; if ($script:Cfg.Tab -eq 'settings') { $gearC += ' on' }
     $askBtn = ''; if (Test-Path -LiteralPath $ClaudeExe) { $askBtn = "<a class=""$askC"" href=""javascript:go('app://chat/toggle')"">질문하기</a>" }
     $updBtn = ''; $nv = Get-NewVersion; if ($nv) { $updBtn = "<a class=""btn upd"" href=""javascript:go('app://update')"">새 버전 v$(Esc $nv) 업데이트</a>" }
-    $verTxt = ''; if ($AppVersion) { $verTxt = " <span>v$(Esc $AppVersion)</span>" }
+    $verTxt = ''; $vv = Get-ShownVersion; if ($vv) { $verTxt = " <span>$vv</span>" }
     $ctl = "<div class=""brand"">POEEUNE$verTxt<a class=""$gearC"" href=""javascript:go('app://tab/settings')"" title=""설정 (단축키)""><span class=""gi"">⚙</span> 설정</a></div>$updBtn$askBtn<a class=""btn"" href=""javascript:go('app://fill')"">$fillTxt</a><a class=""$pin"" href=""javascript:go('app://topmost')"">항상 위</a><a class=""btn"" href=""javascript:go('app://reload')"">새로고침</a>"
 
     $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; $tabD = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } elseif ($script:Cfg.Tab -eq 'loot') { $tabD += ' on' } elseif ($script:Cfg.Tab -ne 'settings') { $tabA += ' on' }
@@ -1806,6 +1828,33 @@ function Render-Top {
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
     "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
+}
+
+# 주얼 카드: 이 단계에서 찍는 주얼 칸, 빌드 파일에 적힌 주얼, 빈 칸 안내
+function Render-JewelCard($g, $p, $prev) {
+    if (-not $p -or -not @($p.Nodes).Count) { return '' }
+    $lay = $null; try { $lay = Get-TreeLayout $p.TreeVersion } catch {}; if (-not $lay) { return '' }
+    $sk = @(@($p.Nodes) | ForEach-Object { [string]$_ } | Where-Object { $lay.Nodes.ContainsKey($_) -and $lay.Nodes[$_]['isJewelSocket'] } | Select-Object -Unique)
+    if (-not $sk.Count) { return '' }
+    $old = @(); if ($prev -and $prev.Pob -and $prev.Pob -ne $p) { $old = @(@($prev.Pob.Nodes) | ForEach-Object { [string]$_ }) }
+    $rows = ''; $empty = 0; $new = 0
+    foreach ($id in $sk) {
+        $tag = ''; if ($old.Count -and $old -notcontains $id) { $tag = '<span class="tag new">이번 단계에서 새로 찍음</span>'; $new++ }
+        $jw = $null; if ($p.Sockets -and $p.Sockets.ContainsKey($id)) { $jw = $p.Sockets[$id] }; if (-not $jw -and $p.Sockets -and $p.Sockets.ContainsKey([int]$id)) { $jw = $p.Sockets[[int]$id] }
+        if ($jw) {
+            $nm = $jw.Name; if (-not $nm) { $nm = $jw.Base }; $nm = Tr $nm
+            $md = @($jw.Mods | Select-Object -First 5 | ForEach-Object { "<span title=""$(Esc $_.Text)"">$(Esc (Tr-GearMod $_.Text))</span>" }) -join '<br>'
+            $rows += "<div class=""slot""><div class=""in $($jw.Rarity)""><div class=""sl"">주얼 칸$tag</div><div class=""nm"">$(Esc $nm)</div><div class=""md"">$md</div></div></div>"
+        } else { $empty++; $rows += "<div class=""slot""><div class=""in""><div class=""sl"">주얼 칸$tag</div><div class=""nm"" style=""color:#968a78"">빈 칸</div></div></div>" }
+    }
+    $tip = '<div class="sub" style="line-height:1.7;margin-top:6px">· 칸 위치는 [패시브 트리] 보기에서 주얼 표시로 보여요.'
+    if ($empty) {
+        $tip += '<br>· <b>이 빌드 파일에는 넣을 주얼이 적혀 있지 않아요.</b> 칸만 찍혀 있어요.'
+        if ($g.Link -match '^https?://') { $tip += "<br>· 원작자가 실제로 낀 주얼은 <a href=""$(Esc $g.Link)"">원작자 캐릭터 페이지</a>에서 볼 수 있어요." }
+    }
+    $tip += '</div>'
+    $right = "$($sk.Count)칸"; if ($new) { $right += " · 새로 $($new)칸" }
+    Card '주얼' $right "<div class=""gear"">$rows</div>$tip"
 }
 
 # ---------------------------------------------------------------- 액트 탭
@@ -1971,6 +2020,13 @@ function Check-Update {
     $p = Join-Path $MapDir 'update-manifest.json'
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue }
     Start-Fetch "$UpdateBase/manifest.json?t=$([DateTime]::UtcNow.Ticks)" $p
+}
+# 오른쪽 위에 보일 버전 글
+function Get-ShownVersion {
+    if ($AppVersion) { return "v$(Esc $AppVersion)" }
+    $p = Join-Path (Split-Path -Parent $PanelDir) '배포\POEEUNE\app\version.json'
+    try { if (Test-Path -LiteralPath $p) { $v = [string](Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json).version; if ($v) { return "v$(Esc $v) <i>올린 버전</i>" } } } catch {}
+    ''
 }
 function Get-NewVersion {
     if (-not $UpdateBase -or -not $AppVersion) { return $null }
@@ -4289,6 +4345,8 @@ function Render-Build {
         $c2 += Card '장비' $right "<div class=""gear"">$cells</div>"
     } else { $c2 += Card '장비' '' '<div class="empty">이 단계에는 장비 정보가 없어요.</div>' }
 
+    try { $c2 += Render-JewelCard $g $p $prev } catch {}
+
     # ---- 3단: 지금 할 일 · 패시브 · 메모
     $c3 = ''
     $st = $v.Stage
@@ -5136,6 +5194,7 @@ $timer.Add_Tick({
         Check-Update
         $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
         $changed = Poll-Log
+        try { if (Poll-Dict) { $changed = $true } } catch {}
         if ($changed -and $oldLv -ne "$($script:Char.Name)|$($script:Char.Level)" -and $script:ManualLevel -gt 0) { $script:ManualLevel = 0 }
         [void](Get-Ninja)
         if (Poll-Fetches) { $changed = $true }
