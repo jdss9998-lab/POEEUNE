@@ -204,13 +204,70 @@ function Note-Gain([string]$name) { if ($script:Chars.ContainsKey($name)) { $scr
 $reJoinKo = '\] : (.+?) 님이 지역(?:에 들어왔습니다|에서 나갔습니다)'
 $reJoinEn = '\] : (.+?) has (?:joined|left) the area'
 $reGainKo = '\] : ([^\s\(\)\[\]]+) 님이 \[.*(?:획득했습니다|잃었습니다)'
+# 게임 로그는 하루에 100MB씩 커지는데 쓸모 있는 줄은 아주 적음 → 필요한 줄만 빠르게 골라 읽음
+if (-not ('P2Log' -as [type])) { Add-Type -TypeDefinition @"
+using System; using System.IO; using System.Text; using System.Collections.Generic;
+public static class P2Log {
+    static readonly string[] Keys = { " 님이 ", "획득했습니다", "Generating level", "is now level", " the area", "has been slain", "] 연무 속의 왕: ", "] 히네코라: " };
+    static readonly byte[] G = Encoding.ASCII.GetBytes("Generating level"), L = Encoding.ASCII.GetBytes("is now level"), A = Encoding.ASCII.GetBytes("the area"), S = Encoding.ASCII.GetBytes("has been slain");
+    static bool At(byte[] b, int i, int end, byte[] k) { if (i + k.Length > end) return false; for (int j = 1; j < k.Length; j++) if (b[i + j] != k[j]) return false; return true; }
+    public static bool Hit(string l) { foreach (string k in Keys) if (l.IndexOf(k, StringComparison.Ordinal) >= 0) return true; return false; }
+    public static string[] Pick(string[] lines, int count) { var r = new List<string>(); for (int i = 0; i < count; i++) if (Hit(lines[i])) r.Add(lines[i]); return r.ToArray(); }
+    public static long End;
+    // from부터 끝까지, 줄바꿈이 끝난 줄만. End = 다음에 이어 읽을 자리
+    public static string[] Scan(string path, long from, bool skipFirst) {
+        var r = new List<string>(); End = from;
+        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, FileOptions.SequentialScan)) {
+            if (from > fs.Length) { from = 0; End = 0; }
+            fs.Seek(from, SeekOrigin.Begin); byte[] buf = new byte[4 << 20]; int have = 0; bool skip = skipFirst;
+            while (true) {
+                if (have == buf.Length) Array.Resize(ref buf, buf.Length * 2);
+                int n = fs.Read(buf, have, buf.Length - have); if (n <= 0) break;
+                int total = have + n, start = 0, last = -1;
+                for (int i = total - 1; i >= 0; i--) if (buf[i] == 10) { last = i; break; }
+                if (last < 0) { have = total; continue; }
+                bool hit = false;
+                for (int i = 0; i <= last; i++) {
+                    byte c = buf[i];
+                    if (c == 10) {
+                        if (skip) skip = false;
+                        else if (hit) { int e = i; if (e > start && buf[e - 1] == 13) e--; string l = Encoding.UTF8.GetString(buf, start, e - start); if (Hit(l)) r.Add(l); }
+                        hit = false; start = i + 1;
+                    } else if (!hit) {
+                        if (c >= 0x80) hit = true;
+                        else if (c == 71) hit = At(buf, i, last, G);
+                        else if (c == 105) hit = At(buf, i, last, L);
+                        else if (c == 116) hit = At(buf, i, last, A);
+                        else if (c == 104) hit = At(buf, i, last, S);
+                    }
+                }
+                End += last + 1; have = total - last - 1; if (have > 0) Buffer.BlockCopy(buf, last + 1, buf, 0, have);
+            }
+        }
+        return r.ToArray();
+    }
+}
+"@ }
+# 로그 전체에서 골라낸 줄. 이미 읽은 곳까지는 지도캐시\로그요약.txt에서 가져와 다시 안 읽음
+function Get-LogLines {
+    $p = $script:Cfg.LogPath; $f = Join-Path (Join-Path $DataDir '지도캐시') '로그요약.txt'; $pos = 0L; $old = @(); $mark = ''
+    try {
+        $fs = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite, Delete'); try { $b = New-Object byte[] 4096; $n = $fs.Read($b, 0, 4096); $len = $fs.Length } finally { $fs.Dispose() }
+        $mark = if ($n -lt 4096) { '' } else { "v1|$p|$([BitConverter]::ToString([Security.Cryptography.SHA1]::Create().ComputeHash($b)))" }   # 로그 첫 부분이 달라지면 새 로그
+        if ($mark -and (Test-Path -LiteralPath $f)) {
+            $a = [IO.File]::ReadAllLines($f, [Text.Encoding]::UTF8)
+            if ($a.Count -ge 2 -and $a[0] -eq $mark -and [long]$a[1] -le $len) { $pos = [long]$a[1]; if ($a.Count -gt 2) { $old = $a[2..($a.Count - 1)] } }
+        }
+    } catch { $pos = 0L; $old = @() }
+    $new = [P2Log]::Scan($p, $pos, $false); $end = [P2Log]::End
+    $all = New-Object Collections.Generic.List[string]; foreach ($x in $old) { $all.Add($x) }; foreach ($x in $new) { $all.Add($x) }
+    if ($mark -and -not $Test -and $end -gt $pos) { try { $all.InsertRange(0, [string[]]@($mark, "$end")); [IO.File]::WriteAllLines("$f.new", $all, (New-Object Text.UTF8Encoding($false))); Move-Item -LiteralPath "$f.new" -Destination $f -Force; $all.RemoveRange(0, 2) } catch { if ($all.Count -and $all[0] -eq $mark) { $all.RemoveRange(0, 2) } } }
+    , $all
+}
 # 로그 전체에서 캐릭터 목록 모으기 (레벨업 줄만 빠르게 훑음)
 function Scan-Chars {
     if (-not $script:Cfg.LogPath -or -not (Test-Path -LiteralPath $script:Cfg.LogPath)) { return }
-    $fs = [IO.File]::Open($script:Cfg.LogPath, 'Open', 'Read', 'ReadWrite')
-    $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
-    try {
-        while ($null -ne ($l = $sr.ReadLine())) {
+    foreach ($l in (Get-LogLines)) {
             if ($l.IndexOf(' 님이 ') -lt 0 -and $l.IndexOf('is now level') -lt 0 -and $l.IndexOf(' the area') -lt 0) { continue }
             if ($l -match $reLvKo -or $l -match $reLvEn) {
                 $n = $Matches[1].Trim(); $c = $Matches[2].Trim(); $v = [int]$Matches[3]
@@ -218,8 +275,7 @@ function Scan-Chars {
             }
             elseif ($l -match $reJoinKo -or $l -match $reJoinEn) { $script:Others[$Matches[1].Trim()] = 1 }
             elseif ($l -match $reGainKo) { Note-Gain $Matches[1].Trim() }
-        }
-    } finally { $sr.Dispose() }
+    }
 }
 $script:ManualLevel = 0   # 0 = 로그 따라감
 
@@ -351,9 +407,7 @@ function Initialize-Log {
     $script:Chars = @{}; $script:Others = @{}; $script:GameCfgChars = Read-GameCfgChars; Scan-Chars
     $len = (Get-Item $script:Cfg.LogPath).Length
     $start = [Math]::Max(0L, $len - 12MB)
-    $chunk = Read-LogChunk $start
-    $lines = $chunk.Text -split "`n"
-    if ($start -gt 0) { $lines = $lines | Select-Object -Skip 1 }
+    $lines = [P2Log]::Scan($script:Cfg.LogPath, $start, ($start -gt 0)); $logEnd = [P2Log]::End
     foreach ($l in $lines) { [void](Process-Line $l) }
     # 마지막 레벨업 기록이 없으면 더 앞에서 찾기
     # 고른 캐릭터가 없으면 마지막으로 레벨업한 캐릭터
@@ -364,7 +418,7 @@ function Initialize-Log {
     }
     if ($script:Cfg.Char -and -not (Test-MyChar $script:Cfg.Char)) { Add-MyChar $script:Cfg.Char }
     Sync-Char
-    $script:LogPos = $chunk.End; [void](Resolve-Gains)
+    $script:LogPos = $logEnd; [void](Resolve-Gains)
     $script:Live = $true
 }
 
@@ -379,7 +433,7 @@ function Poll-Log {
     $parts = $text -split "`n"
     $script:Leftover = $parts[-1]
     $changed = $false
-    for ($i = 0; $i -lt $parts.Count - 1; $i++) { if (Process-Line $parts[$i]) { $changed = $true } }
+    foreach ($pl in [P2Log]::Pick($parts, $parts.Count - 1)) { if (Process-Line $pl) { $changed = $true } }
     if ($changed) { [void](Resolve-Gains) }
     return $changed
 }
@@ -2891,9 +2945,9 @@ function Render-Rates {
     $n = Get-Ninja
     if (-not $n) { $w = '화폐 시세 받는 중…'; if ($script:NinjaPath -and $script:FetchFail.ContainsKey($script:NinjaPath)) { $w = '화폐 시세를 못 받았어요 (잠시 뒤 다시 받아요)' }; return "<div class=""rates""><span class=""rsrc"">$w</span></div>" }
     $ix = Get-CurIcon 'exalted'; $o = '<div class="rates">'
-    foreach ($c in @(@('divine', '신성'), @('chaos', '카오스'), @('mirror', '거울'))) {
+    foreach ($c in @(@('divine', '신성', '신성한 오브'), @('chaos', '카오스', '카오스 오브'), @('mirror', '거울', '칼란드라의 거울'))) {
         if (-not $n.Ex.ContainsKey($c[0])) { continue }
-        $full = Get-CurText $c[0]
+        $full = $c[2]   # Get-CurText는 거래소 자료를 통째로 읽어서(2초) 여기서는 안 씀
         $o += "<span class=""rate"" title=""$(Esc $full) 1개 = 엑잘티드 오브 $(Format-Amt $n.Ex[$c[0]])개"">$(Get-CurIcon $c[0])<span class=""rk"">$($c[1]) 1개</span><span class=""req"">=</span><b>$(Format-Amt $n.Ex[$c[0]])</b>$ix<span class=""rk"">엑잘</span></span>"
     }
     $o + "<span class=""rsrc"">poe.ninja<br>$($n.At.ToString('HH:mm')) 기준</span></div>"
