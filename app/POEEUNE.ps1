@@ -1077,7 +1077,7 @@ $AscWhen = @(
 )
 function Get-StageWhen($g, [int]$i) { $st = $g.Stages[$script:AscPlan.Ord[$i]]; if ($st.Range) { "Lv $($st.Range[0])~$($st.Range[1])" } else { [string]$st.Title } }
 # 빌드 파일에 안 적힌 선택지 중 가이드에서 확인한 것: '빌드 주소 끝|노드' → 게임에 나오는 번호
-$AscPick = @{ 'cyclone-duelist-build-leveling-starter|635' = 1 }
+$AscPick = @{ 'cyclone-duelist-build-leveling-starter|635' = 1; 'prozureofficial-4985/Prozuuuuu|30726' = 1 }
 function Get-AscPick([string]$id) { $l = [string]$script:Guide.Link; foreach ($k in $AscPick.Keys) { $w = $k -split '\|'; if ($w[1] -eq $id -and $l -like "*$($w[0])*") { return [int]$AscPick[$k] } }; 0 }
 function Get-AscShown($plan, [int]$si) {
     $k = "$($script:Cfg.Target)|$si|"; $r = Get-AscPhaseIndex $plan $plan.Pos[$si]
