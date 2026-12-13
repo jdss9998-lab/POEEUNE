@@ -33,7 +33,7 @@ function KoTemplate([string]$s) {
     [regex]::Replace((Clean $s), $numRe, { param($m) $r = '{' + $script:ti + '}'; $script:ti++; $r })
 }
 
-$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}; $gems = @{}; $kw = @{}; $atlas = @{}
+$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}; $gems = @{}; $kw = @{}; $atlas = @{}; $maps = @{}
 # 젬 설명: 한국어 이름 → [종류 글, 설명 글]  (가이드 패널에서 젬에 마우스를 대면 보여줌)
 function Plain([string]$s) { (($s -replace '\[[^\]|]+\|([^\]]+)\]', '$1') -replace '\[([^\]]+)\]', '$1').Trim() }
 function Add-Name($en, $ko) { if ($en -and $ko -and $en -ne $ko -and -not $names.ContainsKey($en)) { $names[$en] = $ko } }
@@ -85,6 +85,8 @@ foreach ($r in $j['records']) {
         $gk = [string]$lab['ko']; if (-not $gems.ContainsKey($gk)) { $gems[$gk] = @($tg, (Plain ([string]$d['desc']['ko']))) }
     }
     if ($r['kind'] -eq 'keyword' -and $lab -is [Collections.IDictionary] -and $lab['ko'] -and $d -is [Collections.IDictionary] -and $d['def'] -is [Collections.IDictionary] -and $d['def']['ko']) { $kk = [string]$lab['ko']; if (-not $kw.ContainsKey($kk)) { $kw[$kk] = Plain ([string]$d['def']['ko']) } }
+    # 지도: 아이디 → [한글 이름, 보스(한글), 환경(한글)]  (게임 위 엔드게임 안내 창)
+    if ($r['kind'] -eq 'map' -and $lab -is [Collections.IDictionary] -and $d -is [Collections.IDictionary]) { $maps[[string]$r['id']] = @([string]$lab['ko'], ((@($d['bosses']) | Where-Object { $_ -is [Collections.IDictionary] } | ForEach-Object { [string]$_['ko'] }) -join ' · '), ((@($d['biomes']) | Where-Object { $_ -is [Collections.IDictionary] } | ForEach-Object { [string]$_['ko'] }) -join ' · ')) }
     # 아틀라스 패시브: 아이디 → [한글 이름, 영어 이름, 종류, 효과(한글, " / "로 이음), 고르기 [[이름, 효과]...], 연결 수]
     if ($r['kind'] -eq 'atlasPassive' -and $lab -is [Collections.IDictionary] -and $d -is [Collections.IDictionary]) {
         $ch = New-Object Collections.ArrayList
@@ -108,7 +110,7 @@ foreach ($r in $j['records']) {
     }
 }
 
-$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko; gems = $gems; kw = $kw; atlas = $atlas }
+$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko; gems = $gems; kw = $kw; atlas = $atlas; maps = $maps }
 $json = $ser.Serialize($outObj)
 [IO.File]::WriteAllText($Out, $json, (New-Object Text.UTF8Encoding($true)))
-"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count) gems=$($gems.Count) kw=$($kw.Count) atlas=$($atlas.Count)"
+"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count) gems=$($gems.Count) kw=$($kw.Count) atlas=$($atlas.Count) maps=$($maps.Count)"

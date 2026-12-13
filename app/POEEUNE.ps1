@@ -395,7 +395,7 @@ function Process-Line([string]$line) {
         $t = [datetime]::ParseExact($Matches[1], 'yyyy/MM/dd HH:mm:ss', $null)
         $id = $Matches[3]; $lv = [int]$Matches[2]; $script:AreaSeed = [string]$Matches[4]
         if ($script:Area -and $script:Area.Id -eq $id) { return $true }
-        $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t
+        $script:Area = Get-AreaInfo $id; $script:AreaLevel = $lv; $script:AreaSince = $t; $script:MechSeen = @()
         [void]$script:Visits.Add([pscustomobject]@{ Id = $id; Level = $lv; Time = $t; Char = $null; Maybe = $null })
         if ($script:Visits.Count -gt 600) { $script:Visits.RemoveRange(0, 100) }
         return $true
@@ -479,6 +479,7 @@ function Poll-Log {
     $script:Leftover = $parts[-1]
     $changed = $false
     foreach ($pl in [P2Log]::Pick($parts, $parts.Count - 1)) { if (Process-Line $pl) { $changed = $true } }
+    try { if (Scan-Mech @($parts | Select-Object -First ($parts.Count - 1))) { $changed = $true } } catch {}
     if ($changed) { [void](Resolve-Gains) }
     return $changed
 }
@@ -528,7 +529,7 @@ function Load-Dict([switch]$NoBuild) {
             try { $k = $ser.DeserializeObject([IO.File]::ReadAllText($part)); if ($k -and $k['names']) { Move-Item -LiteralPath $part -Destination $DictFile -Force } else { Remove-Item -LiteralPath $part -Force } } catch { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
         }
         if (Test-Path -LiteralPath $DictFile) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); $script:KoLower = $null; $script:KoRev = $null }
-        $need = (-not $script:Ko) -or ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems') -or -not $script:Ko.ContainsKey('atlas')))
+        $need = (-not $script:Ko) -or ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems') -or -not $script:Ko.ContainsKey('atlas') -or -not $script:Ko.ContainsKey('maps')))
         if ($need -and $rev -and -not $NoBuild -and -not $script:DictJob) {
             $bd = Join-Path $PanelDir 'build-dict.ps1'
             if (-not $script:Ko -or $Test) {   # 사전이 아예 없으면 만들 때까지 기다림
@@ -1447,6 +1448,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
 .egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
+.mico{vertical-align:middle;margin:0 10px 0 0;border-radius:50%;border:2px solid #6b5733}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
 .atn{border-top:1px solid #2c2620;padding:7px 0}.atn .atl{font-size:14px;color:#cfc4b2;line-height:1.6;margin-top:2px}.atn.ks b{color:#ff9f6b}.atn.nt b{color:#f0c27e}.akt{font-size:12px;color:#968a78;border:1px solid #40372d;border-radius:4px;padding:0 5px}.atc{font-size:13px;color:#cfc4b2;margin:4px 0 0 12px;line-height:1.6}.wsn{font-size:12px;color:#1d1a16;background:#7ee0a0;border-radius:4px;padding:0 5px}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
@@ -1829,7 +1831,7 @@ function Render-Top {
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
-    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
 }
 
 # 빌드별 주얼 추천 (POEEUNE가 고른 것. 빌드 원작자 추천이 아님). 키 = 빌드 링크에 들어 있는 글자
@@ -1906,77 +1908,171 @@ function Render-End {
             $tag = 'td'; if (-not $inTbl) { [void]$b.Append('<table class="egt">'); $inTbl = $true; $tag = 'th' }
             [void]$b.Append('<tr>' + (($cells | ForEach-Object { "<$tag>$(Fmt-End $_)</$tag>" }) -join '') + '</tr>'); continue
         }
-        if ($l -match '^### (.+)$') { [void]$b.Append("<div class=""egh"">$(Fmt-End $Matches[1])</div>"); continue }
+        if ($l -match '^### (.+)$') { $hd = $Matches[1]; $ic = ''; foreach ($mk in $Mech.Keys) { if ($hd -match ("^\{@\w+\." + $Mech[$mk][0] + "\}")) { $ic = Get-MechImgTag $mk 44 } }; [void]$b.Append("<div class=""egh"">$ic$(Fmt-End $hd)</div>"); continue }
         if ($l -match '^- (.+)$') { [void]$b.Append("<div class=""egl"">· $(Fmt-End $Matches[1])</div>"); continue }
         if ($l -match '^! (.+)$') { [void]$b.Append("<div class=""egw"">⚠ $(Fmt-End $Matches[1])</div>"); continue }
         if ($l -match '^@ (.+)$') { [void]$b.Append("<div class=""sub"" style=""margin-top:6px;line-height:1.6"">$(Fmt-End $Matches[1])</div>"); continue }
         if ($l -match '^src: (.+)$') { $sp = $Matches[1] -split '\s*\|\s*', 2; if ($sp.Count -gt 1 -and $sp[1] -match '^https?://') { [void]$b.Append("<div class=""egl"">· <a href=""$(Esc $sp[1])"">$(Esc $sp[0])</a></div>") } else { [void]$b.Append("<div class=""egl"">· $(Esc $sp[0])</div>") }; continue }
         [void]$b.Append("<div class=""egl"">$(Fmt-End $l)</div>")
     }
-    $btn = '<div style="margin:0 0 10px"><a class="btn" href="javascript:go(''app://atlas'')">아틀라스 패시브 보기 (빌드 가이드)</a></div>'
+    $btn = '<div style="margin:0 0 10px"><a class="btn" href="javascript:go(''app://atlas'')">아틀라스 패시브 트리 보기 (그림)</a></div>'
     $h = ''; $i = 0; foreach ($c in $cols) { if ($i -eq 0) { $c = $btn + $c }; $h += "<div class=""col"" id=""c$i"">$c</div>"; $i++ }
     $h
 }
 
-# ---------------------------------------------------------------- 아틀라스 패시브 (빌드 가이드 안 보기). 자료 = 번역사전.json의 atlas (게임 자료)
-$AtlasTrees = [ordered]@{
-    core = @('핵심 트리', '^(White|Yellow|Red)')
-    abyss = @('심연', '^AtlasAbyss')
-    ritual = @('의식', '^AtlasRitual')
-    expedition = @('탐험', '^AtlasExpedition')
-    breach = @('균열', '^AtlasBreach')
-    delirium = @('환영', '^AtlasDelirium')
-    temple = @('사원', '^AtlasIncursion')
-    unique = @('고유 지도', '^AtlasUnique')
+# ---------------------------------------------------------------- 기믹 (엔드게임 오버레이 · 엔드게임 탭 그림)
+# 키 = 이름, 그림 번호(아틀라스 트리 아이콘 시트), 색, 게임 위 창 두 줄(POEEUNE가 게임 설명을 줄인 글), 지도에서 말하면 그 기믹이 있다는 NPC(게임 자료의 기믹 퀘스트 NPC)
+$Mech = [ordered]@{
+    abyss      = @('심연', 79, '#62d36a', '땅의 틈 주변 약해진 몬스터를 잡으면 틈이 닫혀요', '다 닫으면 구덩이에서 심연 몬스터와 보상이 나와요', @('도사리는 생물', '구덩이의 군주'))
+    ritual     = @('의식', 0, '#ff7a66', '제단 원 안에서 몬스터를 잡고 의식을 켜요', '쌓인 공물 점수로 제단에서 보상을 사요', @('이퍼', '젤리나'))
+    expedition = @('탐험', 72, '#e8b35a', '폭발물을 설치해 땅속 보물과 몬스터를 파내요', '터뜨린 유적의 속성이 나오는 몬스터·상자에 붙어요', @('대닉', '로그', '마코루', '그위넨'))
+    breach     = @('균열', 8, '#c08cff', '보라색 균열을 건드리면 열려요. 안의 몬스터를 잡을수록 오래 열려요', '충분히 잡으면 센 몬스터가 나오고, 다 잡으면 닫혀요', @('아일리트', '제쉬트의 총사령관 브룬'))
+    delirium   = @('환영', 24, '#d6dde8', '거울을 지나가면 안개가 퍼져요. 안개 안에 있어야 유지돼요', '안개 속 희귀·고유 몬스터가 환영 악마를 불러내요', @('장로 매덕스'))
+    temple     = @('사원', 62, '#7fe07f', '바알 등대를 켜면 앗지리의 사원에 들어갈 수 있어요', '사원의 방은 들어갈 때마다 일부가 무너져요', @())
+    conq       = @('정복자', -1, '#f0c27e', '바릭과 함께 요새를 세우고 성을 공성하는 이번 리그 콘텐츠예요', '성은 경비병을 다 잡아야 공격할 수 있어요', @('바릭', '여명의 법관 알테아'))
 }
-function Get-AtlasNodeHtml($id, $n) {
-    $kind = [string]$n[2]; $kt = @{ keystone = '핵심'; notable = '주요'; normal = '일반' }[$kind]; if (-not $kt) { $kt = $kind }
-    $cls = 'atn'; if ($kind -eq 'keystone') { $cls += ' ks' } elseif ($kind -eq 'notable') { $cls += ' nt' }
-    $ln = Esc ([string]$n[3]); $ln = $ln -replace ' / ', '<br>'
-    if ([string]$n[3] -match '경로석') { $ln = "<span class=""wsn"">경로석</span> $ln" }
-    $ch = ''
-    $cs = @($n[4]); if ($cs.Count) {
-        $k = 0; $ch = '<div class="atc"><span class="sub">하나 고르기:</span>'
-        foreach ($c in $cs) { $k++; $cn = ''; $cl = ''; if ($c -is [array] -or $c -is [Collections.IList]) { $cn = [string]$c[0]; $cl = [string]$c[1] }; $ch += "<div>$k. <b>$(Esc $cn)</b> $((Esc $cl) -replace ' / ', ', ')</div>" }
-        $ch += '</div>'
+$AtlasFile = Join-Path $PanelDir '아틀라스트리.json'; $AtlasImg = Join-Path $PanelDir '아틀라스그림.jpg'
+$script:AtlasJs = $null; $script:AtlasImgB64 = $null; $script:AtlasSprite = $null; $script:MechIconB64 = @{}; $script:AView = ''; $script:MechSeen = @()
+function Get-AtlasSprite { if (-not $script:AtlasSprite -and (Test-Path -LiteralPath $AtlasImg)) { try { $script:AtlasSprite = [Drawing.Image]::FromStream((New-Object IO.MemoryStream (, [IO.File]::ReadAllBytes($AtlasImg)))) } catch {} }; $script:AtlasSprite }
+function Get-MechIcon([int]$i, [int]$px) {
+    $sp = Get-AtlasSprite; if (-not $sp -or $i -lt 0) { return $null }
+    $b = New-Object Drawing.Bitmap($px, $px); $g = [Drawing.Graphics]::FromImage($b); $g.InterpolationMode = 'HighQualityBicubic'; $g.SmoothingMode = 'AntiAlias'
+    $pa = New-Object Drawing.Drawing2D.GraphicsPath; $pa.AddEllipse(0, 0, $px - 1, $px - 1); $g.SetClip($pa)
+    $g.DrawImage($sp, (New-Object Drawing.Rectangle 0, 0, $px, $px), (New-Object Drawing.Rectangle (($i % 10) * 48), ([Math]::Floor($i / 10) * 48), 48, 48), 'Pixel'); $g.ResetClip()
+    $pn = New-Object Drawing.Pen([Drawing.Color]::FromArgb(255, 150, 120, 70), 2); $g.DrawEllipse($pn, 1, 1, $px - 3, $px - 3); $pn.Dispose(); $pa.Dispose(); $g.Dispose(); $b
+}
+function Get-MechImgTag([string]$key, [int]$px) {
+    if (-not $Mech.Contains($key)) { return '' }; $i = [int]$Mech[$key][1]; if ($i -lt 0) { return '' }
+    if (-not $script:MechIconB64.ContainsKey($key)) { $b = Get-MechIcon $i 64; if (-not $b) { return '' }; $ms = New-Object IO.MemoryStream; $b.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $b.Dispose(); $script:MechIconB64[$key] = [Convert]::ToBase64String($ms.ToArray()) }
+    "<img class=""mico"" style=""width:$($px)px;height:$($px)px"" src=""data:image/png;base64,$($script:MechIconB64[$key])"" alt="""">"
+}
+# 지도 안에서 기믹 NPC가 말하면 그 기믹이 있다고 봄 (게임 로그 글만 읽음)
+function Scan-Mech($parts) {
+    if (-not $script:Area -or $script:Area.Id -notmatch '^(Map|Conquerors_)') { return $false }
+    $ch = $false
+    foreach ($pl in $parts) {
+        if ($pl.IndexOf('Generating level', [StringComparison]::Ordinal) -ge 0) { if ($script:MechSeen.Count) { $script:MechSeen = @(); $ch = $true }; continue }
+        if ($pl.IndexOf('[INFO Client', [StringComparison]::Ordinal) -lt 0) { continue }
+        foreach ($mk in $Mech.Keys) { if ($script:MechSeen -contains $mk) { continue }; foreach ($sp in $Mech[$mk][5]) { if ($pl.IndexOf("] $($sp): ", [StringComparison]::Ordinal) -ge 0) { $script:MechSeen += $mk; $ch = $true; break } } }
     }
-    "<div class=""$cls""><div><b>$(Esc ([string]$n[0]))</b> <span class=""akt"">$kt</span> <span class=""sub"">$(Esc ([string]$n[1]))</span></div><div class=""atl"">$ln</div>$ch</div>"
+    $ch
 }
-function Render-Atlas {
-    $A = $null; if ($script:Ko -and $script:Ko.ContainsKey('atlas')) { $A = $script:Ko['atlas'] }
-    $rules = '<div class="egl">· 게임 빌드 플래너 · Maxroll · POB 빌드 파일에는 <b>아틀라스 패시브가 들어 있지 않아요.</b> 아틀라스는 빌드보다 <b>어떤 기믹을 도느냐</b>로 정해요.</div>' +
-        '<div class="egh">찍는 원칙 (outputlag)</div>' +
-        '<div class="egl">· 지금 도는 지도에 바로 쓰이는 노드 먼저: <b>경로석 드롭</b>, <b>지도 보스</b>, 고른 <b>기믹 하나</b>.</div>' +
-        '<div class="egl">· 하나 고르는 노드는 캐릭터가 약할 때 <b>난이도가 안 오르는 쪽</b>을 골라요.</div>' +
-        '<div class="egl">· <b>대재앙의 흔적</b>은 불타는 거석을 끝낸 뒤, 지역 레벨 75 이상에서만 효과가 있어요. 그 전에는 찍지 마세요.</div>' +
-        '<div class="egl">· 기믹 트리 포인트는 그 기믹의 최종 보스를 잡으면 3개씩 받아요.</div>' +
-        '<div class="egh">POEEUNE 의견</div>' +
-        '<div class="egl">· 처음 기믹은 <b>심연 · 의식 · 탐험</b> 중 하나만. 균열 · 환영은 캐릭터가 세진 뒤에.</div>' +
-        '<div class="egl">· 오른쪽 목록에서 <span class="wsn">경로석</span> 표시가 붙은 노드가 경로석 수급에 도움이 되는 노드예요.</div>' +
-        '<div style="margin-top:10px"><a class="btn" href="javascript:go(''app://tab/end'')">엔드게임 안내 보기</a></div>'
-    $c1 = Card '아틀라스 패시브' '빌드 파일에는 없음' $rules
-    if (-not $A) { return "<div class=""col"" id=""c1"">$c1$(Card '노드 목록' '' '<div class="empty">번역사전에 아틀라스 자료가 아직 없어요. POE2WAY가 켜져 있으면 잠시 뒤 자동으로 채워져요.</div>')</div>" }
-    $sel = [string]$script:Cfg.ATree; if (-not $AtlasTrees.Contains($sel)) { $sel = 'core' }
-    $segs = '<div class="segs" style="margin-bottom:10px">'
-    foreach ($k in $AtlasTrees.Keys) { $re = $AtlasTrees[$k][1]; $cnt = @($A.Keys | Where-Object { $_ -match $re }).Count; $c = 'seg'; if ($k -eq $sel) { $c += ' on' }; $segs += "<a class=""$c"" href=""javascript:go('app://atree/$k')"">$($AtlasTrees[$k][0]) <span class=""sub"">$cnt</span></a>" }
-    $segs += '</div>'
-    $re = $AtlasTrees[$sel][1]; $ids = @($A.Keys | Where-Object { $_ -match $re })
-    $ord = @{ keystone = 0; notable = 1; normal = 2 }
-    $body = ''
-    if ($sel -eq 'core') {
-        foreach ($grp in @(@('White', '흰색 노드', '낮은 등급 지도부터'), @('Yellow', '노란색 노드', '중간 등급'), @('Red', '빨간색 노드', '높은 등급'))) {
-            $gi = @($ids | Where-Object { $_ -like "$($grp[0])*" } | Sort-Object { $ord[[string]$A[$_][2]] }, { [string]$A[$_][0] })
-            if (-not $gi.Count) { continue }
-            $body += "<div class=""egh"">$($grp[1]) <span class=""sub"">$($gi.Count)개 · $($grp[2])</span></div>"
-            foreach ($id in $gi) { $body += Get-AtlasNodeHtml $id $A[$id] }
+# 게임 위 안내 창: 엔드게임 지도
+function Get-EndOvRows {
+    $rows = New-Object Collections.ArrayList; $id = $script:Area.Id
+    $nm = (Get-AreaInfo $id).Name; $mi = $null
+    if ($script:Ko -and $script:Ko.ContainsKey('maps') -and $script:Ko['maps'].ContainsKey($id)) { $mi = $script:Ko['maps'][$id]; if ($mi[0]) { $nm = [string]$mi[0] } }
+    $tr = ''; if ($script:AreaLevel -ge 65 -and $id -match '^Map[A-Z]') { $tr = " · $($script:AreaLevel - 64)등급" }
+    [void]$rows.Add(@('title', "$nm$tr"))
+    $sub = @(); if ($mi) { if ($mi[1]) { $sub += "보스 $($mi[1])" }; if ($mi[2]) { $sub += "환경 $($mi[2])" } }; if ($sub.Count) { [void]$rows.Add(@('dim', ($sub -join ' · '))) }
+    $sp = $null
+    if ($id -match '^MapPrecursorTower') { $sp = @('선도자 탑', '끝 보스를 잡으면 선도자 봉화가 켜져 주변 지도가 드러나요', '서판과 아틀라스 패시브 포인트를 받아요') }
+    elseif ($id -match 'Monolith') { $sp = @('불타는 거석', '성채 3곳에서 모은 위기 조각으로 도전하는 곳이에요', '') }
+    elseif ($id -match 'Citadel') { $sp = @('성채', '철·구리·돌의 성채를 완료해 위기 조각 3개를 모아요', '다 모으면 불타는 거석에 도전할 수 있어요') }
+    elseif ($id -match '^MapUberBoss_') { $sp = @('최종 보스 지역', '기믹·엔드게임의 큰 보스가 있는 곳이에요', '') }
+    elseif ($id -match '^MapUnique') { $sp = @('고유 지도', '특별한 보상이 있는 지도예요', '') }
+    elseif ($id -match '^Conquerors_') { $sp = @('정복자 요새', '이번 리그 콘텐츠예요', '경비병을 다 잡아야 성을 공격할 수 있어요') }
+    if ($sp) { [void]$rows.Add(@('head', $sp[0])); [void]$rows.Add(@('text', $sp[1])); if ($sp[2]) { [void]$rows.Add(@('text', $sp[2])) } }
+    foreach ($k in $script:MechSeen) { $m = $Mech[$k]; [void]$rows.Add(@('mech', $k, "$($m[0]) 있음", $m[3], $m[4])) }
+    if (-not $script:MechSeen.Count) { [void]$rows.Add(@('head', '기믹 그림')); [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple')); [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영')) }
+    [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
+    , $rows
+}
+function Measure-MechRow($g, $r, [int]$iw, $fB, $fH) {
+    if ($r[0] -eq 'icons') { return 64 }
+    $w = $iw - 52; $h = 6 + $fH.GetHeight($g) + $g.MeasureString($r[3], $fB, $w).Height + $g.MeasureString($r[4], $fB, $w).Height + 6
+    [Math]::Max(52, $h)
+}
+function Draw-MechRow($g, $r, [int]$x, [int]$y, [int]$iw, $fB, $fH) {
+    if ($r[0] -eq 'icons') {
+        $ks = @($r[1] -split ','); $cw = [Math]::Floor($iw / $ks.Count); $i2 = 0
+        foreach ($k in $ks) {
+            $cx = $x + $i2 * $cw; $ic = Get-MechIcon ([int]$Mech[$k][1]) 38; if ($ic) { $g.DrawImage($ic, [int]($cx + ($cw - 38) / 2), $y + 4, 38, 38); $ic.Dispose() }
+            $b = New-Object Drawing.SolidBrush([Drawing.ColorTranslator]::FromHtml($Mech[$k][2])); $sf = New-Object Drawing.StringFormat; $sf.Alignment = 'Center'
+            $g.DrawString($Mech[$k][0], $fB, $b, (New-Object Drawing.RectangleF([float]$cx, [float]($y + 44), [float]$cw, [float]18)), $sf); $b.Dispose(); $sf.Dispose(); $i2++
         }
-        $body += '<div class="sub" style="margin-top:8px">흰색 · 노란색 · 빨간색 구분은 노드 이름(White/Yellow/Red)을 따른 거예요. 경로석 등급이 높을수록 더 높은 등급의 노드를 쓸 수 있어요 (게임 설명).</div>'
-    } else {
-        foreach ($id in @($ids | Sort-Object { $ord[[string]$A[$_][2]] }, { [string]$A[$_][0] })) { $body += Get-AtlasNodeHtml $id $A[$id] }
+        return
     }
-    $c2 = Card "$($AtlasTrees[$sel][0]) 노드" "$($ids.Count)개 · 게임 자료" ($segs + $body)
-    "<div class=""col"" id=""c1"">$c1</div><div class=""col w15"" id=""c2"">$c2</div>"
+    $tx = $x; $ic = Get-MechIcon ([int]$Mech[$r[1]][1]) 44; if ($ic) { $g.DrawImage($ic, $x, $y + 4, 44, 44); $ic.Dispose(); $tx = $x + 52 }
+    $b = New-Object Drawing.SolidBrush([Drawing.ColorTranslator]::FromHtml($Mech[$r[1]][2])); $g.DrawString($r[2], $fH, $b, $tx - 2, $y + 3); $b.Dispose()
+    $yy = $y + 5 + $fH.GetHeight($g); $w = $iw - ($tx - $x); $bw = New-Object Drawing.SolidBrush([Drawing.Color]::FromArgb(255, 235, 225, 205))
+    foreach ($ln in $r[3], $r[4]) { $sz = $g.MeasureString($ln, $fB, $w); $g.DrawString($ln, $fB, $bw, (New-Object Drawing.RectangleF([float]($tx - 2), [float]$yy, [float]($w + 2), [float]($sz.Height + 2)))); $yy += $sz.Height }
+    $bw.Dispose()
 }
+
+# ---------------------------------------------------------------- 아틀라스 패시브 (빌드 가이드 안 보기) · 게임처럼 그림 트리
+# 자료: 아틀라스트리.json · 아틀라스그림.jpg = POE2WAY 아틀라스 패시브 트리 자료(위치·아이콘·한글 효과)를 줄여 둔 것
+function Render-Atlas {
+    if (-not $script:AtlasJs -and (Test-Path -LiteralPath $AtlasFile)) { $script:AtlasJs = [IO.File]::ReadAllText($AtlasFile, [Text.Encoding]::UTF8) }
+    if (-not $script:AtlasImgB64 -and (Test-Path -LiteralPath $AtlasImg)) { $script:AtlasImgB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($AtlasImg)) }
+    if (-not $script:AtlasJs) { return '<div class="col"><div class="hero"><b>아틀라스트리.json 파일이 없어요</b>POEEUNE 업데이트를 받으면 생겨요.</div></div>' }
+    $sel = [string]$script:Cfg.ATree; if ($sel -notmatch '^[a-z]+$') { $sel = 'core' }
+    $av = [string]$script:AView -replace '[^0-9a-z.,\-]', ''
+    @"
+<div class="col" id="treecol" style="padding:0;overflow:hidden;position:relative">
+<canvas id="cv" style="display:block;background:#0b0e13;border-radius:10px;cursor:grab"></canvas>
+<div class="tov" id="tovb" style="max-width:600px">
+ <div style="font-weight:bold;color:#fff;font-size:15px">아틀라스 패시브 트리 <span class="sub">1.0</span></div>
+ <div class="segs" id="atsegs" style="margin:7px 0 6px;flex-wrap:wrap"></div>
+ <div class="lg"><span class="dot k"></span>핵심 <span class="dot n" style="background:#c9a24a"></span>주요 <span class="dot ws"></span>경로석 관련 <span class="dot st"></span>시작</div>
+ <div class="atr">· 빌드 파일에는 아틀라스가 없어요. <b>도는 기믹</b>에 맞춰 찍어요.</div>
+ <div class="atr">· 먼저 지금 지도에 바로 쓰이는 것: <b>경로석 · 지도 보스 · 고른 기믹 하나</b></div>
+ <div class="atr">· 하나 고르는 노드는 약할 때 <b>난이도 안 오르는 쪽</b> <span class="sub">(두 줄 다 outputlag)</span></div>
+ <div style="margin-top:7px"><a class="btn" href="#" onclick="zoomBy(1.4);return false">확대 +</a><a class="btn" href="#" onclick="zoomBy(1/1.4);return false">축소 −</a><a class="btn" href="#" onclick="fitTree(CUR);return false">이 트리 전체</a><a class="btn" href="javascript:go('app://tab/end')">엔드게임 안내</a></div>
+ <div class="sub" style="margin-top:4px">휠: 확대·축소 · 드래그: 이동 · 노드에 마우스를 올리면 효과 · 그림 자료 POE2WAY</div>
+</div>
+<div id="tip" class="ttip" style="max-width:340px"></div>
+</div>
+<script>var AT=$($script:AtlasJs);var AIMG='data:image/jpeg;base64,$($script:AtlasImgB64)';var CURK='$sel';var AV='$av';
+$AtlasTreeJs
+</script>
+"@
+}
+$AtlasTreeJs = @'
+var cv,ctx,W,H,sc=0.1,ox=0,oy=0,drag=null,hov=-1,saveT=null,IM=null,CUR=0,R=[26,44,64,58],ARC=[];
+function nr(n){return Math.max(n[3]==0?3:(n[3]==1?5:7),R[n[3]]*sc)}
+function sizeTree(){var m=document.getElementById('main'),c=document.getElementById('treecol');W=Math.max(300,c.clientWidth);H=Math.max(300,m.clientHeight-16);c.style.height=H+'px';cv.width=W;cv.height=H}
+function initTree(){cv=document.getElementById('cv');if(!cv)return;ctx=cv.getContext('2d');var s='',i;
+ for(i=0;i<AT.T.length;i++){if(AT.T[i][0]==CURK)CUR=i}
+ for(i=0;i<AT.T.length;i++){s+='<a class="seg'+(i==CUR?' on':'')+'" href="javascript:go(\'app://atree/'+AT.T[i][0]+'\')">'+AT.T[i][1]+' <span class="sub">'+AT.T[i][6]+'</span></a>'}
+ document.getElementById('atsegs').innerHTML=s;
+ for(i=0;i<AT.E.length;i++){var e=AT.E[i],a=AT.N[e[0]],b=AT.N[e[1]],ok=false;if(e[4]>0){var d1=Math.sqrt((a[1]-e[2])*(a[1]-e[2])+(a[2]-e[3])*(a[2]-e[3])),d2=Math.sqrt((b[1]-e[2])*(b[1]-e[2])+(b[2]-e[3])*(b[2]-e[3]));ok=Math.abs(d1-e[4])<e[4]*0.04&&Math.abs(d2-e[4])<e[4]*0.04}ARC.push(ok)}
+ IM=new Image();IM.onload=function(){draw()};IM.src=AIMG;
+ sizeTree();var ok2=false;if(AV){var p=AV.split(',');if(p.length==4&&p[3]==CURK){ox=+p[0];oy=+p[1];sc=+p[2];ok2=sc>0}}if(!ok2)fitTree(CUR);else draw();
+ cv.onmousedown=function(e){e=e||window.event;drag={x:e.clientX,y:e.clientY,ox:ox,oy:oy};cv.style.cursor='grabbing';return false};
+ document.onmousemove=function(e){e=e||window.event;if(drag){ox=drag.ox+(e.clientX-drag.x);oy=drag.oy+(e.clientY-drag.y);draw();return false}hover(e)};
+ document.onmouseup=function(){if(drag){drag=null;cv.style.cursor='grab';saveView()}};
+ cv.onmousewheel=function(e){e=e||window.event;var r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.wheelDelta>0?1.2:1/1.2);if(e.preventDefault)e.preventDefault();e.returnValue=false;return false};
+ window.onresize=function(){if(window.layout)layout();sizeTree();draw()}}
+function fitTree(i){var t=AT.T[i],p=document.getElementById('tovb'),l=(p&&W>p.offsetWidth+500)?p.offsetWidth+24:0,w=(t[4]-t[2])+400,h=(t[5]-t[3])+700;sc=Math.min((W-l)/w,H/h);ox=l+(W-l)/2-(t[2]+t[4])/2*sc;oy=H/2-((t[3]+t[5])/2-80)*sc;draw();saveView()}
+function zoomAt(px,py,f){var ns=Math.max(0.02,Math.min(1.5,sc*f));ox=px-(px-ox)*ns/sc;oy=py-(py-oy)*ns/sc;sc=ns;draw();saveView()}
+function zoomBy(f){zoomAt(W/2,H/2,f)}
+function saveView(){if(saveT)clearTimeout(saveT);saveT=setTimeout(function(){go('app://aview/'+Math.round(ox)+','+Math.round(oy)+','+sc.toFixed(5)+','+CURK)},600)}
+function draw(){if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#0b0e13';ctx.fillRect(0,0,W,H);var i,e,a,b,N=AT.N;
+ ctx.lineWidth=Math.max(1.5,12*sc);ctx.strokeStyle='#6b5733';
+ for(i=0;i<AT.E.length;i++){e=AT.E[i];a=N[e[0]];b=N[e[1]];ctx.beginPath();
+  if(ARC[i]){var a1=Math.atan2(a[2]-e[3],a[1]-e[2]),a2=Math.atan2(b[2]-e[3],b[1]-e[2]),d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;ctx.arc(e[2]*sc+ox,e[3]*sc+oy,e[4]*sc,a1,a1+d,d<0)}
+  else{ctx.moveTo(a[1]*sc+ox,a[2]*sc+oy);ctx.lineTo(b[1]*sc+ox,b[2]*sc+oy)}ctx.stroke()}
+ for(i=0;i<N.length;i++){var n=N[i],x=n[1]*sc+ox,y=n[2]*sc+oy,r=nr(n);if(x<-r||y<-r||x>W+r||y>H+r)continue;
+  ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.closePath();
+  if(IM&&IM.complete&&IM.width&&r>=5){ctx.clip();var ic=n[4];ctx.drawImage(IM,(ic%10)*48,Math.floor(ic/10)*48,48,48,x-r,y-r,2*r,2*r)}else{ctx.fillStyle=n[3]==2?'#ff9f6b':(n[3]==1?'#c9a24a':'#7a6a4a');ctx.fill()}
+  ctx.restore();ctx.lineWidth=Math.max(1.2,(n[3]==2?10:(n[3]==1?8:5))*sc);
+  ctx.strokeStyle=n[8]?'#7ee0a0':(n[3]==2?'#ff9f4a':(n[3]==1?'#d9b25a':(n[3]==3?'#7fd7ff':'#7a6845')));ctx.beginPath();ctx.arc(x,y,r,0,6.2832);ctx.stroke();
+  if(i==hov){ctx.lineWidth=2.5;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(x,y,r+4,0,6.2832);ctx.stroke()}}
+ ctx.font='bold '+Math.round(Math.max(12,Math.min(26,150*sc)))+'px Malgun Gothic';ctx.textAlign='center';
+ for(i=0;i<AT.T.length;i++){var t=AT.T[i];ctx.fillStyle=i==CUR?'#ffd27a':'#a08a64';ctx.fillText(t[1],((t[2]+t[4])/2)*sc+ox,(t[3]-110)*sc+oy)}}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function hover(e){if(!cv)return;var r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,best=-1,bd=1e12,i,tp=document.getElementById('tip');
+ if(mx>=0&&my>=0&&mx<=W&&my<=H){for(i=0;i<AT.N.length;i++){var n=AT.N[i],rr=nr(n)+4,dx=n[1]*sc+ox-mx,dy=n[2]*sc+oy-my,d=dx*dx+dy*dy;if(d<rr*rr&&d<bd){bd=d;best=i}}}
+ if(best!=hov){hov=best;draw()}if(best<0){tp.style.display='none';return}
+ var n=AT.N[best],k=['일반','주요','핵심','시작'][n[3]],h='<b style="font-size:14px">'+esc(n[6]||'시작 지점')+'</b> <span class="sub">'+k+' · '+AT.T[n[5]][1]+'</span>';
+ if(n[7])h+='<div style="margin-top:3px;line-height:1.55">'+esc(n[7]).replace(/\n/g,'<br>')+'</div>';
+ var c=AT.C[best];if(c){h+='<div class="sub" style="margin-top:5px">하나 고르기</div>';for(i=0;i<c.length;i++)h+='<div style="line-height:1.5">'+(i+1)+'. <b>'+esc(c[i][0])+'</b> '+esc(c[i][1]).replace(/\n/g,', ')+'</div>'}
+ if(n[8])h+='<div style="color:#7ee0a0;margin-top:4px">경로석 수급 관련</div>';
+ tp.innerHTML=h;tp.style.display='block';var x=mx+18,y=my+12;if(x+tp.offsetWidth>W)x=mx-tp.offsetWidth-12;if(y+tp.offsetHeight>H)y=Math.max(4,H-tp.offsetHeight-4);tp.style.left=x+'px';tp.style.top=y+'px'}
+if(window.attachEvent){window.attachEvent('onload',initTree)}else{window.addEventListener('load',initTree)}
+'@
+
 # ---------------------------------------------------------------- 액트 탭
 function Render-Act {
     if (-not $script:Cfg.LogPath) {
@@ -2744,6 +2840,7 @@ function Get-ZoneTips($zv) {
 # 게임 위 안내 창에 쓸 글: 꼭 챙길 보상 · 길 찾기 · 있으면 챙기기
 function Get-OvRows($zv) {
     $rows = New-Object Collections.ArrayList
+    if ($script:Area -and $zv.MapId -eq $script:Area.Id -and $script:Area.Id -match '^(Map|Conquerors_)' -and $script:Area.Id -notmatch '(?i)hideout') { return , (Get-EndOvRows) }   # 엔드게임 지도: 지도 정보 + 기믹 그림
     if ($zv.MapId -match '^G(\d+)_town$') {   # 마을: 이번 막의 꼭 챙길 보상 목록
         $act = [int]$Matches[1]; $rw = @($script:Rewards | Where-Object { $_.Act -eq $act })
         if ($rw.Count) {
@@ -2864,7 +2961,7 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
     $col = @{ title = [Drawing.Color]::FromArgb(255, 240, 168, 78); head = [Drawing.Color]::FromArgb(255, 214, 150, 70); dim = [Drawing.Color]::FromArgb(255, 196, 180, 156); warn = [Drawing.Color]::FromArgb(255, 255, 110, 90) }
     $tmp = New-Object Drawing.Bitmap(4, 4); $tg = [Drawing.Graphics]::FromImage($tmp)
     $hs = @(); $H = $pad
-    foreach ($r in $rows) { switch ($r[0]) { 'title' { $h1 = $fT.GetHeight($tg) + 4 } { $_ -in 'head', 'warn' } { $h1 = $fH.GetHeight($tg) + 11 } 'dim' { $h1 = $tg.MeasureString($r[1], $fB, $iw).Height + 1 } default { $h1 = (Draw-Rich $tg $r[1] $fB 0 0 $iw $false) + 2 } }; $hs += $h1; $H += $h1 }
+    foreach ($r in $rows) { switch ($r[0]) { { $_ -in 'mech', 'icons' } { $h1 = Measure-MechRow $tg $r $iw $fB $fH } 'title' { $h1 = $fT.GetHeight($tg) + 4 } { $_ -in 'head', 'warn' } { $h1 = $fH.GetHeight($tg) + 11 } 'dim' { $h1 = $tg.MeasureString($r[1], $fB, $iw).Height + 1 } default { $h1 = (Draw-Rich $tg $r[1] $fB 0 0 $iw $false) + 2 } }; $hs += $h1; $H += $h1 }
     $H += $pad; $tg.Dispose(); $tmp.Dispose(); $H = [int][Math]::Min($maxH, [Math]::Ceiling($H))
     $bmp = New-Object Drawing.Bitmap($W, $H, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [Drawing.Graphics]::FromImage($bmp); $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit; $g.Clear([Drawing.Color]::Transparent)
@@ -2874,6 +2971,7 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $r = $rows[$i]; if ($y + $hs[$i] -gt $H) { break }
         if ($r[0] -eq 'text') { [void](Draw-Rich $g $r[1] $fB $x $y $iw $true) }
+        elseif ($r[0] -in 'mech', 'icons') { Draw-MechRow $g $r $x $y $iw $fB $fH }
         else {
             $b = New-Object Drawing.SolidBrush($col[$r[0]])
             if ($r[0] -in 'head', 'warn') { $lp = New-Object Drawing.Pen([Drawing.Color]::FromArgb(110, 214, 140, 50), 1); $g.DrawLine($lp, $x, $y + 5, $x + $iw, $y + 5); $lp.Dispose(); $g.DrawString($r[1], $fH, $b, $x - 2, $y + 8) }
@@ -2959,7 +3057,7 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $rows = Get-OvRows $zv; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
@@ -4351,7 +4449,7 @@ function Render-BuildTop {
     $lv = Get-CurLevel; $lvShow = '–'; if ($lv) { $lvShow = $lv }
     $o += "</select><span class=""lvctl"">레벨 미리보기 Lv $lvShow<a href=""javascript:go('app://lvl/down')"">−</a><a href=""javascript:go('app://lvl/up')"">+</a><a href=""javascript:go('app://lvl/auto')"" title=""게임 레벨 따라가기"">↺</a></span>"
     $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; $bvE = 'seg'; if ($script:Cfg.BView -eq 'atlas') { $bvE += ' on' } elseif ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
-    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvE"" href=""javascript:go('app://bview/atlas')"">아틀라스 패시브</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
+    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a><a class=""$bvE"" href=""javascript:go('app://bview/atlas')"">아틀라스 패시브</a></span>"
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
@@ -5174,7 +5272,7 @@ $cmdTimer.Add_Tick({
     if (-not $script:PendingCmd) { return }
     $cmd = $script:PendingCmd[0]; $arg = $script:PendingCmd[1]; $script:PendingCmd = $null
         try {
-            if ($cmd -eq 'treeview') { $script:Cfg.TreeView = $arg; return }
+            if ($cmd -eq 'treeview') { $script:Cfg.TreeView = $arg; return }; if ($cmd -eq 'aview') { $script:AView = $arg; return }
             if ($cmd -eq 'ask') { $script:Draft = ''; Start-Ask $arg; return }   # 화면은 JS가 이미 바꿔 둠
             if ($cmd -eq 'chat') {
                 if ($arg -eq 'new') { if (-not $script:AskProc) { $script:Chat.Clear(); $script:ChatSession = [guid]::NewGuid().ToString(); $script:ChatStarted = $false; Save-Chat } }

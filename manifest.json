@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.28",
-    "date":  "2026-12-13 23:15",
+    "version":  "1.0.29",
+    "date":  "2026-12-13 23:41",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -10,8 +10,8 @@
                   },
                   {
                       "p":  "app/build-dict.ps1",
-                      "sha256":  "04aec4837ef737d0861502414071c0457b0fed1dab27514df7d64759a308a0fa",
-                      "size":  8304
+                      "sha256":  "d32206e2349177458de2ab76e1d3c3ea24917e3b84f01e6c24be26a2bbe1bbf3",
+                      "size":  8875
                   },
                   {
                       "p":  "app/keyhelper.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "f578703ea19340caced463bd51ac842b9da0f17a0df6a7bb1425486268c340be",
-                      "size":  471673
+                      "sha256":  "5d8ff8da4d25268641e03e4f547571774fcfab51d0b14ff0c2ca35aab24a9136",
+                      "size":  484343
                   },
                   {
                       "p":  "app/update.ps1",
@@ -50,13 +50,23 @@
                   },
                   {
                       "p":  "app/번역사전.json",
-                      "sha256":  "af0d5a1e65ec5f67fa6cf43a093a949fb1fb5cfd6f9d614518ce83bd0edf2af2",
-                      "size":  2694015
+                      "sha256":  "c01188290aad0e34fdfefe49b3dd067a74d2ffd1aec0c2f160db1f256a71ab42",
+                      "size":  2713720
                   },
                   {
                       "p":  "app/빌드자료.zip",
                       "sha256":  "8adf19c49a446414e5b26626124ba9d3af8051e4f5a6852a057a5194aea379be",
                       "size":  4004196
+                  },
+                  {
+                      "p":  "app/아틀라스그림.jpg",
+                      "sha256":  "98c90fff0101e9a294f62dffc5b300a5c3fe29668f33095b4b5fe38ec94bf4e5",
+                      "size":  88455
+                  },
+                  {
+                      "p":  "app/아틀라스트리.json",
+                      "sha256":  "f5cc34e3b17ddfb980270fc50214f34061f7fa24cea504a0ae53886872490527",
+                      "size":  63056
                   },
                   {
                       "p":  "app/엔드게임안내.txt",
@@ -75,7 +85,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "0bc4bc50a2a3ad311115a394a1a2299f50393e883a86d6c4012553259886d815",
+                      "sha256":  "0948877b689e9a080e702f011374d50490c6b509d6a0b6c01ae935bf9fbe7e0a",
                       "size":  20
                   }
               ]
