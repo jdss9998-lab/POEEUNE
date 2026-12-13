@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.24",
-    "date":  "2026-12-13 12:43",
+    "version":  "1.0.25",
+    "date":  "2026-12-13 14:19",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -45,8 +45,8 @@
                   },
                   {
                       "p":  "app/길찾기팁.txt",
-                      "sha256":  "b74a327b9a1a33d5a40fffd2f1a4b59bb32766ffa4115dabed4a253faa7ac90e",
-                      "size":  11836
+                      "sha256":  "b631d33120f45c2d6c922c01ca4e494303f710166b1546d117cf92871dc49e0d",
+                      "size":  12114
                   },
                   {
                       "p":  "app/번역사전.json",
@@ -70,7 +70,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "ab0e71ab0b50eda498acf15bca2b1c23f986dd483cc9b1eb087ee2295a4fa5b4",
+                      "sha256":  "4ee93b18c4c8e062d5e29fccda4c1a783b260d76b09cb8e6402988e48c6405ab",
                       "size":  20
                   }
               ]
