@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.23",
-    "date":  "2026-12-13 12:00",
+    "version":  "1.0.24",
+    "date":  "2026-12-13 12:43",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -10,8 +10,8 @@
                   },
                   {
                       "p":  "app/build-dict.ps1",
-                      "sha256":  "e08f4112e074a0ac3a317178b5c23bd403b0a0262e737480aec3452cc0a6afdf",
-                      "size":  6062
+                      "sha256":  "32de444621843ec1b6588984e725f20e9350b1b138ddfc168b7b901cf12c1640",
+                      "size":  7213
                   },
                   {
                       "p":  "app/keyhelper.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "325ef5a9370283c88cb04311211204d7bcfad34d46940df32eedae5ace14ef7f",
-                      "size":  447895
+                      "sha256":  "72878a4d1f2484950b75eaafc1aafd882fb83c98a1ec2738663b8a4a75ebf020",
+                      "size":  453943
                   },
                   {
                       "p":  "app/update.ps1",
@@ -50,18 +50,18 @@
                   },
                   {
                       "p":  "app/번역사전.json",
-                      "sha256":  "6d4358d878cc162179c3dd18f0a6d3aacfa84270e05ebd071ec09337c8ab9b3c",
-                      "size":  2086226
+                      "sha256":  "5bc5f6351fda9995a52c2f6c51436653e1e18c7aef83c77e93b734f3e70c6a14",
+                      "size":  2628185
                   },
                   {
                       "p":  "app/빌드자료.zip",
-                      "sha256":  "9f874cc1dcf5ea99c36f454526de169aba252416a366ce2fb271bdeddc242185",
-                      "size":  4003916
+                      "sha256":  "8adf19c49a446414e5b26626124ba9d3af8051e4f5a6852a057a5194aea379be",
+                      "size":  4004196
                   },
                   {
                       "p":  "app/영구보상.txt",
-                      "sha256":  "86a51f2a8d18c31cf775545817731c5bbd5c7b84c241778d0b682307c4eccbc9",
-                      "size":  9125
+                      "sha256":  "6a0e8e8edc6114c90af1dd97eb2412e95718a998919e451a65a9ca37d2121c29",
+                      "size":  9214
                   },
                   {
                       "p":  "app/지역이름.txt",
@@ -70,7 +70,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "6470d34bd713f12bf407e9fc5fe02a61a35e59773227460b77232604e5ec6f46",
+                      "sha256":  "ab0e71ab0b50eda498acf15bca2b1c23f986dd483cc9b1eb087ee2295a4fa5b4",
                       "size":  20
                   }
               ]

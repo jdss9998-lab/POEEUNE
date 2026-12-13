@@ -524,7 +524,7 @@ function Load-Dict {
         $p2w = Join-Path $env:APPDATA 'com.poe2way.overlay\game-data\current.json'
         $rev = ''; if (Test-Path -LiteralPath $p2w) { $rev = (Get-Content -LiteralPath $p2w -Raw -Encoding UTF8 | ConvertFrom-Json).revision }
         $need = -not (Test-Path -LiteralPath $DictFile)
-        if (-not $need) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); if ($rev -and $script:Ko['revision'] -ne $rev) { $need = $true } }
+        if (-not $need) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); if ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems'))) { $need = $true } }
         if ($need -and $rev) {
             & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PanelDir 'build-dict.ps1') | Out-Null
             $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile))
@@ -603,8 +603,8 @@ function Tr-TradeStat([string]$l) {
     }
     $k = Get-StatKey $l
     if (-not $script:TStat.ContainsKey($k)) { return $null }
-    $tpl = $script:TStat[$k]; $nums = @([regex]::Matches($l, '\d+(?:\.\d+)?') | ForEach-Object { $_.Value })
-    $out = $tpl; foreach ($n in $nums) { $ix = $out.IndexOf('#'); if ($ix -lt 0) { break }; $out = $out.Remove($ix, 1).Insert($ix, $n) }
+    $tpl = $script:TStat[$k]; $nums = @([regex]::Matches($l, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { $_.Value })
+    $out = $tpl; foreach ($n in $nums) { $ix = $out.IndexOf('#'); if ($ix -lt 0) { break }; if ($ix -gt 0 -and $out[$ix - 1] -in [char]'+', [char]'-') { $n = $n.TrimStart('+', '-') }; $out = $out.Remove($ix, 1).Insert($ix, $n) }
     $out
 }
 # 아이템 이름: 고유는 이름 번역, 희귀(무작위 이름)는 한국어 바탕 아이템 이름, 마법은 접두/접미 번역
@@ -966,6 +966,28 @@ function Get-GemImg([string]$name) {
     }
     $script:GemImg[$n] = $r
     $r
+}
+# 젬에 마우스를 대면 보이는 설명 (게임 데이터의 공식 한국어 설명 → 없으면 빌드자료의 전직 스킬 설명)
+function Get-GemTip([string]$name) {
+    $n = ($name -replace ' \(Lv \d+~\)$', '').Trim(); if (-not $n) { return '' }
+    $g = $null
+    if ($script:Ko -and $script:Ko.ContainsKey('gems') -and $script:Ko['gems'].ContainsKey($n)) { $g = @($script:Ko['gems'][$n]) }
+    elseif ((Load-BuildData) -and $script:BD.ContainsKey('gd') -and $script:BD['gd'].ContainsKey($n)) { $g = @($script:BD['gd'][$n]) }
+    elseif ($n -match '^기본 공격') { $g = @('', '무기를 들면 젬 없이 처음부터 쓸 수 있는 기본 공격이에요.', '기본 스킬') }
+    else { $kn = ($n -replace ' \([^)]*\)$', ''); if ($script:Ko -and $script:Ko.ContainsKey('kw') -and $script:Ko['kw'].ContainsKey($kn)) { $g = @('', [string]$script:Ko['kw'][$kn], '스킬') } }
+    if (-not $g) { return '' }
+    $tg = [string]$g[0]; $kind = '스킬 젬'
+    if ($tg -match '(^| · )보조( · |$)') { $kind = '보조 젬'; $tg = (($tg -replace '(^| · )보조(?= · |$)', '') -replace '^ · ', '') }
+    if ($g.Count -gt 2 -and $g[2]) { $kind = [string]$g[2] }
+    $sub = $kind; if ($tg) { $sub += " · $tg" }
+    $h = "<b>$(Esc $n)</b><div class=""tk"">$(Esc $sub)</div>$(Esc ([string]$g[1]))"
+    ' data-tip="' + ((($h -replace '&', '&amp;') -replace '"', '&quot;' -replace '<', '&lt;') -replace '>', '&gt;') + '"'
+}
+# 장비 옵션 글: 거래소에서 검색할 때 쓰는 이름 그대로 (거래소 목록에 없는 줄은 게임 글)
+function Tr-GearMod([string]$line) {
+    if (-not $line) { return $line }
+    if ($line.IndexOf("`n") -lt 0) { $k = Tr-TradeStat $line.Trim(); if ($k) { return $k } }
+    Tr-Mod $line
 }
 function Gem-Html([string]$name, [string]$cls) {
     $im = Get-GemImg $name
@@ -1434,6 +1456,9 @@ select.ks{font-size:18px;padding:7px 8px;background:#1d1a16;color:#efe7da;border
 .keyhint{font-size:13px;font-weight:normal;color:#bcb09e;margin-left:10px}.keyhint b{color:#f0b25e}
 .btn:hover{background:#2c2620;color:#fff}
 .btn.on{border-color:#c27a2c;color:#fff}
+#tipbox{display:none;position:fixed;z-index:9999;max-width:330px;background:#1b1712;border:1px solid #96693a;border-radius:6px;padding:8px 11px;color:#e8dfd0;font-size:13px;line-height:1.55;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.7)}
+#tipbox b{color:#f0c27e;font-size:14px}#tipbox .tk{color:#8fd0c0;font-size:12px;margin:1px 0 5px}
+[data-tip]{cursor:help}
 .gauge{position:relative;height:8px;border-radius:4px;overflow:hidden;margin:8px 0 4px;max-width:360px;background:#222}
 .gauge span{float:left;height:8px}
 .gwrap{position:relative;max-width:360px}
@@ -1672,6 +1697,11 @@ var seq=0;
 function go(u){seq++;document.title='cmd|'+seq+'|'+u;}
 document.onclick=function(e){e=e||window.event;var t=e.target||e.srcElement;while(t&&t.tagName!='A'){t=t.parentNode}if(!t)return true;var h=t.getAttribute('href')||'';var m=h.match(/^javascript:go\('(.*)'\)$/);if(m){go(m[1]);if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}return true};
 setInterval(tick,1000);
+function tipEl(t){while(t&&t.getAttribute){if(t.getAttribute('data-tip'))return t;t=t.parentNode}return null}
+var tipCur=null;
+function tipPos(e){var b=document.getElementById('tipbox');if(!b)return;var w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;var x=e.clientX+16,y=e.clientY+18;if(x+b.offsetWidth>w-6){x=Math.max(6,e.clientX-b.offsetWidth-12)}if(y+b.offsetHeight>h-6){y=Math.max(6,e.clientY-b.offsetHeight-12)}b.style.left=x+'px';b.style.top=y+'px'}
+document.addEventListener('mouseover',function(e){if(!document.body)return;var t=tipEl(e.target);var b=document.getElementById('tipbox');if(!b){b=document.createElement('div');b.id='tipbox';document.body.appendChild(b)}if(!t){b.style.display='none';tipCur=null;return}if(t!==tipCur||b.style.display!='block'){tipCur=t;b.innerHTML=t.getAttribute('data-tip');b.style.display='block'}tipPos(e)});
+document.addEventListener('mousemove',function(e){if(tipCur){tipPos(e)}});
 window.onload=function(){layout();tick()};
 window.onresize=layout;
 '@
@@ -2544,12 +2574,12 @@ function Get-OvRows($zv) {
             $left = @($rw | Where-Object { $script:Cfg.Checks -notcontains $_.Id })
             [void]$rows.Add(@('title', "$($act)막 꼭 챙길 보상"))
             $ms = @(Get-MissedRewards); $old = @($ms | Where-Object { $_.Act -lt $act }); $skip = @($ms | Where-Object { $_.Act -eq $act } | ForEach-Object { $_.Id })
-            if ($ms.Count) { [void]$rows.Add(@('warn', "⚠ 안 챙기고 지나온 보상 $($ms.Count)개")); foreach ($r in $ms) { $an = ''; if ($r.Act -lt $act) { $an = "$($r.Act)막 " }; [void]$rows.Add(@('text', "{@red.$an$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) } }
+            if ($ms.Count) { [void]$rows.Add(@('warn', "⚠ 안 챙기고 지나온 보상 $($ms.Count)개")); foreach ($r in $ms) { $an = ''; if ($r.Act -lt $act) { $an = "$($r.Act)막 " }; [void]$rows.Add(@('text', "{@red.$an$($r.Where)} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")); $ls = @($r.Steps); if ($ls.Count) { [void]$rows.Add(@('dim', "   → $($ls[-1].Where): $(Plain-Rich $ls[-1].T)")) } } }
             $un = @(Get-MissedRewards -Unsure); $skip += @($un | ForEach-Object { $_.Id })
             $left = @($left | Where-Object { $skip -notcontains $_.Id }); if ($left.Count) { [void]$rows.Add(@('head', '앞으로 챙길 보상')) }
-            foreach ($r in $left) { $rt = @($r.Steps | ForEach-Object { $_.Where } | Select-Object -Unique) -join ' → '; if (-not $rt) { $rt = $r.Where }; [void]$rows.Add(@('text', "{@yellow.$rt} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")) }
+            foreach ($r in $left) { $rt = @($r.Steps | ForEach-Object { $_.Where } | Select-Object -Unique) -join ' → '; if (-not $rt) { $rt = $r.Where }; [void]$rows.Add(@('text', "{@yellow.$rt} {@green.$(Clean-Rich ($r.R -replace '무기 세트 패시브 포인트', '패시브'))}")); $ls = @($r.Steps); if ($ls.Count -and @($ls | Where-Object { $_.T -match '\{@purple' }).Count) { [void]$rows.Add(@('dim', "   → $($ls[-1].Where): $(Plain-Rich $ls[-1].T)")) } }
             if (@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }).Count) { [void]$rows.Add(@('dim', "✔ 받음: $((@($rw | Where-Object { $script:Cfg.Checks -contains $_.Id }) | ForEach-Object { $_.Where }) -join ', ')")) }
-            $un = @($un | Where-Object { $_.Act -eq $act }); if ($un.Count) { [void]$rows.Add(@('dim', "들른 곳 (받았으면 POEEUNE에서 체크): $(@($un | ForEach-Object { $_.Where }) -join ', ')")) }
+            $un = @($un | Where-Object { $_.Act -eq $act }); if ($un.Count) { [void]$rows.Add(@('dim', '들른 곳 · 아직 안 했으면 (했으면 POEEUNE에서 체크)')); foreach ($r in $un) { $ls = @($r.Steps); $tx = $r.T; if ($ls.Count) { $tx = $ls[-1].T }; [void]$rows.Add(@('text', "{@yellow.$($r.Where)} $tx")) } }
         }
         return , $rows
     }
@@ -2635,7 +2665,7 @@ function Get-BuildOvRows {
             $nm = Tr-ItemName $it.Item; if (-not $nm) { continue }
             $lb = $it.Slot; if ($SlotKoShort.ContainsKey($it.Slot)) { $lb = $SlotKoShort[$it.Slot] }
             $nm = Clean-Rich $nm; if ($it.Item.Rarity -eq 'UNIQUE') { $nm = "{@yellow.$nm}" }
-            $mod = ''; if ($it.Slot -match '^Weapon') { $mm = @($it.Item.Mods | Where-Object { $_.Tag -notin 'enchant', 'rune' } | Select-Object -First 2 | ForEach-Object { Clean-Rich (Tr-Mod $_.Text) }); if ($mm.Count) { $mod = " ($($mm -join ', '))" } }
+            $mod = ''; if ($it.Slot -match '^Weapon') { $mm = @($it.Item.Mods | Where-Object { $_.Tag -notin 'enchant', 'rune' } | Select-Object -First 2 | ForEach-Object { Clean-Rich (Tr-GearMod $_.Text) }); if ($mm.Count) { $mod = " ($($mm -join ', '))" } }
             $parts += "{@blue.$lb} $nm$mod"
         }
         [void]$rows.Add(@('text', ($parts -join '  ·  ')))
@@ -3190,6 +3220,7 @@ function Start-PriceCheck([string]$text) {
     if (-not $it) { return $false }
     if (-not $Test) { try { [IO.File]::WriteAllText((Join-Path $MapDir $(if ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count) { '못읽은아이템.txt' } else { '마지막아이템.txt' })), $text, (New-Object Text.UTF8Encoding($false))) } catch {} }   # 잘못 읽었을 때 원인을 찾기 위해 내 컴퓨터에만 남김
     $pc = @{ Item = $it; Key = $key; Srv = $srv; Host = (Get-TradeHost $srv); League = $lg; Stage = 'wait'; Task = $null; Try = 0; Started = (Get-Date); Msg = '거래소에서 찾는 중…'; Result = $null; Kind = 'search'; Url = ''; Plan = $null }
+    if ("$($it.Class) $($it.RarityText)" -match '퀘스트|Quest') { $q = Get-QuestUse $it.Name; $pc.Kind = 'quest'; $pc.Stage = 'done'; $pc.Msg = $q.Msg; $pc.Quest = $q.Rows; $script:LootNext = $null; $script:PC = $pc; Show-PricePopup; return $true }
     $cid = $null; if ($it.Rarity -eq 'currency' -or ($it.Rarity -eq 'other' -and $it.Stack)) { $cid = Get-CurrencyId $it }
     if ($cid) { $pc.Kind = 'exchange'; $pc.CurId = $cid }
     if ($loot) { $pc.Loot = $true; $pc.Msg = '오늘 획득에 기록하는 중… 거래소에서 찾는 중'; $script:LootNext = $null }
@@ -3655,6 +3686,7 @@ function Get-PopupRows($pc) {
     [void]$rows.Add(@{ T = $title; F = 't'; C = $tc })
     $pcol = $gray; if ($pc.Stage -eq 'error') { $pcol = $red } elseif ($r -and $r.Amt) { $pcol = $green }
     [void]$rows.Add(@{ T = $pc.Msg; F = 'p'; C = $pcol; G = 3 })
+    if ($pc.Quest) { foreach ($q in $pc.Quest) { [void]$rows.Add(@{ T = $q[0]; F = $q[1]; C = @{ w = $white; g = $green; d = $dim }[$q[2]]; G = 4 }) } }
     if ($pc.Cooling) {
         $w = ((Get-TradeReady $pc.Kind) - (Get-Date)).TotalSeconds
         [void]$rows.Add(@{ T = "$(Format-Wait ([Math]::Max(1, $w))) 뒤 자동으로 찾아요"; F = 'b'; C = $yel; G = 2 })
@@ -3737,6 +3769,23 @@ function Test-PopupLeft {
     $c = [Windows.Forms.Cursor]::Position; $dx = $c.X - $script:PcDoneCur.X; $dy = $c.Y - $script:PcDoneCur.Y
     ($dx * $dx + $dy * $dy) -gt 90 * 90
 }
+# 퀘스트 아이템이 어디에 쓰이는지: 영구 보상 순서 목록에서 이 아이템 이름이 나오는 곳을 찾음
+function Plain-Rich([string]$t) { ($t -replace '\{@\w+\.([^}]*)\}', '$1') -replace '[{}]', '' }
+function Get-QuestUse([string]$name) {
+    $n = ($name -replace '\s+', ' ').Trim()
+    foreach ($r in @($script:Rewards)) {
+        $st = @($r.Steps); $at = -1
+        for ($i = 0; $i -lt $st.Count; $i++) { if ((Plain-Rich $st[$i].T).Contains($n)) { $at = $i; break } }
+        if ($at -lt 0 -and -not (Plain-Rich $r.T).Contains($n)) { continue }
+        $rows = @()
+        $from = [Math]::Max(0, $at + 1); if ($at -lt 0 -or $from -ge $st.Count) { $from = [Math]::Max(0, $at) }
+        if ($st.Count) { for ($i = $from; $i -lt $st.Count; $i++) { $rows += , @("▶ $($st[$i].Where): $(Plain-Rich $st[$i].T)", 'b', 'w') } } else { $rows += , @("▶ $($r.Where): $(Plain-Rich $r.T)", 'b', 'w') }
+        foreach ($p in @((Plain-Rich $r.R) -split ' / ')) { $rows += , @("보상: $($p.Trim())", 'b', 'g') }
+        $rows += , @('거래소에서는 사고팔 수 없어요. 버리지 마세요.', 's', 'd')
+        return @{ Msg = "$($r.Act)막 퀘스트 아이템"; Rows = $rows }
+    }
+    @{ Msg = '퀘스트 아이템'; Rows = @(, @('거래소에서는 사고팔 수 없어요. 어디에 쓰는지는 POEEUNE 목록에 아직 없어요.', 's', 'd')) }
+}
 function Show-PricePopup($pcShow, [switch]$Keep) {
     if (-not $pcShow) { $pcShow = $script:PC }
     if (-not $script:Cfg.PricePopup -or -not $pcShow) { return }
@@ -3754,7 +3803,7 @@ function Show-PricePopup($pcShow, [switch]$Keep) {
         $script:PcOv.SetBitmap($bmp, (Get-OvAlphaByte), $x, $y); $bmp.Dispose()
         $script:PcShown = $pcShow; $script:PcCool = Get-CoolText
         if (-not $Keep) {
-            $sec = 8; if ($pcShow.Result -and $pcShow.Result.Ref) { $sec = 15 }; $script:PcOvUntil = (Get-Date).AddSeconds($sec)
+            $sec = 8; if (($pcShow.Result -and $pcShow.Result.Ref) -or $pcShow.Kind -eq 'quest') { $sec = 15 }; $script:PcOvUntil = (Get-Date).AddSeconds($sec)
             $script:PcDoneAt = Get-Date; $script:PcDoneCur = [Windows.Forms.Cursor]::Position
         }
     } catch {}
@@ -3909,14 +3958,14 @@ $GearGuides = @{
         Order = '무기 → 이동 속도 신발 → 생명력·저항 붙은 방어구'
         Gem = @(@(22, 24, '회오리바람'), @(31, 32, '칼날 도관'), @(41, 41, '세계절단자'))
         Slots = @(
-            @{ S = 'Weapon 1'; T = 'Two Hand Sword'; D = @(''); W = '물리 피해 > 공격 속도 > 근접 스킬 레벨'; N = '새 양손 검이 나오면 제일 먼저 바꿀 칸이에요' }
-            @{ S = 'Body Armour'; T = 'Body Armour'; D = @('Armour'); W = '생명력 · 저항 · 방어도 증가'; N = '' }
-            @{ S = 'Helmet'; T = 'Helmet'; D = @('Armour', 'Armour/Evasion'); W = '생명력 · 저항'; N = '' }
-            @{ S = 'Gloves'; T = 'Gloves'; D = @('Armour', 'Armour/Evasion'); W = '물리 피해 추가 · 공격 속도 · 생명력'; N = '' }
-            @{ S = 'Boots'; T = 'Boots'; D = @('Armour', 'Armour/Evasion'); W = '이동 속도(1순위) · 생명력 · 저항'; N = '이동 속도 없는 희귀보다 이동 속도 있는 마법 신발이 나아요' }
-            @{ S = 'Amulet'; T = ''; K = '목걸이 (종류 상관없음)'; W = '생명력 · 저항 · 모자란 힘/민첩'; N = '' }
-            @{ S = 'Belt'; T = ''; K = '벨트 (종류 상관없음)'; W = '생명력 · 저항'; N = '' }
-            @{ S = 'Ring'; T = ''; K = '반지 2개'; W = '물리 피해 추가 · 생명력 · 저항'; N = '' }
+            @{ S = 'Weapon 1'; T = 'Two Hand Sword'; D = @(''); W = '물리 피해 #% 증가 > 공격 속도 #% 증가 > 모든 근접 스킬 레벨 #'; N = '새 양손 검이 나오면 제일 먼저 바꿀 칸이에요' }
+            @{ S = 'Body Armour'; T = 'Body Armour'; D = @('Armour'); W = '생명력 최대치 # · 화염/냉기/번개 저항 #% · 방어도 #% 증가'; N = '' }
+            @{ S = 'Helmet'; T = 'Helmet'; D = @('Armour', 'Armour/Evasion'); W = '생명력 최대치 # · 화염/냉기/번개 저항 #%'; N = '' }
+            @{ S = 'Gloves'; T = 'Gloves'; D = @('Armour', 'Armour/Evasion'); W = '공격 시 물리 피해 #~# 추가 · 공격 속도 #% 증가 · 생명력 최대치 #'; N = '' }
+            @{ S = 'Boots'; T = 'Boots'; D = @('Armour', 'Armour/Evasion'); W = '이동 속도 #% 증가 (1순위) · 생명력 최대치 # · 화염/냉기/번개 저항 #%'; N = '이동 속도 없는 희귀보다 이동 속도 있는 마법 신발이 나아요' }
+            @{ S = 'Amulet'; T = ''; K = '목걸이 (종류 상관없음)'; W = '생명력 최대치 # · 화염/냉기/번개 저항 #% · 모자란 만큼 힘 # / 민첩 #'; N = '' }
+            @{ S = 'Belt'; T = ''; K = '벨트 (종류 상관없음)'; W = '생명력 최대치 # · 화염/냉기/번개 저항 #%'; N = '' }
+            @{ S = 'Ring'; T = ''; K = '반지 2개'; W = '공격 시 물리 피해 #~# 추가 · 생명력 최대치 # · 화염/냉기/번개 저항 #%'; N = '' }
         )
     }
 }
@@ -3956,13 +4005,13 @@ function Render-GearGuide($g, $v) {
         $uq = @($its | Where-Object { $_.Item.Rarity -eq 'UNIQUE' } | ForEach-Object { Tr-ItemName $_.Item } | Where-Object { $_ }); $rows = ''
         if ($s.T) { foreach ($d in $s.D) { $f = Find-Base $s.T $d $lv; if ($f -and $f.Now) { $nx = ''; if ($f.Next) { $nx = "<div class=""sub"">다음: $(Esc $f.Next[0]) (Lv $($f.Next[3]))</div>" }; $rows += "<div class=""gb""><b>$(Esc $f.Now[0])</b> <span class=""sub"">$(Esc (Get-KindKo $s.T $d)) · $(Esc (Format-BaseReq $f.Now))</span>$nx</div>" } } } else { $rows = "<div class=""gb""><b>$(Esc $s.K)</b></div>" }
         if ($uq.Count) { $ut = (@($uq | Group-Object | ForEach-Object { if ($_.Count -gt 1) { "$($_.Name) ×$($_.Count)" } else { $_.Name } }) -join ', '); $rows = "<div class=""gu"">★ 최종 목표: $(Esc $ut)</div><div class=""sub"">구하기 전까지</div>$rows" }
-        $fm = ''; if (-not $uq.Count -and $its.Count) { $md = @($its[0].Item.Mods); if ($md.Count -ge 3) { $fm = "<div class=""sub"" style=""margin-top:4px"">빌드 파일 옵션: $(Esc ((@($md | ForEach-Object { Tr-Mod $_.Text })) -join ' / '))</div>" } }
+        $fm = ''; if (-not $uq.Count -and $its.Count) { $md = @($its[0].Item.Mods); if ($md.Count -ge 3) { $fm = "<div class=""sub"" style=""margin-top:4px"">빌드 파일 옵션: $(Esc ((@($md | ForEach-Object { Tr-GearMod $_.Text })) -join ' / '))</div>" } }
         $nt = ''; if ($s.N) { $nt = "<div class=""sub"" style=""margin-top:3px"">$(Esc $s.N)</div>" }
         $c += "<div class=""slot""><div class=""in""><div class=""sl"">$(Esc $lb)</div>$rows<div class=""gw"">볼 옵션: $(Esc $s.W)</div>$nt$fm</div></div>"
     }
     $x = @($v.Items | Where-Object { $_.Slot -eq 'Weapon 2' -and $_.Item.Rarity -ne 'UNIQUE' }); $ex = ''
     if ($x.Count) { $k = Get-ItemKind ([string]$x[0].Item.Name); if ($k) { $ex = "두 번째 무기 세트: $(Get-KindKo $k[0] $k[1]) (빌드 파일에 $(Tr-ItemName $x[0].Item)(으)로 적혀 있어요). " } }
-    "<div class=""gear"">$c</div><div class=""sub"" style=""line-height:1.6"">$(Esc $ex)빌드 파일에는 대부분 가장 낮은 템 이름만 적혀 있어서, 지금 레벨에 낄 수 있는 이름으로 바꿔서 보여줘요. 볼 옵션은 공개된 회오리 가이드 글을 정리한 거예요. 투구·목걸이·벨트는 일반적인 추천이에요.</div>"
+    "<div class=""gear"">$c</div><div class=""sub"" style=""line-height:1.6"">$(Esc $ex)빌드 파일에는 대부분 가장 낮은 템 이름만 적혀 있어서, 지금 레벨에 낄 수 있는 이름으로 바꿔서 보여줘요. 볼 옵션은 공개된 회오리 가이드 글을 정리한 거예요. 투구·목걸이·벨트는 일반적인 추천이에요. 옵션 이름은 거래소 검색 칸에 그대로 치면 나오는 이름이에요 (저항 3개를 한 번에 찾을 땐 [유사] 원소 저항력 총 +#%, 생명력은 [유사] 생명력 최대치 총 +#).</div>"
 }
 # 게임 위 창 · 질문하기에 넣을 글
 function Get-GearLines($g, $v) {
@@ -4208,9 +4257,9 @@ function Render-Build {
         $rows = ''
         foreach ($s in $p.Skills) {
             $tag = ''; if ($prevNames.Count -and $prevNames -notcontains $s.Active) { $tag = '<span class="tag new">새로 추가</span>' }
-            $sup = ($s.Supports | ForEach-Object { "<span class=""sock"">$(Gem-Html $_ 'gs')<span class=""gn"">$(Esc $_)</span></span>" }) -join ''
-            if ($sup) { $sup = "<div class=""gbar""><span class=""sock mn"">$(Gem-Html $s.Active 'gm')</span>$sup</div>" } else { $sup = '<div class="sub gno">서포트 없음</div>' }
-            $rows += "<div class=""sk""><div class=""an"">$(Gem-Html $s.Active 'gi')$(Esc $s.Active)$tag</div>$sup</div>"
+            $sup = ($s.Supports | ForEach-Object { "<span class=""sock""$(Get-GemTip $_)>$(Gem-Html $_ 'gs')<span class=""gn"">$(Esc $_)</span></span>" }) -join ''
+            if ($sup) { $sup = "<div class=""gbar""><span class=""sock mn""$(Get-GemTip $s.Active)>$(Gem-Html $s.Active 'gm')</span>$sup</div>" } else { $sup = '<div class="sub gno">서포트 없음</div>' }
+            $rows += "<div class=""sk""><div class=""an""$(Get-GemTip $s.Active)>$(Gem-Html $s.Active 'gi')$(Esc $s.Active)$tag</div>$sup</div>"
         }
         foreach ($pn in $prevNames) { if ($curNames -notcontains $pn) { $rows += "<div class=""sk gone""><div class=""an"">$(Gem-Html $pn 'gi')$(Esc $pn)<span class=""tag gone"">이번 단계에서 뺌</span></div></div>" } }
         $c1 += Card '스킬 · 서포트' "$($p.Skills.Count)개" $rows
@@ -4227,7 +4276,7 @@ function Render-Build {
             $x = $it.Item
             $lbl = $it.Slot; if ($SlotKoShort.ContainsKey($it.Slot)) { $lbl = $SlotKoShort[$it.Slot] }
             $chg = ''; if ($prevBy.Count -and $prevBy.ContainsKey($it.Slot) -and $prevBy[$it.Slot] -ne $x.Name -and -not $v.ItemFrom) { $chg = '<span class="tag chg">교체</span>' }
-            $mods = @($x.Mods | Where-Object { $_.Tag -notin 'enchant', 'rune' } | Select-Object -First 5 | ForEach-Object { $ko = Tr-Mod $_.Text; "<span title=""$(Esc $_.Text)"">$(Esc $ko)</span>" }) -join '<br>'
+            $mods = @($x.Mods | Where-Object { $_.Tag -notin 'enchant', 'rune' } | Select-Object -First 5 | ForEach-Object { $ko = Tr-GearMod $_.Text; "<span title=""$(Esc $_.Text)"">$(Esc $ko)</span>" }) -join '<br>'
             $bs = ''; if ($x.Base) { $bs = "<div class=""bs"">$(Esc (Tr $x.Base))</div>" }
             $md = ''; if ($mods) { $md = "<div class=""md"">$mods</div>" }
             $nm = Tr-ItemName $x; if (-not $nm) { $nm = '(이름 없음)' }
@@ -4594,7 +4643,7 @@ function Get-GameContext {
         if ($v.Items.Count) {
             $gear = @($v.Items | Where-Object { $_.Slot -notmatch '^(Flask|Charm)' } | ForEach-Object {
                 $lbl = $_.Slot; if ($SlotKoShort.ContainsKey($_.Slot)) { $lbl = $SlotKoShort[$_.Slot] }
-                $m = @($_.Item.Mods | Select-Object -First 3 | ForEach-Object { Tr-Mod $_.Text }) -join ', '
+                $m = @($_.Item.Mods | Select-Object -First 3 | ForEach-Object { Tr-GearMod $_.Text }) -join ', '
                 $mm = ''; if ($m) { $mm = " ($m)" }
                 "$($lbl): $(Tr $_.Item.Name)$mm" })
             [void]$L.Add('빌드 장비: ' + ($gear -join ' / '))

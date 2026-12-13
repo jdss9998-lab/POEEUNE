@@ -33,7 +33,9 @@ function KoTemplate([string]$s) {
     [regex]::Replace((Clean $s), $numRe, { param($m) $r = '{' + $script:ti + '}'; $script:ti++; $r })
 }
 
-$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}
+$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}; $gems = @{}; $kw = @{}
+# 젬 설명: 한국어 이름 → [종류 글, 설명 글]  (가이드 패널에서 젬에 마우스를 대면 보여줌)
+function Plain([string]$s) { (($s -replace '\[[^\]|]+\|([^\]]+)\]', '$1') -replace '\[([^\]]+)\]', '$1').Trim() }
 function Add-Name($en, $ko) { if ($en -and $ko -and $en -ne $ko -and -not $names.ContainsKey($en)) { $names[$en] = $ko } }
 function Add-Lines($enArr, $koArr) {
     $en = @($enArr); $ko = @($koArr)
@@ -78,6 +80,11 @@ foreach ($r in $j['records']) {
         if ($r['kind'] -eq 'item' -and $r['id']) { $seg = ([string]$r['id'] -split '/')[-1]; if ($lab['ko'] -and -not $ids.ContainsKey($seg)) { $ids[$seg] = [string]$lab['ko'] } }
     }
     $d = $r['data']
+    if ($r['kind'] -eq 'item' -and ([string]$r['id']) -match '/Gems?/' -and $lab -is [Collections.IDictionary] -and $lab['ko'] -and $d -is [Collections.IDictionary] -and $d['desc'] -is [Collections.IDictionary] -and $d['desc']['ko']) {
+        $tg = @(@($d['gemTags']) | Where-Object { $_ -is [Collections.IDictionary] -and $_['ko'] } | ForEach-Object { Plain ([string]$_['ko']) }) -join ' · '
+        $gk = [string]$lab['ko']; if (-not $gems.ContainsKey($gk)) { $gems[$gk] = @($tg, (Plain ([string]$d['desc']['ko']))) }
+    }
+    if ($r['kind'] -eq 'keyword' -and $lab -is [Collections.IDictionary] -and $lab['ko'] -and $d -is [Collections.IDictionary] -and $d['def'] -is [Collections.IDictionary] -and $d['def']['ko']) { $kk = [string]$lab['ko']; if (-not $kw.ContainsKey($kk)) { $kw[$kk] = Plain ([string]$d['def']['ko']) } }
     if ($r['kind'] -eq 'passive' -and $d -is [Collections.IDictionary] -and $d['tree'] -is [Collections.IDictionary]) {
         $h = [string]$d['tree']['hash']; $sk = [string]$d['tree']['skill']
         if ($h -and $sk) { $pskill[$sk.ToLower()] = $h }
@@ -95,7 +102,7 @@ foreach ($r in $j['records']) {
     }
 }
 
-$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko }
+$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko; gems = $gems; kw = $kw }
 $json = $ser.Serialize($outObj)
 [IO.File]::WriteAllText($Out, $json, (New-Object Text.UTF8Encoding($true)))
-"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count)"
+"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count) gems=$($gems.Count) kw=$($kw.Count)"
