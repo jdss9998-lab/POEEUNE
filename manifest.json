@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.19",
-    "date":  "2026-12-13 10:27",
+    "version":  "1.0.20",
+    "date":  "2026-12-13 10:46",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "56712bdc6b31afb31c4bbb84d78163f5bc59c47bbaa44494df97370f8449e1c6",
-                      "size":  433247
+                      "sha256":  "a0f06758838824aa46db36ad98e2468d8de3d729fe027f1334f5453f0b7899e6",
+                      "size":  436724
                   },
                   {
                       "p":  "app/update.ps1",
@@ -50,8 +50,8 @@
                   },
                   {
                       "p":  "app/번역사전.json",
-                      "sha256":  "5f420c3064e4d1d791fd609b7e33996403d540bc353104d742b89d1572d875d3",
-                      "size":  2008157
+                      "sha256":  "48967455eb9b41415b48ec725766245a29c46c2153825a8ebf4ec672d06d9c48",
+                      "size":  2086226
                   },
                   {
                       "p":  "app/빌드자료.zip",
@@ -70,7 +70,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "236170c9e05475445c53bb78e1483f7d4435c7114b3b286048e41b94e77f0a00",
+                      "sha256":  "4a12e763bd10e508e1586e9d81c91776c43eff71aca5eef71cc43869da90aa5e",
                       "size":  20
                   }
               ]

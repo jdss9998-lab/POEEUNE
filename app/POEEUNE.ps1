@@ -2708,7 +2708,7 @@ $script:HelperEvt = $null; $script:HelperBeat = 0; $script:HelperAt = $null; $sc
 $script:F2On = $false; $script:F2Fail = $false; $script:F2Hits = 0; $script:LootHits = 0; $script:LootNext = $null; $script:F2At = $null; $script:ClipBefore = $null; $script:ClipBeforeKind = ''
 $script:GamePids = @(); $script:GamePidsAt = (Get-Date).AddYears(-1)
 $script:PC = $null; $script:PCHist = New-Object Collections.ArrayList; $script:TD = @{}; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber()
-$script:Http = $null; $script:PcCoolAt = Get-Date; $script:PcCool = ''; $script:PcShown = $null; $script:PcOv = $null; $script:PcOvUntil = Get-Date; $script:KoRev = $null
+$script:Http = $null; $script:PcCoolAt = Get-Date; $script:PcCool = ''; $script:F2Closed = $null; $script:PcDoneAt = Get-Date; $script:PcDoneCur = $null; $script:PcShown = $null; $script:PcOv = $null; $script:PcOvUntil = Get-Date; $script:KoRev = $null
 $TradeUA = 'POEEUNE/1.0'
 
 function Get-TradeServer {
@@ -2780,6 +2780,7 @@ function Get-TradeData([string]$lang) {
 }
 
 # ---- 아이템 글 읽기 (한국어/영어 게임 둘 다)
+$ModHeads = [ordered]@{ '고정|Implicit' = 'implicit'; '인챈트|Enchant' = 'enchant'; '룬|Rune' = 'rune'; '분열|Fractured' = 'fractured'; '훼손|Desecrated' = 'desecrated'; '제작|Crafted' = 'crafted' }
 function Parse-ItemText([string]$text) {
     if (-not $text) { return $null }
     $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
@@ -2797,9 +2798,12 @@ function Parse-ItemText([string]$text) {
     $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
     if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
     $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
-    $mods = @(); $dm = 0.0; $aps = 0.0
+    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0
     for (; $i -lt $lines.Count; $i++) {
-        $l = $lines[$i]; if (-not $l -or $l -eq '--------') { continue }
+        $l = $lines[$i]; if ($l -eq '--------') { $htyp = '' }; if (-not $l -or $l -eq '--------') { continue }
+        # 옵션 자세히 보기로 복사한 글: { 접두어 속성 … } 줄이 따로 있고, 숫자 뒤에 (50-59) 같은 범위가 붙음
+        if ($l.StartsWith('{')) { $htyp = ''; foreach ($hk in $ModHeads.Keys) { if ($l -match $hk) { $htyp = $ModHeads[$hk]; break } }; continue }
+        $l = ([regex]::Replace($l, '(?<=\d)\s*\([+\-]?\d[\d\s\.,+\-–—~]*\)', '') -replace '\s+[—–]\s+[^\d]*$', '').Trim()
         if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
         if ($l -match '^(품질|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
         if ($l -match '^(중첩 개수|Stack Size):\s*([\d,\.]+)') { $it.Stack = [int](($Matches[2]) -replace '[,\.]', ''); continue }
@@ -2814,15 +2818,20 @@ function Parse-ItemText([string]$text) {
         if (-not $td) { continue }
         $typ = ''
         if ($l -match '^(.*?)\s*\((implicit|enchant|rune|fractured|crafted|desecrated|augmented)\)$') { $l = $Matches[1]; $typ = $Matches[2] }
+        elseif ($l -match '^(.*?)\s*\((고정|인챈트|룬|분열|분열됨|제작|제작됨|훼손|훼손됨)\)$') { $l = $Matches[1]; $typ = @{ '고정' = 'implicit'; '인챈트' = 'enchant'; '룬' = 'rune'; '분열' = 'fractured'; '분열됨' = 'fractured'; '제작' = 'crafted'; '제작됨' = 'crafted'; '훼손' = 'desecrated'; '훼손됨' = 'desecrated' }[$Matches[2]] }
         if ($typ -eq 'augmented') { continue }
-        $k = Get-StatKey $l
-        if (-not $td.Stats.ContainsKey($k)) { continue }
+        if (-not $typ) { $typ = $htyp }
+        $k = Get-StatKey $l; $neg = $false
+        if (-not $td.Stats.ContainsKey($k)) {
+            # "15% 감소"는 거래소에 "증가" 쪽으로만 있음
+            $k2 = $k -replace '감소$', '증가' -replace '\breduced\b', 'increased'; if ($k2 -ne $k -and $td.Stats.ContainsKey($k2)) { $k = $k2; $neg = $true } else { $miss++; continue }
+        }
         $cands = @($td.Stats[$k])
         $pick = $null
         foreach ($want in @($typ, 'explicit', 'implicit', 'fractured', 'desecrated', 'enchant', 'rune')) { if (-not $want) { continue }; $pick = @($cands | Where-Object { $_.Type -eq $want }) | Select-Object -First 1; if ($pick) { break } }
         if (-not $pick) { $pick = $cands[0] }
         $nums = @([regex]::Matches($l, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value })
-        $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average }
+        $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average; if ($neg) { $v = -$v } }
         $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v }
     }
     $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1)
@@ -3050,6 +3059,7 @@ function Start-PriceCheck([string]$text) {
         Show-PricePopup; return $true
     }
     $mm = $script:PCMemo[$key]
+    if (-not $loot -and $old -and $old.Key -eq $key -and $script:PcOv -and $script:PcOv.Visible -and [object]::ReferenceEquals($script:PcShown, $old)) { Hide-PricePopup; return $true }   # 같은 아이템에서 한 번 더 = 끄기
     if ($mm -and ((Get-Date) - $mm.DoneAt).TotalSeconds -lt 300) {
         $mm.Started = Get-Date; $mm.Memo = $true; $mm.Msg = $mm.BaseMsg
         if ($loot) { $script:LootNext = $null; Add-Loot $mm.Result; $mm.Msg = "오늘 획득에 기록 · $($mm.BaseMsg)" }
@@ -3057,11 +3067,12 @@ function Start-PriceCheck([string]$text) {
     }
     $it = $null; try { $it = Parse-ItemText $text } catch {}
     if (-not $it) { return $false }
+    if (-not $Test) { try { [IO.File]::WriteAllText((Join-Path $MapDir $(if ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count) { '못읽은아이템.txt' } else { '마지막아이템.txt' })), $text, (New-Object Text.UTF8Encoding($false))) } catch {} }   # 잘못 읽었을 때 원인을 찾기 위해 내 컴퓨터에만 남김
     $pc = @{ Item = $it; Key = $key; Srv = $srv; Host = (Get-TradeHost $srv); League = $lg; Stage = 'wait'; Task = $null; Try = 0; Started = (Get-Date); Msg = '거래소에서 찾는 중…'; Result = $null; Kind = 'search'; Url = ''; Plan = $null }
     $cid = $null; if ($it.Rarity -eq 'currency' -or ($it.Rarity -eq 'other' -and $it.Stack)) { $cid = Get-CurrencyId $it }
     if ($cid) { $pc.Kind = 'exchange'; $pc.CurId = $cid }
     if ($loot) { $pc.Loot = $true; $pc.Msg = '오늘 획득에 기록하는 중… 거래소에서 찾는 중'; $script:LootNext = $null }
-    elseif ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count -and -not $it.Unid) { $pc.Stage = 'error'; $pc.Msg = '옵션을 읽지 못했어요. 게임 언어와 거래소 서버 설정을 확인해 주세요.' }
+    elseif ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count -and -not $it.Unid) { $pc.Stage = 'error'; $pc.Msg = '이 아이템의 옵션 글을 알아보지 못했어요' }
     if ($it.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $it 0 }
     $script:PC = $pc
     if ($cid -and $null -ne (Get-ExValue $cid)) { Finish-NinjaPrice $pc $cid }   # 화폐는 정리된 시세가 있으면 바로
@@ -3488,9 +3499,11 @@ function Poll-Price {
                 }
             }
         }
+        # 빈 곳에서 누르면 떠 있던 창을 닫음 (복사된 아이템이 없음)
+        if ($script:F2At -and $script:PcOv -and $script:PcOv.Visible -and $script:PcShown -and $script:PcShown.Stage -in 'done', 'error' -and ((Get-Date) - $script:F2At).TotalSeconds -gt 0.5) { Hide-PricePopup; $script:F2Closed = $script:F2At }
         if ($script:F2At -and ((Get-Date) - $script:F2At).TotalSeconds -gt 1.2) {
-            $script:F2At = $null; $script:ClipBefore = $null; $script:LootNext = $null
-            Show-PricePopup ([pscustomobject]@{ Item = [pscustomobject]@{ Name = '아이템을 읽지 못했어요'; Base = ''; Rarity = '' }; Msg = "아이템 위에 마우스를 올리고 $(Key-Label (Get-Key 'price'))를 눌러 주세요"; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) })
+            $closed = ($script:F2Closed -eq $script:F2At); $script:F2At = $null; $script:ClipBefore = $null; $script:LootNext = $null
+            if (-not $closed) { Show-PricePopup ([pscustomobject]@{ Item = [pscustomobject]@{ Name = '아이템을 읽지 못했어요'; Base = ''; Rarity = '' }; Msg = "아이템 위에 마우스를 올리고 $(Key-Label (Get-Key 'price'))를 눌러 주세요"; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) }) }
         }
     }
     if ($script:PC) {
@@ -3500,7 +3513,7 @@ function Poll-Price {
     }
     if ($script:PC -and $script:PC.Stage -notin 'done', 'error') { $script:PcOvUntil = (Get-Date).AddSeconds(12) }
     if ($script:PcOv -and $script:PcOv.Visible) {
-        if ((Get-Date) -gt $script:PcOvUntil) { $script:PcOv.Hide() }
+        if ((Get-Date) -gt $script:PcOvUntil -or (Test-PopupLeft)) { Hide-PricePopup }
         elseif (((Get-Date) - $script:PcCoolAt).TotalMilliseconds -gt 500) { $script:PcCoolAt = Get-Date; if ((Get-CoolText) -ne $script:PcCool) { Show-PricePopup $script:PcShown -Keep } }
     }
     $changed
@@ -3552,6 +3565,7 @@ function Get-PopupRows($pc) {
         }
     }
     if ($pc.Stage -in 'done', 'error') {
+        [void]$rows.Add(@{ T = "끄기: 마우스를 옮기거나 $(Key-Label (Get-Key 'price')) 한 번 더"; F = 'b'; C = $white; G = 6 })
         [void]$rows.Add(@{ Line = $true; G = 6 })
         $cool = Get-CoolText; $mm = ''; if ($pc.Memo) { $mm = "$(Format-Ago $pc.DoneAt) 결과" }
         [void]$rows.Add(@{ T = $cool; R = $mm; F = 's'; C = $(if ($cool -match '바로') { $green } else { $yel }); D = $dim; G = 5 })
@@ -3589,6 +3603,14 @@ function Draw-PriceBitmap($pc) {
     $far.Dispose(); $lp.Dispose(); foreach ($f in $fonts.Values) { $f.Dispose() }; $g.Dispose()
     $bmp
 }
+function Hide-PricePopup { if ($script:PcOv) { $script:PcOv.Hide() }; $script:PcOvUntil = (Get-Date).AddSeconds(-1) }
+# 결과가 나온 뒤 마우스를 아이템에서 옮기면 닫음 (잠깐은 남겨서 읽을 수 있게)
+function Test-PopupLeft {
+    if (-not $script:PcShown -or $script:PcShown.Stage -notin 'done', 'error' -or -not $script:PcDoneCur) { return $false }
+    if (((Get-Date) - $script:PcDoneAt).TotalSeconds -lt 1.5) { return $false }
+    $c = [Windows.Forms.Cursor]::Position; $dx = $c.X - $script:PcDoneCur.X; $dy = $c.Y - $script:PcDoneCur.Y
+    ($dx * $dx + $dy * $dy) -gt 90 * 90
+}
 function Show-PricePopup($pcShow, [switch]$Keep) {
     if (-not $pcShow) { $pcShow = $script:PC }
     if (-not $script:Cfg.PricePopup -or -not $pcShow) { return }
@@ -3605,7 +3627,10 @@ function Show-PricePopup($pcShow, [switch]$Keep) {
         if (-not $script:PcOv.Visible) { $script:PcOv.Show() }
         $script:PcOv.SetBitmap($bmp, (Get-OvAlphaByte), $x, $y); $bmp.Dispose()
         $script:PcShown = $pcShow; $script:PcCool = Get-CoolText
-        if (-not $Keep) { $sec = 12; if ($pcShow.Result -and $pcShow.Result.Ref) { $sec = 18 }; $script:PcOvUntil = (Get-Date).AddSeconds($sec) }
+        if (-not $Keep) {
+            $sec = 8; if ($pcShow.Result -and $pcShow.Result.Ref) { $sec = 15 }; $script:PcOvUntil = (Get-Date).AddSeconds($sec)
+            $script:PcDoneAt = Get-Date; $script:PcDoneCur = [Windows.Forms.Cursor]::Position
+        }
     } catch {}
 }
 
@@ -3637,7 +3662,7 @@ function Render-Price {
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
     $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
-        '<li><b>값을 정하는 방법</b>: 거래소에서 종류가 같고 옵션이 비슷한 매물을 찾아, 싼 것 10개를 비교한 가운데 값이에요. 무기는 초당 피해, 신발은 이동 속도를 꼭 맞춰서 찾아요. 매물이 적으면 정확하지 않아요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li>' +
+        '<li><b>값을 정하는 방법</b>: 거래소에서 종류가 같고 옵션이 비슷한 매물을 찾아, 싼 것 10개를 비교한 가운데 값이에요. 무기는 초당 피해, 신발은 이동 속도를 꼭 맞춰서 찾아요. 매물이 적으면 정확하지 않아요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
         '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
         '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소가 <b>10초에 5번, 1분에 15번, 5분에 30번</b>까지만 찾게 해 줘요. 넘으면 남은 시간이 나오고, 시간이 되면 자동으로 찾아요. 방금 확인한 아이템과 화폐는 횟수를 쓰지 않아요.</li><li>화폐 시세는 poe.ninja에서 30분마다 받아와요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
