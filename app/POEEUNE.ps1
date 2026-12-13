@@ -1718,7 +1718,7 @@ body.chaton #main{right:440px}
 $PanelJs = @'
 function pad(n){return n<10?'0'+n:''+n}
 function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h>0?h+':'+pad(m):m)+':'+pad(x)}
-function tick(){var els=document.querySelectorAll('[data-since]');var now=new Date().getTime();for(var i=0;i<els.length;i++){var s=parseFloat(els[i].getAttribute('data-since'));var b=parseFloat(els[i].getAttribute('data-base')||'0');els[i].innerHTML=fmt(Math.max(0,Math.floor((now-s)/1000+b)))}var c=document.getElementById('cool');if(c){var r=Math.ceil((parseFloat(c.getAttribute('data-until'))-now)/1000);if(r>0){c.className='cool wait';c.innerHTML='다음 확인: '+(r>=60?Math.floor(r/60)+'분 '+r%60+'초':r+'초')+' 뒤'}else{c.className='cool';c.innerHTML='다음 확인: 바로 가능 · 5분 안에 '+c.getAttribute('data-left')+'번 더'}}}
+function tick(){var els=document.querySelectorAll('[data-since]');var now=new Date().getTime();for(var i=0;i<els.length;i++){var s=parseFloat(els[i].getAttribute('data-since'));var b=parseFloat(els[i].getAttribute('data-base')||'0');var cp=parseFloat(els[i].getAttribute('data-cap')||'0');var e=(now-s)/1000;if(cp>0&&e>cp)e=cp;els[i].innerHTML=fmt(Math.max(0,Math.floor(e+b)))}var c=document.getElementById('cool');if(c){var r=Math.ceil((parseFloat(c.getAttribute('data-until'))-now)/1000);if(r>0){c.className='cool wait';c.innerHTML='다음 확인: '+(r>=60?Math.floor(r/60)+'분 '+r%60+'초':r+'초')+' 뒤'}else{c.className='cool';c.innerHTML='다음 확인: 바로 가능 · 5분 안에 '+c.getAttribute('data-left')+'번 더'}}}
 function layout(){var t=document.getElementById('top'),m=document.getElementById('main'),c=document.getElementById('chat');if(t&&m){m.style.top=t.offsetHeight+'px'}if(t&&c){c.style.top=t.offsetHeight+'px'}}
 var seq=0;
 function go(u){seq++;document.title='cmd|'+seq+'|'+u;}
@@ -1752,6 +1752,8 @@ function Test-Mine($v) { $null -eq $v.Char -or $v.Char -eq $script:Cfg.Char }
 function Get-RunStart { for ($i = $script:Visits.Count - 1; $i -ge 0; $i--) { if ($script:Visits[$i].Id -eq 'G1_1' -and (Test-Mine $script:Visits[$i])) { return $i } }; -1 }
 
 # 방문 기록 → 지역별 머문 시간 (다음 지역으로 넘어갈 때까지)
+# 실제 플레이 시간: 지역을 옮긴 사이 시간을 더하되, 한 번에 15분 넘는 빈 시간(자리 비움·게임 끔)은 15분까지만
+$PlayCap = [timespan]::FromMinutes(15)
 function Get-VisitDurations([int]$from) {
     $list = @()
     for ($i = [Math]::Max(0, $from); $i -lt $script:Visits.Count; $i++) {
@@ -1759,7 +1761,8 @@ function Get-VisitDurations([int]$from) {
         if (-not (Test-Mine $v)) { continue }
         $end = Get-Date; $live = $true
         if ($i + 1 -lt $script:Visits.Count) { $end = $script:Visits[$i + 1].Time; $live = $false }
-        $list += [pscustomobject]@{ Id = $v.Id; Level = $v.Level; Time = $v.Time; Dur = ($end - $v.Time); Live = $live }
+        $du = $end - $v.Time; if ($du -gt $PlayCap) { $du = $PlayCap }; if ($du.Ticks -lt 0) { $du = [timespan]::Zero }
+        $list += [pscustomobject]@{ Id = $v.Id; Level = $v.Level; Time = $v.Time; Dur = $du; Live = $live }
     }
     $list
 }
@@ -1806,15 +1809,25 @@ function Render-Top {
     }
 
     # 시간
-    $time = '<div class="lbl">캠페인 시간</div><div class="tm">–</div><div class="sub">새 캐릭터로 시작하면 자동으로 재요</div>'
+    $time = '<div class="lbl">캠페인 시간</div><div class="tm">–</div><div class="sub">새 캐릭터로 시작하면 실제 플레이한 시간만 재요</div>'
     $rs = Get-RunStart
     if ($rs -ge 0) {
-        $t0 = $script:Visits[$rs].Time
-        $actNow = ''
-        if ($script:Area -and $script:Area.Act) {
-            for ($i = $rs; $i -lt $script:Visits.Count; $i++) { if ($script:Visits[$i].Id -match "^G$($script:Area.Act)_") { $actNow = "액트 $($script:Area.Act) <span data-since=""$(To-Ms $script:Visits[$i].Time)""></span> · "; break } }
+        $durs = @(Get-VisitDurations $rs); $sum = 0.0; $camp = $null; $liveT = Get-Date; $actT = $null
+        if ($script:Area -and $script:Area.Act) { foreach ($d in $durs) { if ($d.Id -match "^G$($script:Area.Act)_") { $actT = $d.Time; break } } }
+        $actSum = 0.0; $actLive = $false
+        foreach ($d in $durs) {
+            if ($null -eq $camp -and $d.Id -match '^Map') { $camp = $sum }
+            if ($d.Live) { $liveT = $d.Time; if ($actT) { $actLive = $true } } else { $sum += $d.Dur.TotalSeconds; if ($actT -and $d.Time -ge $actT) { $actSum += $d.Dur.TotalSeconds } }
         }
-        $time = "<div class=""lbl"">캠페인 시간</div><div class=""tm"" data-since=""$(To-Ms $t0)""></div><div class=""sub"">$($actNow)사망 $(Get-Deaths)회</div>"
+        $cap = [int]$PlayCap.TotalSeconds; $liveMs = To-Ms $liveT
+        $tm = "<div class=""tm"" data-since=""$liveMs"" data-base=""$([int]$sum)"" data-cap=""$cap""></div>"
+        if ($null -ne $camp) {
+            $cs = [timespan]::FromSeconds($camp); $ct = '{0}:{1:00}:{2:00}' -f [int][Math]::Floor($cs.TotalHours), $cs.Minutes, $cs.Seconds
+            $time = "<div class=""lbl"">플레이 시간</div>$tm<div class=""sub"">캠페인 완료 $ct · 사망 $(Get-Deaths)회</div>"
+        } else {
+            $actNow = ''; if ($actT) { $actNow = "액트 $($script:Area.Act) <span data-since=""$liveMs"" data-base=""$([int]$actSum)"" data-cap=""$cap""></span> · " }
+            $time = "<div class=""lbl"">캠페인 시간</div>$tm<div class=""sub"">$($actNow)사망 $(Get-Deaths)회</div>"
+        }
     }
 
     $pin = 'btn'; if ($script:Cfg.TopMost) { $pin += ' on' }
@@ -1974,7 +1987,7 @@ function Get-MapTitle {
 }
 # 패널 위쪽 줄: 지금 지도의 기믹 체크 버튼
 function Render-MechBar {
-    if (-not (Test-EndMap)) { return '' }
+    if (-not (Test-EndMap) -or $script:Cfg.Tab -ne 'act') { return '' }
     $h = "<div class=""mbar""><span>지금 지도 <b>$(Esc (Get-MapTitle))</b> · 게임 오른쪽 '지도 콘텐츠'에 보이는 기믹을 눌러 주세요</span>"
     foreach ($k in 'abyss', 'ritual', 'expedition', 'breach', 'delirium', 'temple') { $c = 'mb'; if ($script:MechSeen -contains $k) { $c += ' on' }; $h += "<a class=""$c"" href=""javascript:go('app://mech/$k')"">$(Get-MechImgTag $k 26)$($Mech[$k][0])</a>" }
     if ($script:MechSeen.Count) { $h += "<a class=""btn"" href=""javascript:go('app://mech/clear')"">지우기</a>" }
@@ -2077,7 +2090,7 @@ function Read-MapContent($strip, [double]$s) {
     $geo = $script:ScanGeo; $cy = $f[1] + $th / 2.0 + [double]$geo['dy'] * $s; $r = [double]$geo['r'] * $s; $side = [int][Math]::Round(2 * 0.8 * $r)
     $icons = @()
     for ($k = 0; $k -lt 10; $k++) {
-        $cx = $strip.Width - [double]$geo['off'] * $s - $k * [double]$geo['sp'] * $s
+        $cx = ($strip.Width - $lw) + $f[0] + $tw - [double]$geo['lr'] * $s - $k * [double]$geo['sp'] * $s   # 아이콘은 글자 오른쪽 끝에 맞춰 줄 섬
         $x0 = [int][Math]::Round($cx - $side / 2.0); $y0 = [int][Math]::Round($cy - $side / 2.0)
         if ($x0 -lt 0 -or $y0 -lt 0 -or $y0 + $side -gt $strip.Height) { break }
         $ic = Resize-Bmp $strip $x0 $y0 $side $side 24 24; $px = [P2Scan]::Rgb($ic)

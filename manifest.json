@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.32",
-    "date":  "2026-12-14 00:12",
+    "version":  "1.0.33",
+    "date":  "2026-12-14 08:25",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "b9735d600c993217b55b772e43ca0be8180fc9811323b59df44a2b49fce24c71",
-                      "size":  504962
+                      "sha256":  "76e800ee78b2d9fd0561d727fce1ca5b367582bf5e6221a321b7a353965e540a",
+                      "size":  506350
                   },
                   {
                       "p":  "app/update.ps1",
@@ -80,8 +80,8 @@
                   },
                   {
                       "p":  "app/지도콘텐츠기준.json",
-                      "sha256":  "3ed77190ef6f4224710090bd73a1e06bb45452a8978687444add7cedf2b50f65",
-                      "size":  12455
+                      "sha256":  "c89c9f704c1375599f5059da93e07d4dd4a0f78c0822e7ed9c6c68e9464f0ee8",
+                      "size":  12465
                   },
                   {
                       "p":  "app/지역이름.txt",
@@ -90,7 +90,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "69cd7c48b67895a107177b6684d967caa522f0b11ddc8eede31d9c439fa145cc",
+                      "sha256":  "847e33aa743c56a2b868eb993641e1a3de0476026282de7884ef320a28bfa84d",
                       "size":  20
                   }
               ]
