@@ -2090,10 +2090,15 @@ function Read-MapContent($strip, [double]$s) {
     @{ Ok = $true; Icons = $icons; Score = $f[2] }
 }
 
-$script:ScanHits = 0
+$script:ScanHits = 0; $script:ScanDone = ''
 function Ensure-Scan { if (-not ('P2Scan' -as [type])) { Add-Type -TypeDefinition $P2ScanCs -ReferencedAssemblies System.Drawing } }
 # 단축키를 누를 때 한 번: 게임 창 오른쪽 띠만 한 번 찍어서 읽음
 function Invoke-MapScan {
+    $lg = Join-Path $DataDir '지도캐시\지도콘텐츠기록.txt'; $a = "$((Get-Date).ToString('HH:mm:ss')) area=$($script:Area.Id) seed=$($script:AreaSeed)"
+    try { Invoke-MapScanCore } catch { $script:ScanMsg = "읽기 오류: $($_.Exception.Message)"; $script:ScanMsgAt = Get-Date; $a += " ERR line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" }
+    try { [IO.File]::AppendAllText($lg, "$a | $($script:ScanMsg)`r`n", (New-Object Text.UTF8Encoding $true)) } catch {}
+}
+function Invoke-MapScanCore {
     $script:ScanMsgAt = Get-Date
     if (-not (Test-EndMap)) { $script:ScanMsg = '지도 안에서 누르면 오른쪽 지도 콘텐츠를 읽어요'; return }
     try { Ensure-Scan } catch { $script:ScanMsg = '읽기 도구를 준비하지 못했어요'; return }
@@ -2117,6 +2122,7 @@ function Invoke-MapScan {
     $res = $null; try { $res = Read-MapContent $strip $sc } catch { $res = @{ Ok = $false; Why = "읽다가 문제가 생겼어요 ($($_.Exception.Message))" } }
     $strip.Dispose()
     if (-not $res.Ok) { $script:ScanMsg = "$($res.Why) · 지도 화면(메뉴·창을 닫은 상태)에서 다시 눌러 주세요"; return }
+    $script:ScanDone = "$($script:Area.Id)|$($script:AreaSeed)"
     $found = @(); $script:ScanPending.Clear()
     foreach ($ic in $res.Icons) { if ($ic.Label) { $found += $ic.Label } else { [void]$script:ScanPending.Add($ic) } }
     $mech = @($found | Where-Object { $Mech.Contains($_) }); if ($mech.Count) { Set-MechSeen (@($script:MechSeen) + $mech) }
@@ -2150,7 +2156,7 @@ function Get-HideoutOvRows {
     [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple'))
     [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영'))
     [void]$rows.Add(@('dim', '처음엔 기믹 하나만 골라 그 트리 포인트를 모아요 (outputlag)'))
-    if (Test-ScanMsg) { [void]$rows.Add(@('dim', $script:ScanMsg)) }
+    if (Test-ScanMsg) { [void]$rows.Add(@('warn', $script:ScanMsg)) }
     [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
     , $rows
 }
@@ -2172,8 +2178,12 @@ function Get-EndOvRows {
     elseif ($id -match '^Conquerors_') { $sp = @('정복자 요새', '이번 리그 콘텐츠예요', '경비병을 다 잡아야 성을 공격할 수 있어요') }
     if ($sp) { [void]$rows.Add(@('head', $sp[0])); [void]$rows.Add(@('text', $sp[1])); if ($sp[2]) { [void]$rows.Add(@('text', $sp[2])) } }
     foreach ($k in $script:MechSeen) { $m = $Mech[$k]; [void]$rows.Add(@('mech', $k, "$($m[0]) 있음", $m[3], $m[4])) }
-    if (-not $script:MechSeen.Count) { [void]$rows.Add(@('head', '기믹 그림')); [void]$rows.Add(@('icons', 'abyss,ritual,expedition,breach,delirium,temple')); [void]$rows.Add(@('dim', '쉬움: 심연·의식·탐험 · 어려움: 균열·환영')) }
-    if (Test-ScanMsg) { [void]$rows.Add(@('dim', $script:ScanMsg)) } elseif ($script:ScanPending.Count) { [void]$rows.Add(@('dim', "모르는 아이콘 $($script:ScanPending.Count)개 · 패널에서 한 번만 알려 주세요")) }
+    $scanned = $script:ScanDone -eq "$id|$($script:AreaSeed)"
+    if (-not $script:MechSeen.Count) {
+        if ($scanned) { [void]$rows.Add(@('head', '이 지도엔 기믹이 없어요')); [void]$rows.Add(@('text', '지도 보스만 잡으면 돼요')) }
+        else { [void]$rows.Add(@('warn', "$(Key-Label (Get-Key 'scan')) 한 번 누르면 이 지도 기믹을 읽어요")); [void]$rows.Add(@('dim', '게임 오른쪽 위 지도 콘텐츠 아이콘을 읽어서 여기 알려 줘요')) }
+    }
+    if ((Test-ScanMsg) -and -not ($scanned -and $script:ScanMsg -like '지도 콘텐츠*')) { [void]$rows.Add(@('warn', $script:ScanMsg)) } elseif ($script:ScanPending.Count) { [void]$rows.Add(@('dim', "모르는 아이콘 $($script:ScanPending.Count)개 · 패널에서 한 번만 알려 주세요")) }
     [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
     , $rows
 }
@@ -3257,7 +3267,7 @@ function Update-Overlay([switch]$Force) {
         $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
         $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$(Test-ScanMsg)|$($script:ScanMsgAt)|$($script:ScanPending.Count)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$(Test-ScanMsg)|$($script:ScanMsgAt)|$($script:ScanDone)|$($script:ScanPending.Count)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $rows = Get-OvRows $zv; if (-not $rows.Count -and -not $script:MoveMode -and (Test-OvToast)) { [void]$rows.Add(@('title', '게임 위 안내 켜짐')); [void]$rows.Add(@('dim', '이 지역은 보여 줄 안내가 없어요. 캠페인 지역 · 은신처 · 지도에 들어가면 나와요')) }; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
