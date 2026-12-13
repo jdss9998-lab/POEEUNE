@@ -528,7 +528,7 @@ function Load-Dict([switch]$NoBuild) {
             try { $k = $ser.DeserializeObject([IO.File]::ReadAllText($part)); if ($k -and $k['names']) { Move-Item -LiteralPath $part -Destination $DictFile -Force } else { Remove-Item -LiteralPath $part -Force } } catch { Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue }
         }
         if (Test-Path -LiteralPath $DictFile) { $script:Ko = $ser.DeserializeObject([IO.File]::ReadAllText($DictFile)); $script:KoLower = $null; $script:KoRev = $null }
-        $need = (-not $script:Ko) -or ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems')))
+        $need = (-not $script:Ko) -or ($rev -and ($script:Ko['revision'] -ne $rev -or -not $script:Ko.ContainsKey('gems') -or -not $script:Ko.ContainsKey('atlas')))
         if ($need -and $rev -and -not $NoBuild -and -not $script:DictJob) {
             $bd = Join-Path $PanelDir 'build-dict.ps1'
             if (-not $script:Ko -or $Test) {   # 사전이 아예 없으면 만들 때까지 기다림
@@ -1446,6 +1446,8 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .hud .ctl{margin-left:auto;margin-right:0;text-align:right}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
+.egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
+.atn{border-top:1px solid #2c2620;padding:7px 0}.atn .atl{font-size:14px;color:#cfc4b2;line-height:1.6;margin-top:2px}.atn.ks b{color:#ff9f6b}.atn.nt b{color:#f0c27e}.akt{font-size:12px;color:#968a78;border:1px solid #40372d;border-radius:4px;padding:0 5px}.atc{font-size:13px;color:#cfc4b2;margin:4px 0 0 12px;line-height:1.6}.wsn{font-size:12px;color:#1d1a16;background:#7ee0a0;border-radius:4px;padding:0 5px}
 .hud .ctl .btn.upd{background:#2f6b3a;border-color:#4caf6a;color:#fff}
 .hud .ctl .brand .btn.gear{display:inline-block;width:auto;font-size:18px;padding:5px 18px;margin:0 0 0 14px;letter-spacing:0;border:2px solid #b06a22;color:#f0c27e;vertical-align:3px}.hud .ctl .brand .btn.gear .gi{font-size:24px;line-height:1;vertical-align:-3px}
 .hud .ctl .brand .btn.gear.on{background:#b06a22;color:#fff}
@@ -1821,15 +1823,30 @@ function Render-Top {
     $verTxt = ''; $vv = Get-ShownVersion; if ($vv) { $verTxt = " <span>$vv</span>" }
     $ctl = "<div class=""brand"">POEEUNE$verTxt<a class=""$gearC"" href=""javascript:go('app://tab/settings')"" title=""설정 (단축키)""><span class=""gi"">⚙</span> 설정</a></div>$updBtn$askBtn<a class=""btn"" href=""javascript:go('app://fill')"">$fillTxt</a><a class=""$pin"" href=""javascript:go('app://topmost')"">항상 위</a><a class=""btn"" href=""javascript:go('app://reload')"">새로고침</a>"
 
-    $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; $tabD = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } elseif ($script:Cfg.Tab -eq 'loot') { $tabD += ' on' } elseif ($script:Cfg.Tab -ne 'settings') { $tabA += ' on' }
+    $tabA = 'tab'; $tabB = 'tab'; $tabC = 'tab'; $tabD = 'tab'; $tabE = 'tab'; if ($script:Cfg.Tab -eq 'build') { $tabB += ' on' } elseif ($script:Cfg.Tab -eq 'price') { $tabC += ' on' } elseif ($script:Cfg.Tab -eq 'loot') { $tabD += ' on' } elseif ($script:Cfg.Tab -eq 'end') { $tabE += ' on' } elseif ($script:Cfg.Tab -ne 'settings') { $tabA += ' on' }
     $ldBadge = ''; $lt = @($script:Loot | Where-Object { $_.T.Date -eq (Get-Date).Date }); if ($lt.Count) { $ls = Get-LootSum $lt; if ($ls.Div -gt 0) { $ldBadge = " <span class=""pbadge"">≈ $(Format-Amt $ls.Div) 신성</span>" } else { $ldBadge = " <span class=""pbadge"">$($lt.Count)개</span>" } }
     $pcBadge = ''; if ($script:PC -and $script:PC.Result -and $script:PC.Result.Amt) { $pcBadge = " <span class=""pbadge"">$(Format-Amt $script:PC.Result.Amt) $(Esc (Get-CurText $script:PC.Result.Cur))</span>" }
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
-    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$extra</div>"
 }
 
+# 빌드별 주얼 추천 (POEEUNE가 고른 것. 빌드 원작자 추천이 아님). 키 = 빌드 링크에 들어 있는 글자
+# 옵션 이름은 거래소 검색 이름 그대로. 근거: poe2db 1.0 주얼 옵션 목록 + 빌드 파일의 주요 패시브
+$JewelPick = @{
+    'prozureofficial-4985/Prozuuuuu' = @{
+        Best = '루비'
+        Rows = @(
+            ,@('앞', '철퇴 사용 시 피해 #% 증가', '9~12%', '이 빌드 공격이 전부 철퇴라 다 적용돼요')
+            ,@('앞', '공격 피해 #% 증가 (또는 근접 피해 / 일반 물리 피해)', '8~12%', '셋 다 똑같이 적용돼요. 싼 것으로')
+            ,@('뒤', '철퇴의 기절 축적 #% 증가', '16~24%', '강력 기절 상태의 적에게 더 세지는 패시브가 많아요 (두개골 타쇄자, 과열의 일격)')
+            ,@('뒤', '함성 재사용 대기시간 회복 속도 #% 증가', '8~12%', '지옥불 함성을 더 자주. 생존이 부족하면 생명력 흡수량 #% 증가로')
+        )
+        Alt = '2순위 에메랄드: 공격 속도 #% 증가 (2~4%) · 공격 피해 #% 증가 · 희귀 및 고유 적 명중 시 피해 #% 증가 (12~18%)'
+        Avoid = '주얼에는 생명력 최대치가 안 붙어요. 치명타 피해 보너스는 이 빌드에 효과가 적고, 격노 관련 옵션은 격노 III(격노가 최대치가 아닐 때 공격 속도 증가)과 맞지 않을 수 있어요.'
+    }
+}
 # 주얼 카드: 이 단계에서 찍는 주얼 칸, 빌드 파일에 적힌 주얼, 빈 칸 안내
 function Render-JewelCard($g, $p, $prev) {
     if (-not $p -or -not @($p.Nodes).Count) { return '' }
@@ -1853,10 +1870,113 @@ function Render-JewelCard($g, $p, $prev) {
         if ($g.Link -match '^https?://') { $tip += "<br>· 원작자가 실제로 낀 주얼은 <a href=""$(Esc $g.Link)"">원작자 캐릭터 페이지</a>에서 볼 수 있어요." }
     }
     $tip += '</div>'
+    $jp = $null; foreach ($k in $JewelPick.Keys) { if ([string]$g.Link -like "*$k*") { $jp = $JewelPick[$k]; break } }
+    if ($jp) {
+        $tr = ($jp.Rows | ForEach-Object { "<tr><td style=""color:#968a78;padding:3px 8px 3px 0;white-space:nowrap"">$($_[0]) 옵션</td><td style=""padding:3px 8px 3px 0""><b style=""color:#f0c27e"">$(Esc $_[1])</b> <span style=""color:#968a78"">$(Esc $_[2])</span><br><span class=""sub"">$(Esc $_[3])</span></td></tr>" }) -join ''
+        $tip += "<div style=""margin-top:10px;border-top:1px solid #40372d;padding-top:8px""><div style=""font-weight:bold;color:#e8a04a"">POEEUNE 추천 · $(Esc $jp.Best) 주얼 <span class=""sub"" style=""font-weight:normal"">(빌드 원작자 추천이 아니에요)</span></div><table style=""margin-top:4px"">$tr</table><div class=""sub"" style=""line-height:1.7;margin-top:4px"">· 옵션 4개가 다 맞으면 비싸요. 2~3개만 맞아도 충분해요.<br>· $(Esc $jp.Alt)<br>· $(Esc $jp.Avoid)</div></div>"
+    }
     $right = "$($sk.Count)칸"; if ($new) { $right += " · 새로 $($new)칸" }
     Card '주얼' $right "<div class=""gear"">$rows</div>$tip"
 }
 
+# ---------------------------------------------------------------- 엔드게임 탭 (엔드게임안내.txt를 읽어 보여 줌)
+$EndFile = Join-Path $PanelDir '엔드게임안내.txt'
+function Fmt-End([string]$s) { [regex]::Replace((Format-P2W $s), '\*\*(.+?)\*\*', '<b>$1</b>') }
+function Render-End {
+    if (-not (Test-Path -LiteralPath $EndFile)) { return '<div class="col"><div class="hero"><b>엔드게임안내.txt 파일이 없어요</b>프로그램 폴더에 엔드게임안내.txt가 있어야 해요.</div></div>' }
+    $lines = @([IO.File]::ReadAllLines($EndFile, [Text.Encoding]::UTF8)) + @('[끝]')
+    $cols = New-Object Collections.ArrayList; $col = New-Object Text.StringBuilder; $b = New-Object Text.StringBuilder
+    $title = $null; $right = ''; $inTbl = $false
+    foreach ($raw in $lines) {
+        $l = $raw.TrimEnd()
+        if ($l -match '^#\s') { continue }
+        $isRow = $l -match '^\|'
+        if ($inTbl -and -not $isRow) { [void]$b.Append('</table>'); $inTbl = $false }
+        if ($l -match '^## (.+)$' -or $l -eq '[열]' -or $l -eq '[끝]') {
+            $hd = $null; if ($l -match '^## (.+)$') { $hd = $Matches[1] }
+            if ($null -ne $title) { [void]$col.Append((Card (Fmt-End $title) (Fmt-End $right) $b.ToString())) }
+            $title = $null; $right = ''; [void]$b.Clear()
+            if ($null -eq $hd) { if ($col.Length) { [void]$cols.Add($col.ToString()) }; $col = New-Object Text.StringBuilder; continue }
+            $tp = $hd -split '\s*\|\s*', 2; $title = $tp[0]; if ($tp.Count -gt 1) { $right = $tp[1] }
+            continue
+        }
+        if (-not $l.Trim()) { continue }
+        if ($isRow) {
+            $cells = @($l.Trim().Trim('|') -split '\|' | ForEach-Object { $_.Trim() })
+            $tag = 'td'; if (-not $inTbl) { [void]$b.Append('<table class="egt">'); $inTbl = $true; $tag = 'th' }
+            [void]$b.Append('<tr>' + (($cells | ForEach-Object { "<$tag>$(Fmt-End $_)</$tag>" }) -join '') + '</tr>'); continue
+        }
+        if ($l -match '^### (.+)$') { [void]$b.Append("<div class=""egh"">$(Fmt-End $Matches[1])</div>"); continue }
+        if ($l -match '^- (.+)$') { [void]$b.Append("<div class=""egl"">· $(Fmt-End $Matches[1])</div>"); continue }
+        if ($l -match '^! (.+)$') { [void]$b.Append("<div class=""egw"">⚠ $(Fmt-End $Matches[1])</div>"); continue }
+        if ($l -match '^@ (.+)$') { [void]$b.Append("<div class=""sub"" style=""margin-top:6px;line-height:1.6"">$(Fmt-End $Matches[1])</div>"); continue }
+        if ($l -match '^src: (.+)$') { $sp = $Matches[1] -split '\s*\|\s*', 2; if ($sp.Count -gt 1 -and $sp[1] -match '^https?://') { [void]$b.Append("<div class=""egl"">· <a href=""$(Esc $sp[1])"">$(Esc $sp[0])</a></div>") } else { [void]$b.Append("<div class=""egl"">· $(Esc $sp[0])</div>") }; continue }
+        [void]$b.Append("<div class=""egl"">$(Fmt-End $l)</div>")
+    }
+    $btn = '<div style="margin:0 0 10px"><a class="btn" href="javascript:go(''app://atlas'')">아틀라스 패시브 보기 (빌드 가이드)</a></div>'
+    $h = ''; $i = 0; foreach ($c in $cols) { if ($i -eq 0) { $c = $btn + $c }; $h += "<div class=""col"" id=""c$i"">$c</div>"; $i++ }
+    $h
+}
+
+# ---------------------------------------------------------------- 아틀라스 패시브 (빌드 가이드 안 보기). 자료 = 번역사전.json의 atlas (게임 자료)
+$AtlasTrees = [ordered]@{
+    core = @('핵심 트리', '^(White|Yellow|Red)')
+    abyss = @('심연', '^AtlasAbyss')
+    ritual = @('의식', '^AtlasRitual')
+    expedition = @('탐험', '^AtlasExpedition')
+    breach = @('균열', '^AtlasBreach')
+    delirium = @('환영', '^AtlasDelirium')
+    temple = @('사원', '^AtlasIncursion')
+    unique = @('고유 지도', '^AtlasUnique')
+}
+function Get-AtlasNodeHtml($id, $n) {
+    $kind = [string]$n[2]; $kt = @{ keystone = '핵심'; notable = '주요'; normal = '일반' }[$kind]; if (-not $kt) { $kt = $kind }
+    $cls = 'atn'; if ($kind -eq 'keystone') { $cls += ' ks' } elseif ($kind -eq 'notable') { $cls += ' nt' }
+    $ln = Esc ([string]$n[3]); $ln = $ln -replace ' / ', '<br>'
+    if ([string]$n[3] -match '경로석') { $ln = "<span class=""wsn"">경로석</span> $ln" }
+    $ch = ''
+    $cs = @($n[4]); if ($cs.Count) {
+        $k = 0; $ch = '<div class="atc"><span class="sub">하나 고르기:</span>'
+        foreach ($c in $cs) { $k++; $cn = ''; $cl = ''; if ($c -is [array] -or $c -is [Collections.IList]) { $cn = [string]$c[0]; $cl = [string]$c[1] }; $ch += "<div>$k. <b>$(Esc $cn)</b> $((Esc $cl) -replace ' / ', ', ')</div>" }
+        $ch += '</div>'
+    }
+    "<div class=""$cls""><div><b>$(Esc ([string]$n[0]))</b> <span class=""akt"">$kt</span> <span class=""sub"">$(Esc ([string]$n[1]))</span></div><div class=""atl"">$ln</div>$ch</div>"
+}
+function Render-Atlas {
+    $A = $null; if ($script:Ko -and $script:Ko.ContainsKey('atlas')) { $A = $script:Ko['atlas'] }
+    $rules = '<div class="egl">· 게임 빌드 플래너 · Maxroll · POB 빌드 파일에는 <b>아틀라스 패시브가 들어 있지 않아요.</b> 아틀라스는 빌드보다 <b>어떤 기믹을 도느냐</b>로 정해요.</div>' +
+        '<div class="egh">찍는 원칙 (outputlag)</div>' +
+        '<div class="egl">· 지금 도는 지도에 바로 쓰이는 노드 먼저: <b>경로석 드롭</b>, <b>지도 보스</b>, 고른 <b>기믹 하나</b>.</div>' +
+        '<div class="egl">· 하나 고르는 노드는 캐릭터가 약할 때 <b>난이도가 안 오르는 쪽</b>을 골라요.</div>' +
+        '<div class="egl">· <b>대재앙의 흔적</b>은 불타는 거석을 끝낸 뒤, 지역 레벨 75 이상에서만 효과가 있어요. 그 전에는 찍지 마세요.</div>' +
+        '<div class="egl">· 기믹 트리 포인트는 그 기믹의 최종 보스를 잡으면 3개씩 받아요.</div>' +
+        '<div class="egh">POEEUNE 의견</div>' +
+        '<div class="egl">· 처음 기믹은 <b>심연 · 의식 · 탐험</b> 중 하나만. 균열 · 환영은 캐릭터가 세진 뒤에.</div>' +
+        '<div class="egl">· 오른쪽 목록에서 <span class="wsn">경로석</span> 표시가 붙은 노드가 경로석 수급에 도움이 되는 노드예요.</div>' +
+        '<div style="margin-top:10px"><a class="btn" href="javascript:go(''app://tab/end'')">엔드게임 안내 보기</a></div>'
+    $c1 = Card '아틀라스 패시브' '빌드 파일에는 없음' $rules
+    if (-not $A) { return "<div class=""col"" id=""c1"">$c1$(Card '노드 목록' '' '<div class="empty">번역사전에 아틀라스 자료가 아직 없어요. POE2WAY가 켜져 있으면 잠시 뒤 자동으로 채워져요.</div>')</div>" }
+    $sel = [string]$script:Cfg.ATree; if (-not $AtlasTrees.Contains($sel)) { $sel = 'core' }
+    $segs = '<div class="segs" style="margin-bottom:10px">'
+    foreach ($k in $AtlasTrees.Keys) { $re = $AtlasTrees[$k][1]; $cnt = @($A.Keys | Where-Object { $_ -match $re }).Count; $c = 'seg'; if ($k -eq $sel) { $c += ' on' }; $segs += "<a class=""$c"" href=""javascript:go('app://atree/$k')"">$($AtlasTrees[$k][0]) <span class=""sub"">$cnt</span></a>" }
+    $segs += '</div>'
+    $re = $AtlasTrees[$sel][1]; $ids = @($A.Keys | Where-Object { $_ -match $re })
+    $ord = @{ keystone = 0; notable = 1; normal = 2 }
+    $body = ''
+    if ($sel -eq 'core') {
+        foreach ($grp in @(@('White', '흰색 노드', '낮은 등급 지도부터'), @('Yellow', '노란색 노드', '중간 등급'), @('Red', '빨간색 노드', '높은 등급'))) {
+            $gi = @($ids | Where-Object { $_ -like "$($grp[0])*" } | Sort-Object { $ord[[string]$A[$_][2]] }, { [string]$A[$_][0] })
+            if (-not $gi.Count) { continue }
+            $body += "<div class=""egh"">$($grp[1]) <span class=""sub"">$($gi.Count)개 · $($grp[2])</span></div>"
+            foreach ($id in $gi) { $body += Get-AtlasNodeHtml $id $A[$id] }
+        }
+        $body += '<div class="sub" style="margin-top:8px">흰색 · 노란색 · 빨간색 구분은 노드 이름(White/Yellow/Red)을 따른 거예요. 경로석 등급이 높을수록 더 높은 등급의 노드를 쓸 수 있어요 (게임 설명).</div>'
+    } else {
+        foreach ($id in @($ids | Sort-Object { $ord[[string]$A[$_][2]] }, { [string]$A[$_][0] })) { $body += Get-AtlasNodeHtml $id $A[$id] }
+    }
+    $c2 = Card "$($AtlasTrees[$sel][0]) 노드" "$($ids.Count)개 · 게임 자료" ($segs + $body)
+    "<div class=""col"" id=""c1"">$c1</div><div class=""col w15"" id=""c2"">$c2</div>"
+}
 # ---------------------------------------------------------------- 액트 탭
 function Render-Act {
     if (-not $script:Cfg.LogPath) {
@@ -1888,7 +2008,7 @@ function Render-Act {
         $c1 += Card "액트 $act · 지나온 지역" "$($agg.Count)곳 · 머문 시간" "<div class=""tl"">$rows</div>"
     } else {
         $where = '은신처나 맵에 있어요.'; if (-not $script:Area) { $where = '아직 지역 이동 기록이 없어요.' }
-        $c1 += Card '이번 액트' '' "<div class=""empty"">$where 캠페인 지역에 들어가면 동선이 여기에 쌓여요.</div>"
+        $c1 += Card '이번 액트' '' "<div class=""empty"">$where 캠페인 지역에 들어가면 동선이 여기에 쌓여요.<br><br><a class=""btn"" href=""javascript:go('app://tab/end')"">엔드게임 안내 보기</a></div>"
     }
 
     # 액트별 시간
@@ -4230,8 +4350,8 @@ function Render-BuildTop {
     }
     $lv = Get-CurLevel; $lvShow = '–'; if ($lv) { $lvShow = $lv }
     $o += "</select><span class=""lvctl"">레벨 미리보기 Lv $lvShow<a href=""javascript:go('app://lvl/down')"">−</a><a href=""javascript:go('app://lvl/up')"">+</a><a href=""javascript:go('app://lvl/auto')"" title=""게임 레벨 따라가기"">↺</a></span>"
-    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; if ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
-    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
+    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; $bvE = 'seg'; if ($script:Cfg.BView -eq 'atlas') { $bvE += ' on' } elseif ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
+    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvE"" href=""javascript:go('app://bview/atlas')"">아틀라스 패시브</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a></span>"
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
@@ -4288,6 +4408,7 @@ function Render-GuideLines($lines) {
 
 function Render-Build {
     if ($script:Cfg.BView -eq 'cmp') { return "<div class=""col"" id=""c1"">$(Render-Compare)</div>" }
+    if ($script:Cfg.BView -eq 'atlas') { return (Render-Atlas) }
     $g = $script:Guide
     if (-not $script:Cfg.Target -or -not $g) {
         return '<div class="col"><div class="hero"><b>따라할 빌드를 골라 주세요</b>위 목록에는 게임 빌드 플래너 파일, [+ 빌드 추가]로 넣은 POB 빌드,<br>목표빌드 폴더의 가이드 메모가 함께 나와요.</div></div>'
@@ -4866,7 +4987,7 @@ $ChatCss = @'
 '@
 
 function Render-Page {
-    $body = if ($script:Cfg.Tab -eq 'build') { Render-Build } elseif ($script:Cfg.Tab -eq 'price') { Render-Price } elseif ($script:Cfg.Tab -eq 'settings') { Render-Settings } elseif ($script:Cfg.Tab -eq 'loot') { Render-Loot } else { Render-Act }
+    $body = if ($script:Cfg.Tab -eq 'build') { Render-Build } elseif ($script:Cfg.Tab -eq 'price') { Render-Price } elseif ($script:Cfg.Tab -eq 'settings') { Render-Settings } elseif ($script:Cfg.Tab -eq 'loot') { Render-Loot } elseif ($script:Cfg.Tab -eq 'end') { Render-End } else { Render-Act }
     $bc = ''; if ($script:Cfg.ChatOpen) { $bc = ' class="chaton"' }
     $qf = 'false'; if ($script:QFocus) { $qf = 'true' }
     "<!DOCTYPE html><html><head><meta http-equiv=""X-UA-Compatible"" content=""IE=edge""><meta charset=""utf-8""><style>$PanelCss$ChatCss</style><script>$PanelJs`nvar QF=$qf;`n$ChatJs</script></head><body$bc>$(Render-Top)<div id=""main"">$body</div>$(Render-Chat)</body></html>"
@@ -5144,6 +5265,8 @@ $cmdTimer.Add_Tick({
                     elseif ($arg -eq 'cleartoday') { foreach ($e in @($script:Loot | Where-Object { $_.T.Date -eq (Get-Date).Date })) { [void]$script:Loot.Remove($e) }; Save-Loot }
                     elseif ($arg -like 'addhist:*') { $i = [int]$arg.Substring(8); if ($i -ge 0 -and $i -lt $script:PCHist.Count) { Add-Loot $script:PCHist[$i]; $script:Cfg.Tab = 'loot' } }
                 }
+                'atree'  { $script:Cfg.ATree = $arg; $script:Scroll = @{} }
+                'atlas'  { $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'atlas'; $script:Scroll = @{} }
                 'help'   { if ($script:HelpOpen.ContainsKey($arg)) { $script:HelpOpen.Remove($arg) } else { $script:HelpOpen[$arg] = 1 } }
                 'price'  {
                     if ($arg -eq 'toggle') { $script:Cfg.PriceOn = -not $script:Cfg.PriceOn; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber(); if ($script:Cfg.PriceOn) { Prefetch-TradeData } }

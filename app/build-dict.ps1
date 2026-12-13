@@ -33,7 +33,7 @@ function KoTemplate([string]$s) {
     [regex]::Replace((Clean $s), $numRe, { param($m) $r = '{' + $script:ti + '}'; $script:ti++; $r })
 }
 
-$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}; $gems = @{}; $kw = @{}
+$names = @{}; $ids = @{}; $mods = @{}; $pskill = @{}; $pko = @{}; $gems = @{}; $kw = @{}; $atlas = @{}
 # 젬 설명: 한국어 이름 → [종류 글, 설명 글]  (가이드 패널에서 젬에 마우스를 대면 보여줌)
 function Plain([string]$s) { (($s -replace '\[[^\]|]+\|([^\]]+)\]', '$1') -replace '\[([^\]]+)\]', '$1').Trim() }
 function Add-Name($en, $ko) { if ($en -and $ko -and $en -ne $ko -and -not $names.ContainsKey($en)) { $names[$en] = $ko } }
@@ -85,7 +85,13 @@ foreach ($r in $j['records']) {
         $gk = [string]$lab['ko']; if (-not $gems.ContainsKey($gk)) { $gems[$gk] = @($tg, (Plain ([string]$d['desc']['ko']))) }
     }
     if ($r['kind'] -eq 'keyword' -and $lab -is [Collections.IDictionary] -and $lab['ko'] -and $d -is [Collections.IDictionary] -and $d['def'] -is [Collections.IDictionary] -and $d['def']['ko']) { $kk = [string]$lab['ko']; if (-not $kw.ContainsKey($kk)) { $kw[$kk] = Plain ([string]$d['def']['ko']) } }
-    if ($r['kind'] -eq 'passive' -and $d -is [Collections.IDictionary] -and $d['tree'] -is [Collections.IDictionary]) {
+    # 아틀라스 패시브: 아이디 → [한글 이름, 영어 이름, 종류, 효과(한글, " / "로 이음), 고르기 [[이름, 효과]...], 연결 수]
+    if ($r['kind'] -eq 'atlasPassive' -and $lab -is [Collections.IDictionary] -and $d -is [Collections.IDictionary]) {
+        $ch = New-Object Collections.ArrayList
+        foreach ($c in @($d['choices'])) { if ($c -is [Collections.IDictionary]) { $cn = ''; if ($c['names'] -is [Collections.IDictionary]) { $cn = [string]$c['names']['ko'] } elseif ($c['names']) { $cn = [string]$c['names'] }; $cl = ''; if ($c['lines'] -is [Collections.IDictionary]) { $cl = (@($c['lines']['ko']) | ForEach-Object { Plain ([string]$_) }) -join ' / ' }; [void]$ch.Add(@($cn, $cl)) } }
+        $al = ''; if ($d['lines'] -is [Collections.IDictionary]) { $al = (@($d['lines']['ko']) | ForEach-Object { Plain ([string]$_) }) -join ' / ' }
+        $atlas[[string]$r['id']] = @([string]$lab['ko'], [string]$lab['en'], [string]$d['nodeKind'], $al, $ch.ToArray(), @($d['connections']).Count)
+    }    if ($r['kind'] -eq 'passive' -and $d -is [Collections.IDictionary] -and $d['tree'] -is [Collections.IDictionary]) {
         $h = [string]$d['tree']['hash']; $sk = [string]$d['tree']['skill']
         if ($h -and $sk) { $pskill[$sk.ToLower()] = $h }
         if ($h -and $lab -is [Collections.IDictionary] -and $lab['ko']) { $pko[$h] = [string]$lab['ko'] }
@@ -102,7 +108,7 @@ foreach ($r in $j['records']) {
     }
 }
 
-$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko; gems = $gems; kw = $kw }
+$outObj = @{ revision = [string]$cur.revision; built = (Get-Date).ToString('s'); names = $names; ids = $ids; mods = $mods; passiveIds = $pskill; passiveKo = $pko; gems = $gems; kw = $kw; atlas = $atlas }
 $json = $ser.Serialize($outObj)
 [IO.File]::WriteAllText($Out, $json, (New-Object Text.UTF8Encoding($true)))
-"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count) gems=$($gems.Count) kw=$($kw.Count)"
+"names=$($names.Count) ids=$($ids.Count) mods=$($mods.Count) gems=$($gems.Count) kw=$($kw.Count) atlas=$($atlas.Count)"
