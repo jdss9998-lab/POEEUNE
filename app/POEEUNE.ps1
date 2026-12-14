@@ -1653,7 +1653,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .pbadge{font-size:11px;background:#12301f;color:#9be3b5;border-radius:8px;padding:1px 7px;margin-left:4px}
 .cmpv{max-width:1500px;margin:0 auto}
 .cmprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
-.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.gqgrid{display:flex;flex-wrap:wrap;margin:6px -6px 0}.gq{width:31.6%;margin:6px;box-sizing:border-box;vertical-align:top;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:10px 12px;font-size:13px}.gq.good{border-color:#2f6b3f}.gq.mid{border-color:#8a6a2a}.gq.bad{border-color:#9a3a2a}.gqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gqh b{font-size:15px;color:#f0c27e}.gqb{padding:1px 9px;border-radius:10px;background:#2a241d;font-weight:700}.gq.good .gqb{background:#1f4a2c;color:#9fe0b0}.gq.mid .gqb{background:#4a3a1a;color:#ffd27a}.gq.bad .gqb{background:#4a1f1a;color:#ff9b8a}.gqn{font-weight:700;font-size:14px}.gqn.r-UNIQUE{color:#d9893b}.gqn.r-RARE{color:#e8d36a}.gqn.r-MAGIC{color:#8aa8ff}.gqs{color:#9a8f80;font-size:12px;margin-bottom:4px}.gql{color:#9a8f80;font-size:12px;margin:8px 0 2px}.gq ul{margin:0;padding:0;list-style:none}.gq li{padding:2px 0}.gq li.ok{color:#9fe0b0}.gq li.no{color:#ff9b8a}.gq ul.rest li{color:#857b6c;font-size:12px}.gqnote{color:#c8b48a;font-size:12px;margin-top:6px}.gqstat{margin-top:8px}.gqstat b.good,.gqstat.good{color:#9fe0b0}.gqstat b.bad{color:#ff9b8a}.gqtodo{margin:4px 0 0 18px;padding:0}.gqtodo li{padding:2px 0}
 .cmptbl th,.cmptbl td{padding:6px 8px;border-bottom:1px solid #322b23;text-align:right}
 .cmptbl th:first-child,.cmptbl td:first-child{text-align:left}
 .cmptbl th{color:#968a78;font-weight:600;font-size:12px}
@@ -4599,6 +4599,86 @@ function Import-MyPob([string]$text) {
     $script:Cfg.CmpMe = 'clip'; Save-Cfg
     "내 캐릭터를 넣었어요: $(Tr $b.Ascend) Lv $($b.Level)"
 }
+# ---- 장비 비교 (게임 아이템창처럼): 내 아이템 ↔ 플래너 빌드가 원하는 옵션
+$GearSlotKo = [ordered]@{ 'Weapon 1' = '무기'; 'Helmet' = '투구'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Body Armour' = '갑옷'; 'Ring 2' = '반지 2'; 'Gloves' = '장갑'; 'Belt' = '허리띠'; 'Boots' = '신발' }
+function Norm-Mod([string]$s) { $s = ($s -replace '^\s*\d+\.\s*', '') -replace '\([^)]*\)', ''; $s = [regex]::Replace($s, '\d+(?:\.\d+)?', '#'); $s = $s -replace '\{\d+\}', '#'; ($s -replace '[\s+]', '').Trim() }
+function Get-WantAlts([string]$line) {
+    $a = @(Norm-Mod $line)
+    if ($line -match '화염 / 냉기 / 번개 저항') { $a = @('화염', '냉기', '번개' | ForEach-Object { Norm-Mod ($line -replace '화염 / 냉기 / 번개', $_) }) + @(Norm-Mod '모든 원소 저항 +#%') }
+    $a
+}
+function Get-PlannerStageFor([string]$name, [int]$lv) {
+    if (-not $name -or -not $name.StartsWith($PlannerPrefix)) { return $null }
+    if (-not $script:PlannerGroups.Contains($name)) { [void](Get-PlannerGroups) }
+    if (-not $script:PlannerGroups.Contains($name)) { return $null }
+    $g = $script:PlannerGroups[$name]; $st = @(Get-PlannerStages $g); if (-not $st.Count) { return $null }
+    $pick = @($st | Where-Object { $_.Range -and $lv -ge $_.Range[0] -and $lv -le $_.Range[1] } | Select-Object -Last 1)
+    if (-not $pick.Count) { $pick = @($st | Where-Object { $_.Range -and $_.Range[0] -le $lv } | Select-Object -Last 1) }
+    if (-not $pick.Count) { $pick = @($st[0]) }
+    [pscustomobject]@{ Stage = $pick[0]; Link = [string]$g.Link }
+}
+function Render-GearCompare($meB) {
+    $ps = Get-PlannerStageFor $script:Cfg.Target ([int]$meB.Level)
+    if (-not $ps) { return '<div class="hero"><b>지금 고른 목표 빌드에서 장비 정보를 찾지 못했어요</b>빌드 가이드에서 다른 목표를 골라 보세요.</div>' }
+    $stage = $ps.Stage
+    $mine = @{}; foreach ($x in @($meB.Items)) { if ($x -and -not $mine.ContainsKey($x.Slot)) { $mine[$x.Slot] = $x.Item } }
+    $want = @{}; foreach ($x in @($stage.Items)) { if ($x) { $want[$x.Slot] = $x.Item } }
+    $cells = ''; $todo = @()
+    foreach ($sn in $GearSlotKo.Keys) {
+        $mi = $mine[$sn]; $wi = $want[$sn]; if (-not $wi -and -not $mi) { continue }
+        $my = @(); if ($mi) { $my = @($mi.Mods | ForEach-Object { [string]$_.Text } | Where-Object { $_ -and $_ -notmatch ':\s*[\d.]+%?$' }) }
+        $used = @{}; $rows = ''; $have = 0; $tot = 0; $miss = @(); $notes = @(); $score = 0; $wbase = ''
+        if ($wi -and $wi.Rarity -eq 'UNIQUE') {
+            $un = [string]$wi.Name; $unKo = Tr $un; $tot++
+            if ($mi -and ($mi.Name -eq $unKo -or $mi.Name -eq $un)) { $have++; $rows += "<li class=""ok"">✓ 같은 고유 아이템</li>" }
+            else { $rows += "<li class=""no"">✗ 빌드는 고유 아이템 <b>$(Esc $unKo)</b></li>"; $miss += "고유 아이템 $unKo"; $score += 3 }
+            $notes = @($wi.Mods | ForEach-Object { [string]$_.Text } | Where-Object { $_ })
+        } elseif ($wi) {
+            if ($wi.Name) { $wbase = Tr ([string]$wi.Name) }
+            $p = 0
+            foreach ($m in @($wi.Mods)) {
+                $tx = [string]$m.Text; if (-not $tx) { continue }
+                if ($tx -notmatch '#') { $notes += $tx; continue }
+                $p++; $tot++; $alts = @(Get-WantAlts $tx); $hit = @()
+                for ($i = 0; $i -lt $my.Count; $i++) { if ($alts -contains (Norm-Mod $my[$i])) { $hit += $my[$i]; $used[$i] = 1 } }
+                $lab = ($tx -replace '\s*\([^)]*\)', '').Trim()
+                if ($hit.Count) { $have++; $rows += "<li class=""ok"">✓ $(Esc ($hit -join ' · '))</li>" }
+                else { $rows += "<li class=""no"">✗ $(Esc $lab) <span class=""sub"">없음</span></li>"; $miss += $lab; $score += [Math]::Max(1, 4 - $p) }
+            }
+        }
+        $cls = 'gq'; if ($tot) { if ($have -eq $tot) { $cls += ' good' } elseif ($have * 2 -ge $tot) { $cls += ' mid' } else { $cls += ' bad' } }
+        $c = "<div class=""$cls""><div class=""gqh""><b>$($GearSlotKo[$sn])</b>"
+        if ($tot) { $c += "<span class=""gqb"">$have / $tot</span>" }
+        $c += '</div>'
+        if ($mi) { $bsx = $mi.Base; if ($bsx -eq $mi.Name) { $bsx = '내 아이템' }; $c += "<div class=""gqn r-$($mi.Rarity)"">$(Esc $mi.Name)</div><div class=""gqs"">$(Esc $bsx)$(if ($wbase) { " · 빌드 기본템 $(Esc $wbase)" })</div>" }
+        else { $c += "<div class=""gqn"">비어 있음</div>"; if ($wbase) { $c += "<div class=""gqs"">빌드 기본템 $(Esc $wbase)</div>" } }
+        if ($rows) { $c += "<div class=""gql"">빌드가 원하는 옵션</div><ul>$rows</ul>" }
+        if ($notes.Count) { $c += "<div class=""gqnote"">$(Esc ($notes -join ' · '))</div>" }
+        $rest = @(); for ($i = 0; $i -lt $my.Count; $i++) { if (-not $used.ContainsKey($i)) { $rest += $my[$i] } }
+        if ($rest.Count -and $wi -and $wi.Rarity -ne 'UNIQUE') { $c += "<div class=""gql"">빌드에 없는 내 옵션 (바꿀 때 버려도 되는 것)</div><ul class=""rest"">$((@($rest | ForEach-Object { "<li>$(Esc $_)</li>" })) -join '')</ul>" }
+        $cells += $c + '</div>'
+        if ($score) { $todo += [pscustomobject]@{ Slot = $GearSlotKo[$sn]; Score = $score; Miss = $miss } }
+    }
+    $o = '<div class="card"><div class="zh">장비 비교 <span class="sub">내 아이템 ↔ 목표 빌드가 원하는 옵션</span></div>'
+    $o += "<div class=""sub"">기준: 목표 빌드 <b>$(Esc $stage.Title)</b> 단계 (내 레벨 $($meB.Level)) · 빌드 쪽은 플래너 파일에 적힌 추천 옵션, 내 쪽은 붙여 넣은 내 캐릭터 아이템이에요.</div>"
+    # 내 생명력·저항 (내 캐릭터 POB 계산값)
+    $st = $meB.Stats; $sl = @()
+    if ($st['Life']) { $sl += "생명력 <b>$('{0:N0}' -f [double]$st['Life'])</b>" }
+    foreach ($r in @(@('FireResist', '화염'), @('ColdResist', '냉기'), @('LightningResist', '번개'))) { if ($null -ne $st[$r[0]]) { $v = [double]$st[$r[0]]; $rc = 'good'; if ($v -lt 75) { $rc = 'bad' }; $sl += "$($r[1]) <b class=""$rc"">$([Math]::Round($v))%</b>" } }
+    if ($null -ne $st['ChaosResist']) { $sl += "카오스 <b>$([Math]::Round([double]$st['ChaosResist']))%</b>" }
+    if ($sl.Count) { $o += "<div class=""gqstat"">내 캐릭터: $($sl -join ' · ') <span class=""sub"">(원소 저항은 75%가 최대)</span></div>" }
+    $todo = @($todo | Sort-Object Score -Descending | Select-Object -First 3)
+    if ($todo.Count) {
+        $o += '<div class="gql" style="margin-top:10px">먼저 바꾸면 좋은 곳</div><ol class="gqtodo">'
+        foreach ($x in $todo) { $o += "<li><b>$($x.Slot)</b> — $(Esc ($x.Miss -join ', ')) 붙은 걸로</li>" }
+        $o += '</ol>'
+    } else { $o += '<div class="gqstat good">빌드가 원하는 옵션을 다 갖췄어요</div>' }
+    $o += "<div class=""gqgrid"">$cells</div>"
+    $o += '<div class="sub" style="margin-top:10px">플래너 파일에는 숫자가 없어서 옵션이 "있다/없다"만 비교해요.'
+    if ($ps.Link -match 'poe\.ninja') { $o += " 원본 캐릭터와 숫자까지 비교하려면 <a href=""$(Esc $ps.Link)"">원본 캐릭터 poe.ninja 페이지</a>에서 Path of Building 코드를 복사해 [+ 빌드 추가]로 넣고 그 빌드를 고르세요." }
+    $o += '</div></div>'
+    $o
+}
 function Render-Compare {
     $me = Get-MySource
     $tgPath = Get-TargetPobPath $script:Cfg.Target
@@ -4612,7 +4692,7 @@ function Render-Compare {
         $o += '</select>'
     } else { $o += '<span class="sub">아직 내 캐릭터가 없어요 →</span>' }
     $o += "<a class=""btn go"" href=""javascript:go('app://cmpclip')"">클립보드에서 내 캐릭터 가져오기</a></div>"
-    $o += '<div class="sub" style="margin-top:6px">POB에서 [Import/Export Build] → 내 캐릭터 불러오기 → [Generate] → [Copy] 한 뒤 위 버튼을 누르세요. POB에 저장한 빌드도 목록에 나와요.</div>'
+    $o += '<div class="sub" style="margin-top:6px">poe.ninja 내 캐릭터 페이지에서 Path of Building 코드를 복사하거나, POB에서 [Import/Export Build] → 내 캐릭터 불러오기 → [Generate] → [Copy] 한 뒤 위 버튼을 누르세요. POB에 저장한 빌드도 목록에 나와요.</div>'
     if ($script:CmpMsg) { $cls = 'impmsg'; if (-not $script:CmpMsg.Ok) { $cls += ' bad' }; $o += "<div class=""$cls"" style=""margin-top:8px"">$(Esc $script:CmpMsg.Text)</div>" }
     $o += '</div>'
 
@@ -4646,7 +4726,7 @@ function Render-Compare {
     # 자세히: 지금 고른 목표
     if (-not $meB) { $o += '<div class="hero"><b>내 캐릭터를 먼저 넣어 주세요</b>POB 코드를 복사한 뒤 [클립보드에서 내 캐릭터 가져오기]</div>' }
     elseif (-not $tgPath) {
-        $o += '<div class="hero"><b>지금 고른 목표는 POB 형식이 아니라서 수치 비교를 못 해요</b>게임 빌드 플래너 파일에는 DPS·저항 같은 계산 결과가 없어요.<br>poe.ninja의 <b>Import Code for Path of Building</b>으로 넣은 빌드(위 표)를 고르면 자세히 비교돼요.</div>'
+        $o += Render-GearCompare $meB; if ($false) { $o += '<div class="hero"><b>지금 고른 목표는 POB 형식이 아니라서 수치 비교를 못 해요</b>게임 빌드 플래너 파일에는 DPS·저항 같은 계산 결과가 없어요.<br>poe.ninja의 <b>Import Code for Path of Building</b>으로 넣은 빌드(위 표)를 고르면 자세히 비교돼요.</div>' }
     } else {
         try {
             $tgB = Read-BuildKo $tgPath $script:Cfg.Target
