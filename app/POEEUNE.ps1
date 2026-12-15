@@ -1653,7 +1653,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .pbadge{font-size:11px;background:#12301f;color:#9be3b5;border-radius:8px;padding:1px 7px;margin-left:4px}
 .cmpv{max-width:1500px;margin:0 auto}
 .cmprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
-.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.gqgrid{display:flex;flex-wrap:wrap;margin:6px -6px 0}.gq{width:31.6%;margin:6px;box-sizing:border-box;vertical-align:top;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:10px 12px;font-size:13px}.gq.good{border-color:#2f6b3f}.gq.mid{border-color:#8a6a2a}.gq.bad{border-color:#9a3a2a}.gqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gqh b{font-size:15px;color:#f0c27e}.gqb{padding:1px 9px;border-radius:10px;background:#2a241d;font-weight:700}.gq.good .gqb{background:#1f4a2c;color:#9fe0b0}.gq.mid .gqb{background:#4a3a1a;color:#ffd27a}.gq.bad .gqb{background:#4a1f1a;color:#ff9b8a}.gqn{font-weight:700;font-size:14px}.gqn.r-UNIQUE{color:#d9893b}.gqn.r-RARE{color:#e8d36a}.gqn.r-MAGIC{color:#8aa8ff}.gqs{color:#9a8f80;font-size:12px;margin-bottom:4px}.gql{color:#9a8f80;font-size:12px;margin:8px 0 2px}.gq ul{margin:0;padding:0;list-style:none}.gq li{padding:2px 0}.gq li.ok{color:#9fe0b0}.gq li.no{color:#ff9b8a}.gq ul.rest li{color:#857b6c;font-size:12px}.gqnote{color:#c8b48a;font-size:12px;margin-top:6px}.gqstat{margin-top:8px}.gqstat b.good,.gqstat.good{color:#9fe0b0}.gqstat b.bad{color:#ff9b8a}.gqtodo{margin:4px 0 0 18px;padding:0}.gqtodo li{padding:2px 0}.gqtop{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px}.gqtop .gqstat{margin:0 18px 0 0}.gqfirst{color:#ffd27a;margin-right:6px}.gqwrap{display:flex;flex-wrap:wrap;align-items:flex-start;margin-top:10px}.invbox{margin:0 14px 10px 0}.invh{color:#f0c27e;font-weight:700;margin:0 0 6px 2px}.inv{position:relative;width:447px;height:297px;border:1px solid #3a3229;border-radius:8px;background:#17130f;background-image:radial-gradient(ellipse at center,#2a231b 0%,#120f0c 75%)}.invs{position:absolute;display:block;background:#0b0907;border:2px solid #3a3229;border-radius:3px;box-sizing:border-box;text-decoration:none;cursor:pointer}.invs:hover{border-color:#8a7a60}.invs.ok{border-color:#3f9a55}.invs.mid{border-color:#c08a2a}.invs.bad{border-color:#c0402a}.invs.tg{border-color:#4a3f30}.invs.uq{border-color:#a8652a}.invs.sel{box-shadow:0 0 0 3px #f0c27e}.inva{position:absolute;left:4px;top:4px;right:4px;bottom:4px;background-repeat:no-repeat;background-position:center center;background-size:contain}.invs.ghost .inva{opacity:.22}.invb{position:absolute;right:2px;bottom:2px;font-size:11px;font-weight:700;padding:0 4px;border-radius:6px;background:rgba(0,0,0,.8);color:#fff}.invs.ok .invb{color:#9fe0b0}.invs.mid .invb{color:#ffd27a}.invs.bad .invb{color:#ff9b8a}.invt{position:absolute;left:3px;right:3px;top:35%;font-size:11px;color:#c8b48a;text-align:center}.gqdbox{width:440px}.gqhint{color:#ffd27a;font-size:12px;margin:0 0 4px 2px}.gqd{display:none;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:12px 14px;font-size:13px}.gqd.on{display:block;border-color:#f0c27e}.gqb.ok{background:#1f4a2c;color:#9fe0b0}.gqb.mid{background:#4a3a1a;color:#ffd27a}.gqb.bad{background:#4a1f1a;color:#ff9b8a}.gqpair{display:flex;margin:4px 0 6px}.gqone{display:flex;align-items:center;width:50%}.gqart{position:relative;display:inline-block;width:56px;height:56px;margin-right:8px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.gqd ul{margin:0;padding:0;list-style:none}.gqd li{padding:2px 0}.gqd li.ok{color:#9fe0b0}.gqd li.low{color:#ffd27a}.gqd li.no{color:#ff9b8a}.gqd ul.rest li{color:#857b6c;font-size:12px}.gqleg{margin-top:8px}.lg{display:inline-block;width:10px;height:10px;border:2px solid;border-radius:2px;margin:0 4px 0 8px;vertical-align:middle}.lg.ok{border-color:#3f9a55}.lg.mid{border-color:#c08a2a}.lg.bad{border-color:#c0402a}.upd3{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px}.stp{margin-right:16px}.stp b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#b8732a;color:#fff;margin-right:6px;font-size:12px}.chg{display:flex;flex-wrap:wrap;margin-top:6px}.chgi{display:flex;align-items:center;width:48%;margin:4px 1% 4px 0;padding:6px;background:#1b1712;border:1px solid #3a3229;border-radius:8px;text-decoration:none;color:#e8dcc8}.chga{position:relative;display:inline-block;width:52px;height:52px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.chgx{margin:0 6px;color:#f0c27e;font-weight:700}.chgt{margin-left:10px;font-size:13px}.chgt .pl{color:#9fe0b0;font-size:12px}.chgt .mi{color:#857b6c;font-size:12px}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.gqgrid{display:flex;flex-wrap:wrap;margin:6px -6px 0}.gq{width:31.6%;margin:6px;box-sizing:border-box;vertical-align:top;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:10px 12px;font-size:13px}.gq.good{border-color:#2f6b3f}.gq.mid{border-color:#8a6a2a}.gq.bad{border-color:#9a3a2a}.gqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gqh b{font-size:15px;color:#f0c27e}.gqb{padding:1px 9px;border-radius:10px;background:#2a241d;font-weight:700}.gq.good .gqb{background:#1f4a2c;color:#9fe0b0}.gq.mid .gqb{background:#4a3a1a;color:#ffd27a}.gq.bad .gqb{background:#4a1f1a;color:#ff9b8a}.gqn{font-weight:700;font-size:14px}.gqn.r-UNIQUE{color:#d9893b}.gqn.r-RARE{color:#e8d36a}.gqn.r-MAGIC{color:#8aa8ff}.gqs{color:#9a8f80;font-size:12px;margin-bottom:4px}.gql{color:#9a8f80;font-size:12px;margin:8px 0 2px}.gq ul{margin:0;padding:0;list-style:none}.gq li{padding:2px 0}.gq li.ok{color:#9fe0b0}.gq li.no{color:#ff9b8a}.gq ul.rest li{color:#857b6c;font-size:12px}.gqnote{color:#c8b48a;font-size:12px;margin-top:6px}.gqstat{margin-top:8px}.gqstat b.good,.gqstat.good{color:#9fe0b0}.gqstat b.bad{color:#ff9b8a}.gqtodo{margin:4px 0 0 18px;padding:0}.gqtodo li{padding:2px 0}.gqtop{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px}.gqtop .gqstat{margin:0 18px 0 0}.gqfirst{color:#ffd27a;margin-right:6px}.gqwrap{display:flex;flex-wrap:wrap;align-items:flex-start;margin-top:10px}.invbox{margin:0 14px 10px 0}.invh{color:#f0c27e;font-weight:700;margin:0 0 6px 2px}.inv{position:relative;width:447px;height:297px;border:1px solid #3a3229;border-radius:8px;background:#17130f;background-image:radial-gradient(ellipse at center,#2a231b 0%,#120f0c 75%)}.invs{position:absolute;display:block;background:#0b0907;border:2px solid #3a3229;border-radius:3px;box-sizing:border-box;text-decoration:none;cursor:pointer}.invs:hover{border-color:#8a7a60}.invs.ok{border-color:#3f9a55}.invs.mid{border-color:#c08a2a}.invs.bad{border-color:#c0402a}.invs.tg{border-color:#4a3f30}.invs.uq{border-color:#a8652a}.invs.sel{box-shadow:0 0 0 3px #f0c27e}.inva{position:absolute;left:4px;top:4px;right:4px;bottom:4px;background-repeat:no-repeat;background-position:center center;background-size:contain}.invs.ghost .inva{opacity:.22}.invb{position:absolute;right:2px;bottom:2px;font-size:11px;font-weight:700;padding:0 4px;border-radius:6px;background:rgba(0,0,0,.8);color:#fff}.invs.ok .invb{color:#9fe0b0}.invs.mid .invb{color:#ffd27a}.invs.bad .invb{color:#ff9b8a}.invt{position:absolute;left:3px;right:3px;top:35%;font-size:11px;color:#c8b48a;text-align:center}.gqdbox{width:440px}.gqcols{display:flex;margin:6px 0 8px;border:1px solid #3a3229;border-radius:6px;background:#15110d}.gqc{width:50%;padding:6px 8px;font-size:12px;line-height:1.5}.gqc+.gqc{border-left:1px solid #3a3229}.gqch{color:#f0c27e;font-weight:700;margin-bottom:3px}.gqc .m{color:#d9cfbf}.gqc .hit{color:#9fe0b0}.gqc .no{color:#ff9b8a}.gqc .bs{color:#857b6c}.gqwrap .w2,.gqwrap .w3,.gqwrap.ws2 .w1,.gqwrap.ws3 .w1{display:none}.gqwrap.ws2 .w2,.gqwrap.ws3 .w3{display:block}.wsbar{display:flex;align-items:center;margin-top:10px}.wsb{display:inline-block;width:30px;line-height:24px;text-align:center;margin-left:6px;border:1px solid #5a4a35;border-radius:5px;color:#c8b48a;text-decoration:none;font-weight:700}.wsb.on{background:#b8732a;border-color:#f0c27e;color:#fff}.wsbar .sub{margin-left:12px}.gsum{margin-top:4px;padding-top:8px;border-top:1px solid #3a3229}.gql2{color:#f0c27e;font-weight:700;font-size:14px;margin:0 0 6px 2px}.gql3{color:#d9cfbf;margin:8px 0 4px 2px}.gchs{display:flex;flex-wrap:wrap}.gch{margin:0 8px 6px 0;padding:4px 10px;border-radius:12px;background:#1b1712;border:1px solid #3a3229}.gch.good b{color:#9fe0b0}.gch.mid b{color:#ffd27a}.gch.bad b{color:#ff9b8a}.gch.bad{border-color:#6a2a20}ul.gmiss{margin:0;padding:0 0 0 2px;list-style:none;columns:2}ul.gmiss li{padding:3px 0}ul.gmiss b{color:#ff9b8a;font-weight:600}.gslot{display:inline-block;margin:0 3px;padding:0 7px;border:1px solid #5a4a35;border-radius:9px;color:#f0c27e;text-decoration:none;font-size:12px}.gslot:hover{background:#3a2f22}.gqhint{color:#ffd27a;font-size:12px;margin:0 0 4px 2px}.gqd{display:none;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:12px 14px;font-size:13px}.gqd.on{display:block;border-color:#f0c27e}.gqb.ok{background:#1f4a2c;color:#9fe0b0}.gqb.mid{background:#4a3a1a;color:#ffd27a}.gqb.bad{background:#4a1f1a;color:#ff9b8a}.gqpair{display:flex;margin:4px 0 6px}.gqone{display:flex;align-items:center;width:50%}.gqart{position:relative;display:inline-block;width:56px;height:56px;margin-right:8px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.gqd ul{margin:0;padding:0;list-style:none}.gqd li{padding:2px 0}.gqd li.ok{color:#9fe0b0}.gqd li.low{color:#ffd27a}.gqd li.no{color:#ff9b8a}.gqd ul.rest li{color:#857b6c;font-size:12px}.gqleg{margin-top:8px}.gqlg{display:inline-block;width:10px;height:10px;border:2px solid;border-radius:2px;margin:0 4px 0 8px;vertical-align:middle}.gqlg.ok{border-color:#3f9a55}.gqlg.mid{border-color:#c08a2a}.gqlg.bad{border-color:#c0402a}.upd3{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px}.stp{margin-right:16px}.stp b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#b8732a;color:#fff;margin-right:6px;font-size:12px}.chg{display:flex;flex-wrap:wrap;margin-top:6px}.chgi{display:flex;align-items:center;width:48%;margin:4px 1% 4px 0;padding:6px;background:#1b1712;border:1px solid #3a3229;border-radius:8px;text-decoration:none;color:#e8dcc8}.chga{position:relative;display:inline-block;width:52px;height:52px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.chgx{margin:0 6px;color:#f0c27e;font-weight:700}.chgt{margin-left:10px;font-size:13px}.chgt .pl{color:#9fe0b0;font-size:12px}.chgt .mi{color:#857b6c;font-size:12px}
 .cmptbl th,.cmptbl td{padding:6px 8px;border-bottom:1px solid #322b23;text-align:right}
 .cmptbl th:first-child,.cmptbl td:first-child{text-align:left}
 .cmptbl th{color:#968a78;font-weight:600;font-size:12px}
@@ -1722,7 +1722,7 @@ function tick(){var els=document.querySelectorAll('[data-since]');var now=new Da
 function layout(){var t=document.getElementById('top'),m=document.getElementById('main'),c=document.getElementById('chat');if(t&&m){m.style.top=t.offsetHeight+'px'}if(t&&c){c.style.top=t.offsetHeight+'px'}}
 var seq=0;
 function go(u){seq++;document.title='cmd|'+seq+'|'+u;}
-document.onclick=function(e){e=e||window.event;var t=e.target||e.srcElement;while(t&&t.tagName!='A'){t=t.parentNode}if(!t)return true;var h=t.getAttribute('href')||'';var g=h.match(/^javascript:gq\((\d+)\)$/);if(g&&window.gq){gq(g[1]);if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}var m=h.match(/^javascript:go\('(.*)'\)$/);if(m){go(m[1]);if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}return true};
+document.onclick=function(e){e=e||window.event;var t=e.target||e.srcElement;while(t&&t.tagName!='A'){t=t.parentNode}if(!t)return true;var h=t.getAttribute('href')||'';var g=h.match(/^javascript:(gq|gws)\((\d+)\)$/);if(g&&window.gq){if(g[1]=='gws'){gws(g[2])}else{gq(g[2])};if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}var m=h.match(/^javascript:go\('(.*)'\)$/);if(m){go(m[1]);if(e.preventDefault){e.preventDefault()}e.returnValue=false;return false}return true};
 setInterval(tick,1000);
 function tipEl(t){while(t&&t.getAttribute){if(t.getAttribute('data-tip'))return t;t=t.parentNode}return null}
 var tipCur=null;
@@ -3448,11 +3448,12 @@ function Parse-ItemText([string]$text) {
     $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
     if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
     $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
-    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0
+    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0; $htier = 0
     for (; $i -lt $lines.Count; $i++) {
-        $l = $lines[$i]; if ($l -eq '--------') { $htyp = '' }; if (-not $l -or $l -eq '--------') { continue }
+        $l = $lines[$i]; if ($l -eq '--------') { $htyp = ''; $htier = 0 }; if (-not $l -or $l -eq '--------') { continue }
         # 옵션 자세히 보기로 복사한 글: { 접두어 속성 … } 줄이 따로 있고, 숫자 뒤에 (50-59) 같은 범위가 붙음
-        if ($l.StartsWith('{')) { $htyp = ''; foreach ($hk in $ModHeads.Keys) { if ($l -match $hk) { $htyp = $ModHeads[$hk]; break } }; continue }
+        if ($l.StartsWith('{')) { $htier = 0; if ($l -match '(등급|Tier):\s*(\d+)') { $htier = [int]$Matches[2] }; $htyp = ''; foreach ($hk in $ModHeads.Keys) { if ($l -match $hk) { $htyp = $ModHeads[$hk]; break } }; continue }
+        $roll = $null; $rgm = [regex]::Match($l, '(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)'); if ($rgm.Success) { $rlo = [double]$rgm.Groups[2].Value; $rhi = [double]$rgm.Groups[3].Value; if ($rhi -gt $rlo) { $roll = [Math]::Max(0, [Math]::Min(1, ([double]$rgm.Groups[1].Value - $rlo) / ($rhi - $rlo))) } }
         $l = ([regex]::Replace($l, '(?<=\d)\s*\([+\-]?\d[\d\s\.,+\-–—~]*\)', '') -replace '\s+[—–]\s+[^\d]*$', '').Trim()
         if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
         if ($l -match '^(품질|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
@@ -3482,7 +3483,7 @@ function Parse-ItemText([string]$text) {
         if (-not $pick) { $pick = $cands[0] }
         $nums = @([regex]::Matches($l, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value })
         $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average; if ($neg) { $v = -$v } }
-        $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v }
+        $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v; Tier = $htier; Roll = $roll }
     }
     $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1)
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
@@ -3570,30 +3571,76 @@ function Get-StatId([string]$id) { if ($id -match '(stat_\d+)') { $Matches[1] } 
 # 초당 피해에 이미 들어간 무기 옵션 (따로 비교하면 같은 걸 두 번 세게 됨)
 function Test-DpsMod([string]$t) { $t -match '피해 \d+\s*[~-]\s*\d+ 추가$|^물리 피해 \d+% 증가$|^공격 속도 \d+% 증가$|^Adds \d+ to \d+ .*Damage$|^\d+% increased (Physical Damage|Attack Speed)$' }
 function Test-DpsItem($it) { $it.Dps -gt 0 -and (Get-PriceCat $it) -match '^weapon\.(?!wand|sceptre|staff$)' }
-# 희귀·마법 아이템을 어떤 조건으로 찾을지. Step 0 = 많이 비슷한 것, 1 = 조금 더 넓게
+# ---- 핵심 옵션 판단: 실제 매물로 배운 "이 옵션이 있으면 값이 얼마나 오르나" 표(POE2WAY 옵션 모델) + 표에 없을 때 쓰는 기본 규칙
+$PriceWFile = Join-Path $PanelDir '시세옵션가중치.json'
+$script:PriceW = $null
+function Get-PriceW { if ($null -eq $script:PriceW) { $script:PriceW = @{}; try { if (Test-Path -LiteralPath $PriceWFile) { $script:PriceW = (New-Json).DeserializeObject([IO.File]::ReadAllText($PriceWFile, [Text.Encoding]::UTF8)) } } catch {} }; $script:PriceW }
+# 표에 없는 종류·옵션용 (일반적으로 값을 올린다고 알려진 옵션, 제 판단)
+$PriceCoreRx = @(
+    @('스킬 레벨|Level of all', 1.6), @('^이동 속도|Movement Speed', 1.3), @('^정신력 \+|to Spirit', 1.0), @('모든 원소 저항|all Elemental Resistances', 0.7),
+    @('공격 속도 .*증가|increased Attack Speed', 0.7), @('물리 피해 .*증가$|increased Physical Damage', 0.7), @('치명타|Critical', 0.5), @('생명력 최대치|maximum Life', 0.5),
+    @('에너지 보호막 최대치|maximum Energy Shield', 0.5), @('카오스 저항|Chaos Resistance', 0.5), @('주문 피해 .*증가|increased Spell Damage', 0.5), @('피해 .* 추가$|^Adds ', 0.4), @('(화염|냉기|번개) 저항|(Fire|Cold|Lightning) Resistance', 0.3))
+function Get-ModScore([string]$cat, $m) {
+    $w = Get-PriceW; $e = $null
+    if ($w -and $w['cats'] -and $cat) {
+        $cc = $w['cats'][$cat]
+        if ($cc) { $e = $cc[[string]$m.Id]; if (-not $e -and [string]$m.Id -match '(stat_\d+)$') { $sn = $Matches[1]; foreach ($k in @($cc.Keys)) { if ($k.EndsWith(".$sn") -and $k -notmatch '^(pseudo|rune|enchant)') { $e = $cc[$k]; break } } } }
+    }
+    $rw = 0.0; foreach ($r in $PriceCoreRx) { if ($m.Text -match $r[0]) { $rw = [double]$r[1]; break } }
+    if ($e) {
+        $p = [double]$e[0]; $pe = [double]$e[1]; $kn = @($e[2]); $ef = 0.0; $mx = 0.0; for ($q = 1; $q -lt $kn.Count; $q += 2) { if ([double]$kn[$q] -gt $mx) { $mx = [double]$kn[$q] } }
+        if ($kn.Count -ge 2 -and $null -ne $m.Value) {
+            $v = [Math]::Abs([double]$m.Value); $n = [int]($kn.Count / 2)
+            if ($v -le [double]$kn[0]) { $ef = [double]$kn[1] } elseif ($v -ge [double]$kn[2 * $n - 2]) { $ef = [double]$kn[2 * $n - 1] }
+            else { for ($i = 0; $i -lt $n - 1; $i++) { $a = [double]$kn[2 * $i]; $b = [double]$kn[2 * $i + 2]; if ($v -ge $a -and $v -le $b) { $f = 0; if ($b -gt $a) { $f = ($v - $a) / ($b - $a) }; $ef = [double]$kn[2 * $i + 1] + $f * ([double]$kn[2 * $i + 3] - [double]$kn[2 * $i + 1]); break } } }
+        }
+        $sh = $p / ($p + 50); return [pscustomobject]@{ S = ($pe + $ef) * $sh; I = [Math]::Max($pe * $sh, $rw) * $(if ($m.Tier -gt 0) { @(1, 1, 0.9, 0.75, 0.6, 0.45)[[Math]::Min(5, [int]$m.Tier)] } else { 1 }); Src = 'model' }
+    }
+    $s = 0.0; foreach ($r in $PriceCoreRx) { if ($m.Text -match $r[0]) { $s = [double]$r[1]; break } }
+    # 등급(1이 가장 좋음)이 낮으면 덜 쳐 줌
+    if ($s -gt 0 -and $m.Tier -gt 0) { $s *= @(1, 1, 0.9, 0.75, 0.6, 0.45)[[Math]::Min(5, [int]$m.Tier)] }
+    elseif ($s -gt 0 -and $null -ne $m.Roll) { $s *= (0.5 + 0.5 * [double]$m.Roll) }
+    $im = 0.0; foreach ($r in $PriceCoreRx) { if ($m.Text -match $r[0]) { $im = [double]$r[1]; break } }
+    [pscustomobject]@{ S = $s; I = $im; Src = 'rule' }
+}# 희귀·마법 아이템을 어떤 조건으로 찾을지: 값을 올리는 핵심 옵션만 꼭 맞추고, 값에 영향이 적은 옵션은 뺌
+# Step 0 = 핵심 옵션 수치 90% 이상, 1 = 80% 이상, 2 = 가장 덜 중요한 핵심 옵션 하나를 빼고
 function Get-PricePlan($it, [int]$step) {
     $cat = Get-PriceCat $it
     $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant', 'implicit' }); if (-not $use.Count) { $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' }) }
     $dpsItem = Test-DpsItem $it; if ($dpsItem) { $use = @($use | Where-Object { -not (Test-DpsMod $_.Text) }) }
-    $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) } | Select-Object -First 9)
-    $must = @(); $rest = @(); $words = @()
-    $loose = 0.85; if ($step -ge 1) { $loose = 0.7 }
-    foreach ($m in $use) {
-        if ($null -ne $m.Value -and $m.Value -gt 0 -and $m.Text -match '^이동 속도|increased Movement Speed|스킬 레벨|Level of all|^정신력 \+|to Spirit') {
-            $mn = [double]$m.Value; if ($mn -ge 10) { $mn = [Math]::Floor($mn * $(if ($step -ge 1) { 0.8 } else { 0.95 })) } elseif ($step -ge 1) { $mn = [Math]::Max(1, $mn - 1) }
-            $must += @{ id = $m.Id; value = @{ min = $mn } }; $words += "[$($m.Text)] 이상"
-        } else {
-            $f = @{ id = $m.Id }; if ($null -ne $m.Value -and $m.Value -gt 0) { $f.value = @{ min = [Math]::Floor($m.Value * $loose * 10) / 10 } }
-            $rest += $f
-        }
+    $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) })
+    # I = 이 옵션이 값을 얼마나 올릴 수 있나(중요도), S = 내 수치가 보통 매물보다 좋은가
+    $sc = @{}; $im = @{}; foreach ($m in $use) { $g = Get-ModScore $cat $m; $sc[$m.Text] = $g.S; $im[$m.Text] = $g.I }
+    $ranked = @($use | Where-Object { $sc[$_.Text] -gt -1.5 } | Sort-Object @{ e = { $im[$_.Text] + 0.5 * $sc[$_.Text] }; Descending = $true })
+    $core = @($ranked | Where-Object { $im[$_.Text] -ge 0.5 } | Select-Object -First 4); $weak = $false
+    if (-not $core.Count) { $core = @($ranked | Where-Object { $im[$_.Text] -gt 0.3 } | Select-Object -First 2); $weak = $true }
+    $drop = $null; if ($step -ge 2 -and $core.Count -ge 2) { $drop = $core[$core.Count - 1]; $core = @($core | Select-Object -First ($core.Count - 1)) }
+    $must = @(); $words = @()
+    foreach ($m in $core) {
+        $f = @{ id = $m.Id }
+        if ($null -ne $m.Value -and $m.Value -gt 0) {
+            $mn = [double]$m.Value
+            if ($mn -le 5) { if ($step -ge 1 -and $mn -gt 1 -and $m.Text -notmatch '스킬 레벨|Level of all') { $mn = $mn - 1 } }
+            else { $mn = [Math]::Floor($mn * $(if ($step -ge 1) { 0.8 } else { 0.9 }) * 10) / 10 }
+            $f.value = @{ min = $mn }; $mt = $m.Text -replace '\s*\([^)]*\)', ''; $words += "$mt ($mn 이상)"
+        } else { $words += $m.Text }
+        $must += $f
     }
     $dps = 0.0
     if ($dpsItem) { $dps = [Math]::Floor($it.Dps * $(if ($step -ge 1) { 0.85 } else { 0.9 })); $words = @("초당 피해 $([int]$dps) 이상") + $words }
-    $n = $rest.Count; $need = $n
-    if ($dps) { $need = [int][Math]::Ceiling($n * 0.34); if ($step -ge 1) { $need = 0 } }
-    elseif ($n -gt 2 -or $step -ge 1) { $need = [int][Math]::Ceiling($n * $(if ($step -ge 1) { 0.5 } else { 0.7 })) }
-    if ($n -and $need) { $words += "옵션 $($n)개 중 $($need)개 이상 비슷" }
-    @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; Words = ($words -join ' · ') }
+    $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
+    $left = @($use | Where-Object { $core -notcontains $_ -and $_ -ne $drop }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
+    if ($drop) { $wtxt += " · 매물이 적어 '$($drop.Text)'도 빼고 찾음" }
+    @{ Cat = $cat; Must = $must; Rest = @(); Need = 0; Dps = $dps; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
+}
+# 고유 아이템: 수치가 잘 나온 옵션(범위의 60% 이상)은 비슷한 수치끼리 비교
+function Get-UniquePlan($it, [int]$step) {
+    if ($step -ge 1) { return @{ Must = @(); Words = '' } }
+    $good = @($it.Mods | Where-Object { $null -ne $_.Roll -and $_.Roll -ge 0.6 -and $null -ne $_.Value -and $_.Value -gt 0 -and $_.Type -notin 'rune', 'enchant', 'implicit' } | Sort-Object Roll -Descending | Select-Object -First 3)
+    $must = @(); $words = @()
+    foreach ($m in $good) { $mn = [Math]::Floor([double]$m.Value * 0.95 * 10) / 10; $must += @{ id = $m.Id; value = @{ min = $mn } }; $words += "$($m.Text) ($mn 이상)" }
+    $w = ''; if ($words.Count) { $w = '수치가 잘 나온 옵션: ' + ($words -join ' · ') }
+    @{ Must = $must; Words = $w }
 }
 function New-TradeQuery($it, [string]$srv, $plan) {
     $nm = $it.Name; $bs = $it.Base
@@ -3603,7 +3650,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
     $filters = [ordered]@{}
     $stats = @(@{ type = 'and'; filters = @() })
     switch ($it.Rarity) {
-        'unique' { if ($it.Unid) { $q.type = $nm } else { $q.name = $nm; if ($bs) { $q.type = $bs } }; $filters.type_filters = @{ filters = @{ rarity = @{ option = 'unique' } } } }
+        'unique' { if ($it.Unid) { $q.type = $nm } else { $q.name = $nm; if ($bs) { $q.type = $bs } }; $filters.type_filters = @{ filters = @{ rarity = @{ option = 'unique' } } }; if ($plan -and @($plan.Must).Count -and -not $it.Unid) { $stats = @(@{ type = 'and'; filters = @($plan.Must) }) } }
         'gem' {
             $q.type = $nm
             $mf = [ordered]@{}; if ($it.GemLevel) { $mf.gem_level = @{ min = $it.GemLevel } }
@@ -3626,6 +3673,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
         }
     }
     if ($it.Corrupted -and $it.Rarity -in 'unique', 'gem') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'true' } }
+    elseif (-not $it.Corrupted -and $it.Rarity -in 'unique', 'rare', 'magic') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'false' } }
     $q.stats = $stats
     if ($filters.Count) { $q.filters = $filters }
     @{ query = $q; sort = @{ price = 'asc' } }
@@ -3724,7 +3772,7 @@ function Start-PriceCheck([string]$text) {
     if ($cid) { $pc.Kind = 'exchange'; $pc.CurId = $cid }
     if ($loot) { $pc.Loot = $true; $pc.Msg = '오늘 획득에 기록하는 중… 거래소에서 찾는 중'; $script:LootNext = $null }
     elseif ($it.Rarity -in 'rare', 'magic' -and -not $it.Mods.Count -and -not $it.Unid) { $pc.Stage = 'error'; $pc.Msg = '이 아이템의 옵션 글을 알아보지 못했어요' }
-    if ($it.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $it 0 }
+    if ($it.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $it 0 } elseif ($it.Rarity -eq 'unique') { $pc.Plan = Get-UniquePlan $it 0 }
     $script:PC = $pc
     if ($cid -and $null -ne (Get-ExValue $cid)) { Finish-NinjaPrice $pc $cid }   # 화폐는 정리된 시세가 있으면 바로
     Show-PricePopup
@@ -3740,7 +3788,7 @@ function Send-TradeRequest($pc) {
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
         Add-RL 'exchange'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
     } else {
-        if ($pc.Item.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $pc.Item $pc.Try }
+        if ($pc.Item.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $pc.Item $pc.Try } elseif ($pc.Item.Rarity -eq 'unique') { $pc.Plan = Get-UniquePlan $pc.Item $pc.Try }
         $body = (New-Json).Serialize((New-TradeQuery $pc.Item $pc.Srv $pc.Plan))
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
         Add-RL 'search'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/search/poe2/$lg", $c); $pc.Stage = 'search'
@@ -3782,7 +3830,9 @@ function Step-PriceCheck {
         'search-read' {
             $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
             $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
-            if ($ids.Count -lt 3 -and $pc.Try -eq 0 -and $pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count) { $pc.Try = 1; $pc.Stage = 'wait'; return $true }
+            $wide = ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and ($pc.Try -eq 0 -or ($pc.Try -eq 1 -and @($pc.Plan.Core).Count -ge 2))) -or ($pc.Item.Rarity -eq 'unique' -and $pc.Try -eq 0 -and $pc.Plan -and @($pc.Plan.Must).Count)
+            if ($ids.Count -lt 3 -and $wide) { $pc.Try++; $pc.Stage = 'wait'; return $true }
+            $pc.Acc = New-Object Collections.ArrayList; $pc.More = @($ids | Select-Object -Skip 10 -First 10)
             if (-not $ids.Count) { Finish-PriceCheck $pc @(); return $true }
             $take = @($ids | Select-Object -First 10)
             Add-RL 'fetch'; $pc.SentAt = Get-Date
@@ -3790,8 +3840,10 @@ function Step-PriceCheck {
             return $false
         }
         'fetch-read' {
-            $prices = @(); foreach ($r in @($j['result'])) { try { $x = Read-Listing $r; if ($x) { $prices += $x } } catch {} }
-            Finish-PriceCheck $pc $prices; return $true
+            if (-not $pc.Acc) { $pc.Acc = New-Object Collections.ArrayList }
+            foreach ($r in @($j['result'])) { try { $x = Read-Listing $r; if ($x) { [void]$pc.Acc.Add($x) } } catch {} }
+            if (@($pc.More).Count -and (Get-RLReady 'fetch') -le (Get-Date)) { $nx = @($pc.More); $pc.More = @(); Add-RL 'fetch'; $pc.SentAt = Get-Date; $pc.Task = (Get-Http).GetAsync("$($pc.Host)/api/trade2/fetch/$($nx -join ',')?query=$($pc.QueryId)"); $pc.Stage = 'fetch'; return $false }
+            Finish-PriceCheck $pc @($pc.Acc); return $true
         }
         'exch-read' {
             $prices = @()
@@ -3890,13 +3942,17 @@ function Finish-PriceCheck($pc, $prices) {
         # 근거로 보여 줄 매물: 그 값에 올라온 것 중 내 옵션과 가장 많이 겹치는 것
         $ri = $mid; for ($i = 0; $i -lt $l.Count; $i++) { $near = ($l[$i].Cur -eq $res.Cur -and $l[$i].Amt -eq $res.Amt) -or ($known -and $res.Ex -gt 0 -and [Math]::Abs($l[$i].Ex - $res.Ex) -le $res.Ex * 0.1); if ($near -and (& $score $i) -gt (& $score $ri)) { $ri = $i } }
         $res.Ref = $l[$ri]; $res.Cmp = $cm[$ri]
-        $what = '같은 아이템'; if ($it.Rarity -in 'rare', 'magic') { $what = '비슷한 매물' }
+        $what = '같은 아이템'; if ($it.Rarity -in 'rare', 'magic') { $what = '핵심 옵션이 같은 매물' } elseif ($pc.Plan -and @($pc.Plan.Must).Count) { $what = '수치가 비슷한 같은 고유' }
+        $lo = $l[[int][Math]::Floor(($l.Count - 1) * 0.25)]; $hi = $l[[int][Math]::Ceiling(($l.Count - 1) * 0.75)]; $res.Lo = $lo; $res.Hi = $hi
+        $spread = 1.0; if ($known -and $lo.Ex -gt 0) { $spread = $hi.Ex / $lo.Ex }
+        $res.Conf = '보통'; if ($res.Total -ge 8 -and $l.Count -ge 6 -and $spread -le 2.5 -and $pc.Try -eq 0) { $res.Conf = '높음' } elseif ($res.Total -lt 4 -or $l.Count -lt 3 -or $spread -gt 5 -or $pc.Try -ge 2) { $res.Conf = '낮음' }
         $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교한 가운데 값"
         if ($res.Total -lt 5) { $res.Note = '매물이 적어서 실제와 많이 다를 수 있어요' }
     }
     if ($res.Amt) {
         $msg = "약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"; if ($pc.Kind -eq 'exchange') { $msg = "1개당 $msg" }
     } else { $msg = '비슷한 매물이 없어요'; $res.Note = '아주 좋은 옵션이거나, 아무도 안 파는 아이템일 수 있어요' }
+    if ($pc.Plan -and $pc.Plan.Weak -and $it.Rarity -in 'rare', 'magic') { $res.Note = (@('값을 올리는 옵션이 거의 없어요. 상점에 파는 게 나을 수 있어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
     Complete-PriceCheck $pc $res $msg
 }
 
@@ -4199,6 +4255,7 @@ function Get-PopupRows($pc) {
             $sub = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $sub = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and $r.Prices.Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { $q = "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))"; if ($sub) { $sub += "  ·  $q" } else { $sub = $q } }
             if ($sub) { [void]$rows.Add(@{ T = $sub; F = 'b'; C = $white; G = 1 }) }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = $green; '보통' = $yel; '낮음' = $red }[[string]$r.Conf]; [void]$rows.Add(@{ T = "범위 $(Format-Amt $r.Lo.Amt) $(Get-CurText $r.Lo.Cur) ~ $(Format-Amt $r.Hi.Amt) $(Get-CurText $r.Hi.Cur)"; R = "믿을 만함: $($r.Conf)"; F = 'b'; C = $white; D = $cc; G = 2 }) }
         }
         if ($r.Note) { [void]$rows.Add(@{ T = $r.Note; F = 'b'; C = $yel; G = 2 }) }
         if ($r.Why) { [void]$rows.Add(@{ T = "근거: $($r.Why)"; F = 's'; C = $gray; G = 5 }) }
@@ -4338,7 +4395,7 @@ function Render-Price {
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
     $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
-        '<li><b>값을 정하는 방법</b>: 거래소에서 종류가 같고 옵션이 비슷한 매물을 찾아, 싼 것 10개를 비교한 가운데 값이에요. 무기는 초당 피해, 신발은 이동 속도를 꼭 맞춰서 찾아요. 매물이 적으면 정확하지 않아요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
+        '<li><b>값을 정하는 방법</b>: 아이템 옵션 중 <b>값을 올리는 핵심 옵션</b>만 골라(최대 4개) 그 옵션이 비슷한 매물을 찾고, 싼 쪽 20개의 가운데 값을 보여 줘요. 아이템 희귀도·정확도처럼 값에 영향이 적은 옵션은 빼요. 무기는 초당 피해도 맞춰요.</li><li><b>핵심 옵션 판단</b>: 실제 거래소 매물로 "이 옵션이 있으면 값이 얼마나 오르나"를 배운 표(POE2WAY 옵션 모델, 이전 버전 매물 기준)를 쓰고, 표에 없으면 기본 규칙과 옵션 등급을 봐요. 매물이 적으면 핵심 옵션 수치를 낮추고, 그래도 적으면 가장 덜 중요한 핵심 옵션을 빼고 다시 찾아요.</li><li><b>범위·믿을 만함</b>: 비교한 매물 값의 아래쪽 1/4 ~ 위쪽 1/4 값이에요. 매물이 많고 값이 고르면 높음, 적거나 들쭉날쭉하면 낮음이에요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
         '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
         '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소가 <b>10초에 5번, 1분에 15번, 5분에 30번</b>까지만 찾게 해 줘요. 넘으면 남은 시간이 나오고, 시간이 되면 자동으로 찾아요. 방금 확인한 아이템과 화폐는 횟수를 쓰지 않아요.</li><li>화폐 시세는 poe.ninja에서 30분마다 받아와요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
@@ -4372,6 +4429,7 @@ function Render-Price {
             $ln = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $ln = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and @($r.Prices).Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { if ($ln) { $ln += ' · ' }; $ln += "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))" }
             if ($ln) { $o += "<div class=""pwhy"">$(Esc $ln)</div>" }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = 'good'; '보통' = 'mid'; '낮음' = 'bad' }[[string]$r.Conf]; $o += "<div class=""pwhy"">범위 $(Format-Amt $r.Lo.Amt) $(Esc (Get-CurText $r.Lo.Cur)) ~ $(Format-Amt $r.Hi.Amt) $(Esc (Get-CurText $r.Hi.Cur)) · 믿을 만함 <b class=""$cc"">$(Esc $r.Conf)</b></div>" }
         }
         if ($r -and $r.Note) { $o += "<div class=""pwhy y"">$(Esc $r.Note)</div>" }
         if ($r -and $r.Why) { $o += "<div class=""sub"" style=""font-size:13px"">근거: $(Esc $r.Why)$(if ($pc.Plan -and $pc.Plan.Words) { "<br>찾은 조건: $(Esc $pc.Plan.Words)" })</div>" }
@@ -4387,7 +4445,7 @@ function Render-Price {
         }
         if ($it.Mods.Count -and -not ($r -and $r.Ref)) {
             $o += '<div class="zh" style="margin-top:12px">찾을 때 쓴 옵션</div><ul class="pmods">'
-            $n = 0; foreach ($m in $it.Mods) { $n++; $use = ($m.Type -ne 'rune' -and $m.Type -ne 'enchant' -and ($n -le 8)); $tg = @{ implicit = '고정'; rune = '룬'; enchant = '인챈트'; fractured = '분열'; desecrated = '훼손'; crafted = '제작' }[$m.Type]; $liC = ''; if (-not $use) { $liC = ' class="off"' }; $tgH = ''; if ($tg) { $tgH = '<span class="t">' + $tg + '</span>' }; $o += "<li$liC>$tgH$(Esc $m.Text)</li>" }
+            $n = 0; foreach ($m in $it.Mods) { $n++; $use = ($m.Type -ne 'rune' -and $m.Type -ne 'enchant' -and ($n -le 8)); if ($pc.Plan -and $pc.Plan.Core) { $use = (@($pc.Plan.Core | Where-Object { $_.Text -eq $m.Text }).Count -gt 0) }; $tg = @{ implicit = '고정'; rune = '룬'; enchant = '인챈트'; fractured = '분열'; desecrated = '훼손'; crafted = '제작' }[$m.Type]; $liC = ''; if (-not $use) { $liC = ' class="off"' }; $tgH = ''; if ($tg) { $tgH = '<span class="t">' + $tg + '</span>' }; $o += "<li$liC>$tgH$(Esc $m.Text)</li>" }
             $o += '</ul>'
         }
         if ($pc.Url) { $o += "<div style=""margin-top:10px""><a class=""btn go"" href=""javascript:go('app://price/open')"">거래소에서 보기</a></div>" }
@@ -4605,9 +4663,9 @@ function Import-MyPob([string]$text) {
     "내 캐릭터를 업데이트했어요: $(Tr $b.Ascend) Lv $($b.Level) · 아래에 바뀐 장비가 나와요"
 }
 # ---- 장비 비교: 게임 아이템창처럼 그림으로 (내 장비 ↔ 빌드 장비, 칸을 누르면 자세히)
-$GearSlotKo = [ordered]@{ 'Weapon 1' = '무기'; 'Helmet' = '투구'; 'Weapon 2' = '보조 무기'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Body Armour' = '갑옷'; 'Ring 2' = '반지 2'; 'Gloves' = '장갑'; 'Belt' = '허리띠'; 'Boots' = '신발' }
+$GearSlotKo = [ordered]@{ 'Weapon 1' = '무기'; 'Helmet' = '투구'; 'Weapon 2' = '보조 무기'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Body Armour' = '갑옷'; 'Ring 2' = '반지 2'; 'Gloves' = '장갑'; 'Belt' = '허리띠'; 'Boots' = '신발'; 'Weapon 1 Swap' = '무기 2세트'; 'Weapon 2 Swap' = '보조 2세트'; 'Weapon 1 Set 3' = '무기 3세트'; 'Weapon 2 Set 3' = '보조 3세트' }
 # 게임 소지품 창과 같은 자리 (왼쪽 x, 위 y, 너비, 높이)
-$GearPos = @{ 'Weapon 1' = @(10, 20, 110, 215); 'Helmet' = @(217, 7, 108, 108); 'Weapon 2' = @(425, 20, 110, 215); 'Body Armour' = @(217, 125, 108, 160); 'Ring 1' = @(140, 178, 58, 58); 'Amulet' = @(347, 112, 58, 58); 'Ring 2' = @(347, 178, 58, 58); 'Gloves' = @(88, 243, 110, 108); 'Boots' = @(348, 243, 110, 108); 'Belt' = @(217, 295, 108, 56) }
+$GearPos = @{ 'Weapon 1' = @(10, 20, 110, 215); 'Helmet' = @(217, 7, 108, 108); 'Weapon 2' = @(425, 20, 110, 215); 'Body Armour' = @(217, 125, 108, 160); 'Ring 1' = @(140, 178, 58, 58); 'Amulet' = @(347, 112, 58, 58); 'Ring 2' = @(347, 178, 58, 58); 'Gloves' = @(88, 243, 110, 108); 'Boots' = @(348, 243, 110, 108); 'Belt' = @(217, 295, 108, 56) }; foreach ($q in 'Weapon 1', 'Weapon 2') { $GearPos["$q Swap"] = $GearPos[$q]; $GearPos["$q Set 3"] = $GearPos[$q] }
 $ItemArtDir = Join-Path $MapDir '아이템그림'; $GearK = 0.82
 $script:ArtUri = @{}; $script:ArtBusy = @{}; $script:ArtUsed = @{}; $script:GqSel = ''
 function Norm-Mod([string]$s) { $s = ($s -replace '^\s*\d+\.\s*', '') -replace '\([^)]*\)', ''; $s = [regex]::Replace($s, '\d+(?:\.\d+)?', '#'); $s = $s -replace '\{\d+\}', '#'; ($s -replace '[\s+]', '').Trim() }
@@ -4706,21 +4764,22 @@ function Get-GearRows($meB, $wantList) {
         $out += [pscustomobject]@{ Ix = $ix; Slot = $sn; Ko = $GearSlotKo[$sn]; Mine = $mi; Want = $wi; Have = $have; Low = $low; Tot = $tot; St = $st; Rows = $rows; Miss = $miss; Rest = $rest; Notes = $notes; Score = $score }
         $ix++
     }
+    if (@($out | Where-Object { $_.Slot -match 'Swap|Set 3' -and ($_.Mine -or $_.Want) }).Count) { foreach ($x in $out) { if ($x.Slot -eq 'Weapon 1') { $x.Ko = '무기 1세트' } elseif ($x.Slot -eq 'Weapon 2') { $x.Ko = '보조 1세트' } } }
     $out
 }
 function Get-GearSig($it) { if (-not $it) { return '' }; "$($it.Name)|$($it.Base)|" + (@($it.Mods | ForEach-Object { $_.Text }) -join '|') }
 # 소지품 창 하나 (side = me / tg)
 function Render-Inv($rows, [string]$side, [string]$sel) {
     $h = '<div class="inv">'
-    $w1 = @($rows | Where-Object { $_.Slot -eq 'Weapon 1' })[0]
+    $w1 = $null
     foreach ($r in $rows) {
         $p = $GearPos[$r.Slot]; if (-not $p) { continue }
         $it = $r.Mine; if ($side -eq 'tg') { $it = $r.Want }
         $cls = 'invs'; if ($side -eq 'me') { if ($r.St) { $cls += " $($r.St)" } } else { $cls += ' tg'; if ($it -and $it.Rarity -eq 'UNIQUE') { $cls += ' uq' } }
-        if ("$($r.Ix)" -eq $sel) { $cls += ' sel' }
+        if ("$($r.Ix)" -eq $sel) { $cls += ' sel' }; if ($r.Slot -match 'Swap$') { $cls += ' w2' } elseif ($r.Slot -match 'Set 3$') { $cls += ' w3' } elseif ($r.Slot -like 'Weapon*') { $cls += ' w1' }
         $ac = ''; $ghost = $false
         if ($it) { $ac = Get-ItemArt (Get-ArtName $it) }
-        elseif ($r.Slot -eq 'Weapon 2' -and $w1) { $wi1 = $w1.Mine; if ($side -eq 'tg') { $wi1 = $w1.Want }; if ($wi1) { $ac = Get-ItemArt (Get-ArtName $wi1); $ghost = $true } }
+        elseif ($r.Slot -like 'Weapon 2*' -and ($w1 = @($rows | Where-Object { $_.Slot -eq ($r.Slot -replace '^Weapon 2', 'Weapon 1') })[0])) { $wi1 = $w1.Mine; if ($side -eq 'tg') { $wi1 = $w1.Want }; if ($wi1) { $ac = Get-ItemArt (Get-ArtName $wi1); $ghost = $true } }
         if ($ghost) { $cls += ' ghost' }
         $lab = ''; if ($it -and -not $ac) { $lab = "<span class=""invt"">$(Esc $it.Name)</span>" }
         $bd = ''; if ($side -eq 'me' -and $r.Tot) { $bd = "<span class=""invb"">$($r.Have)/$($r.Tot)</span>" }
@@ -4741,6 +4800,19 @@ function Render-GqDetail($r, [string]$sel) {
         $h += "<div class=""gqone""><span class=""gqart inva $ac""></span><div><div class=""sub"">$($q[0])</div><div class=""gqn $rc"">$(Esc $nm)</div><div class=""gqs"">$(Esc $bs)</div></div></div>"
     }
     $h += '</div>'
+    $mm = @(); if ($r.Mine) { $mm = @($r.Mine.Mods | ForEach-Object { [string]$_.Text } | Where-Object { $_ }) }
+    $wm = @(); if ($r.Want) { $wm = @($r.Want.Mods | ForEach-Object { [string]$_.Text } | Where-Object { $_ }) }
+    if ($mm.Count -or $wm.Count) {
+        $wn = @{}; foreach ($x in $wm) { foreach ($a in @(Get-WantAlts $x)) { $wn[$a] = 1 } }
+        $mn = @{}; foreach ($x in $mm) { $mn[(Norm-Mod $x)] = 1 }
+        $h += '<div class="gqcols"><div class="gqc"><div class="gqch">내 아이템 옵션</div>'
+        if (-not $mm.Count) { $h += '<div class="bs">비어 있음</div>' }
+        foreach ($x in $mm) { $c = 'm'; $pre = ''; if ($x -match ':\s*[\d.]+%?$') { $c = 'bs' } elseif ($wn.ContainsKey((Norm-Mod $x))) { $c = 'hit'; $pre = '✓ ' }; $h += "<div class=""$c"">$pre$(Esc $x)</div>" }
+        $h += '</div><div class="gqc"><div class="gqch">빌드 아이템 옵션</div>'
+        if (-not $wm.Count) { $h += '<div class="bs">옵션 정보 없음</div>' }
+        foreach ($x in $wm) { $c = 'm'; $pre = ''; if ($x -match ':\s*[\d.]+%?$') { $c = 'bs' } elseif (@(Get-WantAlts $x | Where-Object { $mn.ContainsKey($_) }).Count) { $c = 'hit'; $pre = '✓ ' } elseif ($x -match '[#\d]') { $c = 'no' }; $h += "<div class=""$c"">$pre$(Esc ($x -replace '^\s*\d+\.\s*', ''))</div>" }
+        $h += '</div></div>'
+    }
     if ($r.Rows.Count) {
         $h += '<div class="gql">빌드가 원하는 옵션</div><ul>'
         foreach ($x in $r.Rows) {
@@ -4751,7 +4823,6 @@ function Render-GqDetail($r, [string]$sel) {
         $h += '</ul>'
     }
     if ($r.Notes.Count) { $h += "<div class=""gqnote"">$(Esc ($r.Notes -join ' · '))</div>" }
-    if ($r.Rest.Count -and $r.Want -and $r.Want.Rarity -ne 'UNIQUE') { $h += "<div class=""gql"">빌드에 없는 내 옵션 (바꿀 때 버려도 되는 것)</div><ul class=""rest"">$((@($r.Rest | ForEach-Object { "<li>$(Esc $_)</li>" })) -join '')</ul>" }
     if (-not $r.Mine -and -not $r.Want) { $h += '<div class="sub">이 칸은 둘 다 비어 있어요</div>' }
     $h + '</div>'
 }
@@ -4784,6 +4855,37 @@ function Render-MyChanges($meB, $wantList) {
     if (-not $n) { $o += '<div class="sub">지난번과 장비가 같아요. poe.ninja가 아직 새 장비를 못 읽었을 수 있어요. 조금 뒤 다시 업데이트해 보세요.</div>' }
     $o + '</div>'
 }
+# 전체적으로 부족한 것 (그림 창 아래)
+function Get-ModLabel([string]$s) { ((([regex]::Replace($s, '[+\-]?\d+(?:\.\d+)?%?', '')) -replace '[#~]', '' -replace '\s+', ' ').Trim() -replace '\s+(증가|감소)$', ' $1').Trim() }
+function Render-GearShort($rows, $meB, $tgB) {
+    $o = '<div class="gsum"><div class="gql2">전체적으로 부족한 것</div>'
+    # 능력치
+    $ms = $meB.Stats; $ts = $null; if ($tgB) { $ts = $tgB.Stats }; $ch = @()
+    foreach ($q in @(@('Life', '생명력'), @('EnergyShield', '에너지 보호막'), @('Armour', '방어도'), @('Evasion', '회피'), @('TotalEHP', '실질 체력'))) {
+        if (-not $ts) { break }; $tv = [double]$ts[$q[0]]; if ($tv -le 0) { continue }; $mv = [double]$ms[$q[0]]
+        $pc = [Math]::Round($mv / $tv * 100); $c = 'good'; if ($pc -lt 80) { $c = 'bad' } elseif ($pc -lt 100) { $c = 'mid' }
+        $ch += "<span class=""gch $c"">$($q[1]) <b>$('{0:N0}' -f $mv)</b> <span class=""sub"">/ 빌드 $('{0:N0}' -f $tv)</span></span>"
+    }
+    foreach ($q in @(@('FireResist', '화염'), @('ColdResist', '냉기'), @('LightningResist', '번개'))) {
+        if ($null -eq $ms[$q[0]]) { continue }; $v = [Math]::Round([double]$ms[$q[0]])
+        if ($v -lt 75) { $ch += "<span class=""gch bad"">$($q[1]) 저항 <b>$v%</b> <span class=""sub"">· 75%까지 $(75 - $v)% 부족</span></span>" }
+    }
+    if ($ch.Count) { $o += "<div class=""gchs"">$($ch -join '')</div>" }
+    # 빌드 옵션 중 없는 것 (같은 옵션끼리 묶음)
+    $grp = [ordered]@{}
+    foreach ($r in $rows) { foreach ($m in @($r.Miss)) { $k = Get-ModLabel $m; if (-not $k) { continue }; if (-not $grp.Contains($k)) { $grp[$k] = New-Object Collections.ArrayList }; if (-not $grp[$k].Contains($r)) { [void]$grp[$k].Add($r) } } }
+    $keys = @($grp.Keys | Sort-Object @{ e = { $grp[$_].Count }; Descending = $true })
+    if ($keys.Count) {
+        $o += '<div class="gql3">빌드엔 있는데 나한테 없는 옵션 <span class="sub">칸 이름을 누르면 그 칸 비교로</span></div><ul class="gmiss">'
+        foreach ($k in ($keys | Select-Object -First 12)) { $o += "<li><b>$(Esc $k)</b> <span class=""sub"">$($grp[$k].Count)곳</span> "; foreach ($r in $grp[$k]) { $o += "<a class=""gslot"" href=""javascript:gq($($r.Ix))"">$(Esc $r.Ko)</a>" }; $o += '</li>' }
+        $o += '</ul>'
+    }
+    # 있지만 낮은 것
+    $lows = @(); foreach ($r in $rows) { foreach ($x in @($r.Rows | Where-Object { $_.K -eq 'low' })) { $lows += "<li><a class=""gslot"" href=""javascript:gq($($r.Ix))"">$(Esc $r.Ko)</a> $(Esc $x.T) <span class=""sub"">→ $(Esc $x.S)</span></li>" } }
+    if ($lows.Count) { $o += "<div class=""gql3"">있지만 빌드보다 낮은 옵션</div><ul class=""gmiss"">$($lows -join '')</ul>" }
+    if (-not $ch.Count -and -not $keys.Count -and -not $lows.Count) { $o += '<div class="good">빌드보다 부족한 게 없어요</div>' }
+    $o + '</div>'
+}
 function Render-GearCompare($meB, $tgB = $null) {
     $script:ArtUsed = @{}
     if ($tgB) { $wantList = @($tgB.Items); $title = [string]$tgB.Label; $planner = $false; $link = '' }
@@ -4806,18 +4908,23 @@ function Render-GearCompare($meB, $tgB = $null) {
     if ($sl.Count) { $o += "<span class=""gqstat"">$($sl -join ' · ')</span>" }
     if ($todo.Count) { $o += '<span class="gqfirst">먼저 바꿀 곳</span>'; foreach ($x in $todo) { $o += "<a class=""mb"" href=""javascript:gq($($x.Ix))"">$(Esc $x.Ko)</a>" } }
     else { $o += '<span class="gqstat good">빌드가 원하는 옵션을 다 갖췄어요</span>' }
-    $o += '</div><div class="gqwrap">'
+    $sets = @(1); foreach ($n in 2, 3) { $pat = @{ 2 = 'Swap$'; 3 = 'Set 3$' }[$n]; if (@($rows | Where-Object { $_.Slot -match $pat -and ($_.Mine -or $_.Want) }).Count) { $sets += $n } }
+    $ws = 1; if ($script:GqWs -and $sets -contains [int]$script:GqWs) { $ws = [int]$script:GqWs }
+    $sr = @($rows | Where-Object { "$($_.Ix)" -eq $sel })[0]; if ($sr) { if ($sr.Slot -match 'Swap$') { $ws = 2 } elseif ($sr.Slot -match 'Set 3$') { $ws = 3 } elseif ($sr.Slot -like 'Weapon*') { $ws = 1 } }
+    $o += '</div>'
+    if ($sets.Count -gt 1) { $o += '<div class="wsbar">무기 세트'; foreach ($n in $sets) { $c = 'wsb'; if ($n -eq $ws) { $c += ' on' }; $o += "<a id=""wsb$n"" class=""$c"" href=""javascript:gws($n)"">$n</a>" }; $o += '<span class="sub">게임의 무기 세트 I · II · III 과 같아요. 3세트가 비어 있으면 2세트를 복사한 거예요.</span></div>' }
+    $o += "<div class=""gqwrap ws$ws"">"
     $o += "<div class=""invbox""><div class=""invh"">내 장비</div>$(Render-Inv $rows 'me' $sel)</div>"
     $o += "<div class=""invbox""><div class=""invh"">빌드 장비 <span class=""sub"">$(Esc $title)</span></div>$(Render-Inv $rows 'tg' $sel)</div>"
-    $o += '<div class="gqdbox"><div class="gqhint">◀ 칸을 누르면 여기 바로 비교가 나와요</div>'; foreach ($r in $rows) { $o += Render-GqDetail $r $sel }; $o += '</div></div>'
-    $o += '<div class="sub gqleg"><span class="lg ok"></span>빌드 옵션 다 있음 <span class="lg mid"></span>절반 이상 <span class="lg bad"></span>많이 부족 · 숫자는 맞춘 옵션 수'
+    $o += '<div class="gqdbox"><div class="gqhint">◀ 칸을 누르면 여기 바로 비교가 나와요</div>'; foreach ($r in $rows) { $o += Render-GqDetail $r $sel }; $o += '</div></div>'; $o += Render-GearShort $rows $meB $tgB
+    $o += '<div class="sub gqleg"><span class="gqlg ok"></span>빌드 옵션 다 있음 <span class="gqlg mid"></span>절반 이상 <span class="gqlg bad"></span>많이 부족 · 숫자는 맞춘 옵션 수'
     if ($planner) { $o += ' · 플래너에는 숫자가 없어서 옵션이 있다/없다만 비교해요.'; if ($link -match 'poe\.ninja') { $o += " 숫자까지 비교하려면 <a href=""$(Esc $link)"">원본 캐릭터 poe.ninja 페이지</a>에서 Path of Building 코드를 복사해 [+ 빌드 추가]로 넣으세요." } }
     else { $o += ' · ▼는 빌드보다 10% 넘게 낮은 옵션' }
     $o += '</div></div>'
     # 그림은 한 번만 넣고 칸마다 이름으로 씀
     $css = ''; foreach ($k in $script:ArtUsed.Keys) { $css += ".art-$k{background-image:url($($script:ArtUsed[$k]))}" }
     $o += "<style>$css</style>"
-    $o += "<script>function gq(i){var d=document.getElementsByTagName('div');for(var k=0;k<d.length;k++){if(d[k].id&&d[k].id.indexOf('gd-')==0){d[k].className=(d[k].id=='gd-'+i)?'gqd on':'gqd';}}var a=document.getElementsByTagName('a');for(var k=0;k<a.length;k++){var c=a[k].className;if(c.indexOf('invs')==0){c=c.replace(' sel','');if(a[k].id=='s-me-'+i||a[k].id=='s-tg-'+i)c+=' sel';a[k].className=c;}}try{go('app://gqsel/'+i)}catch(e){}}</script>"
+    $o += "<script>function gq(i){var d=document.getElementsByTagName('div');for(var k=0;k<d.length;k++){if(d[k].id&&d[k].id.indexOf('gd-')==0){d[k].className=(d[k].id=='gd-'+i)?'gqd on':'gqd';}}var a=document.getElementsByTagName('a');for(var k=0;k<a.length;k++){var c=a[k].className;if(c.indexOf('invs')==0){c=c.replace(' sel','');if(a[k].id=='s-me-'+i||a[k].id=='s-tg-'+i)c+=' sel';a[k].className=c;}}var e=document.getElementById('s-me-'+i);if(e){var m=e.className.match(/ w(\d)/);if(m)gws(m[1],1);}try{go('app://gqsel/'+i)}catch(e){}}function gws(n,q){var d=document.getElementsByTagName('div');for(var k=0;k<d.length;k++){if(d[k].className.indexOf('gqwrap')==0)d[k].className='gqwrap ws'+n;}for(var k=1;k<=3;k++){var b=document.getElementById('wsb'+k);if(b)b.className=(k==n)?'wsb on':'wsb';}if(!q){try{go('app://gqws/'+n)}catch(e){}}}</script>"
     $o
 }
 function Render-Compare {
@@ -5720,7 +5827,7 @@ $cmdTimer.Add_Tick({
     if (-not $script:PendingCmd) { return }
     $cmd = $script:PendingCmd[0]; $arg = $script:PendingCmd[1]; $script:PendingCmd = $null
         try {
-            if ($cmd -eq 'treeview') { $script:Cfg.TreeView = $arg; return }; if ($cmd -eq 'aview') { $script:AView = $arg; return }; if ($cmd -eq 'gqsel') { $script:GqSel = $arg; return }
+            if ($cmd -eq 'treeview') { $script:Cfg.TreeView = $arg; return }; if ($cmd -eq 'aview') { $script:AView = $arg; return }; if ($cmd -eq 'gqsel') { $script:GqSel = $arg; return }; if ($cmd -eq 'gqws') { $script:GqWs = $arg; return }
             if ($cmd -eq 'ask') { $script:Draft = ''; Start-Ask $arg; return }   # 화면은 JS가 이미 바꿔 둠
             if ($cmd -eq 'chat') {
                 if ($arg -eq 'new') { if (-not $script:AskProc) { $script:Chat.Clear(); $script:ChatSession = [guid]::NewGuid().ToString(); $script:ChatStarted = $false; Save-Chat } }

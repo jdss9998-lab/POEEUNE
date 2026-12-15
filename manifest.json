@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.36",
-    "date":  "2026-12-14 21:39",
+    "version":  "1.0.37",
+    "date":  "2026-12-15 21:59",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "8598d583825eda4f08c91bc9941d2e374945ff04a17f022c930c49d65fe2ce9b",
-                      "size":  531217
+                      "sha256":  "ad0f2f4b730a7505a9b76cb3ab002430727b9b02106825ddb21f71e7763dc36a",
+                      "size":  547748
                   },
                   {
                       "p":  "app/update.ps1",
@@ -57,6 +57,11 @@
                       "p":  "app/빌드자료.zip",
                       "sha256":  "8adf19c49a446414e5b26626124ba9d3af8051e4f5a6852a057a5194aea379be",
                       "size":  4004196
+                  },
+                  {
+                      "p":  "app/시세옵션가중치.json",
+                      "sha256":  "41a9f465fcebed11baae3fbd0eb0ae76adfbe7ccc87a33783e65d6ec3045a889",
+                      "size":  116651
                   },
                   {
                       "p":  "app/아틀라스그림.jpg",
@@ -90,7 +95,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "8fb137524164dfc8ed7ebd65b17cfcd188c9bfaf8480f84c241ddb9aeac56ac8",
+                      "sha256":  "b2010e2ac173919927171dadbaaef29f9d0e737980e17fc9efab96354f7ec1ed",
                       "size":  20
                   }
               ]
