@@ -3416,7 +3416,11 @@ function Get-TradeData([string]$lang) {
     foreach ($g in (Read-TradeJson $lang 'stats')['result']) {
         foreach ($e in $g['entries']) {
             $t = [string]$e['text']; if (-not $t -or $e['option']) { continue }
-            foreach ($ln in ($t -split "`n")) { $k = Get-StatKey $ln; if (-not $stats.ContainsKey($k)) { $stats[$k] = New-Object Collections.ArrayList }; [void]$stats[$k].Add(@{ Id = [string]$e['id']; Type = [string]$e['type'] }) ; break }
+            foreach ($ln in ($t -split "`n")) {
+                $k = Get-StatKey $ln; if (-not $stats.ContainsKey($k)) { $stats[$k] = New-Object Collections.ArrayList }; [void]$stats[$k].Add(@{ Id = [string]$e['id']; Type = [string]$e['type'] })
+                if ($k -match '^(.*?)\s*\((특정|Local)\)$') { $k2 = $Matches[1]; if (-not $stats.ContainsKey($k2)) { $stats[$k2] = New-Object Collections.ArrayList }; [void]$stats[$k2].Add(@{ Id = [string]$e['id']; Type = [string]$e['type']; Local = $true }) }
+                break
+            }
         }
     }
     $bases = New-Object Collections.ArrayList; $uniq = @{}
@@ -3477,7 +3481,8 @@ function Parse-ItemText([string]$text) {
             # "15% 감소"는 거래소에 "증가" 쪽으로만 있음
             $k2 = $k -replace '감소$', '증가' -replace '\breduced\b', 'increased'; if ($k2 -ne $k -and $td.Stats.ContainsKey($k2)) { $k = $k2; $neg = $true } else { $miss++; continue }
         }
-        $cands = @($td.Stats[$k])
+        $cands = @($td.Stats[$k]); $loc = ($it.Ar -gt 0 -or $it.Ev -gt 0 -or $it.Es -gt 0 -or $dm -gt 0)
+        $cands = @($cands | Where-Object { [bool]$_.Local -eq $loc }) + @($cands | Where-Object { [bool]$_.Local -ne $loc })
         $pick = $null
         foreach ($want in @($typ, 'explicit', 'implicit', 'fractured', 'desecrated', 'enchant', 'rune')) { if (-not $want) { continue }; $pick = @($cands | Where-Object { $_.Type -eq $want }) | Select-Object -First 1; if ($pick) { break } }
         if (-not $pick) { $pick = $cands[0] }
@@ -3635,7 +3640,7 @@ function Get-PricePlan($it, [int]$step) {
 }
 # 고유 아이템: 수치가 잘 나온 옵션(범위의 60% 이상)은 비슷한 수치끼리 비교
 function Get-UniquePlan($it, [int]$step) {
-    if ($step -ge 1) { return @{ Must = @(); Words = '' } }
+    if ($step -ge 1) { return @{ Must = @(); Words = ''; NoCorr = ($step -ge 2) } }
     $good = @($it.Mods | Where-Object { $null -ne $_.Roll -and $_.Roll -ge 0.6 -and $null -ne $_.Value -and $_.Value -gt 0 -and $_.Type -notin 'rune', 'enchant', 'implicit' } | Sort-Object Roll -Descending | Select-Object -First 3)
     $must = @(); $words = @()
     foreach ($m in $good) { $mn = [Math]::Floor([double]$m.Value * 0.95 * 10) / 10; $must += @{ id = $m.Id; value = @{ min = $mn } }; $words += "$($m.Text) ($mn 이상)" }
@@ -3646,7 +3651,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
     $nm = $it.Name; $bs = $it.Base
     if ($srv -eq 'intl' -and $it.Lang -eq 'ko') { $nm = Get-EnName $nm; $bs = Get-EnName $bs }
     if ($srv -eq 'kakao' -and $it.Lang -eq 'en') { $nm = Tr $nm; $bs = Tr $bs }
-    $q = [ordered]@{ status = @{ option = 'online' } }
+    $q = [ordered]@{ status = @{ option = 'available' } }
     $filters = [ordered]@{}
     $stats = @(@{ type = 'and'; filters = @() })
     switch ($it.Rarity) {
@@ -3672,7 +3677,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
             if ($it.Ilvl -and $it.Rarity -eq 'normal' -and $it.Mods.Count -eq 0) { $filters.type_filters = @{ filters = @{ ilvl = @{ min = $it.Ilvl } } } }
         }
     }
-    if ($it.Corrupted -and $it.Rarity -in 'unique', 'gem') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'true' } }
+    if ($it.Corrupted -and $it.Rarity -in 'unique', 'gem' -and -not ($plan -and $plan.NoCorr)) { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'true' } }
     elseif (-not $it.Corrupted -and $it.Rarity -in 'unique', 'rare', 'magic') { if (-not $filters.misc_filters) { $filters.misc_filters = @{ filters = [ordered]@{} } }; $filters.misc_filters.filters.corrupted = @{ option = 'false' } }
     $q.stats = $stats
     if ($filters.Count) { $q.filters = $filters }
@@ -3783,7 +3788,7 @@ function Send-TradeRequest($pc) {
     if ($pc.Kind -eq 'exchange') {
         $have = 'exalted'; if ($pc.CurId -eq 'exalted') { $have = 'divine' }
         $pc.Have = $have
-        $body = (New-Json).Serialize(@{ query = @{ status = @{ option = 'online' }; have = @($have); want = @($pc.CurId) }; sort = @{ have = 'asc' }; engine = 'new' })
+        $body = (New-Json).Serialize(@{ query = @{ status = @{ option = 'available' }; have = @($have); want = @($pc.CurId) }; sort = @{ have = 'asc' }; engine = 'new' })
         $pc.Url = "$($pc.Host)/trade2/exchange/poe2/$lg"
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
         Add-RL 'exchange'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
@@ -3831,7 +3836,8 @@ function Step-PriceCheck {
             $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
             $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
             $wide = ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and ($pc.Try -eq 0 -or ($pc.Try -eq 1 -and @($pc.Plan.Core).Count -ge 2))) -or ($pc.Item.Rarity -eq 'unique' -and $pc.Try -eq 0 -and $pc.Plan -and @($pc.Plan.Must).Count)
-            if ($ids.Count -lt 3 -and $wide) { $pc.Try++; $pc.Stage = 'wait'; return $true }
+            $uc = $pc.Item.Rarity -eq 'unique' -and $pc.Item.Corrupted -and -not $pc.Item.Unid -and $pc.Try -le 1
+            if ($ids.Count -lt 3 -and ($wide -or $uc)) { $pc.Try++; if ($uc -and -not ($pc.Plan -and @($pc.Plan.Must).Count)) { $pc.Try = 2 }; $pc.Stage = 'wait'; return $true }
             $pc.Acc = New-Object Collections.ArrayList; $pc.More = @($ids | Select-Object -Skip 10 -First 10)
             if (-not $ids.Count) { Finish-PriceCheck $pc @(); return $true }
             $take = @($ids | Select-Object -First 10)
@@ -3937,17 +3943,19 @@ function Finish-PriceCheck($pc, $prices) {
         if ($known) { $l = @($l | Sort-Object Ex); if ($l.Count -ge 5) { $md = $l[[int][Math]::Floor(($l.Count - 1) / 2)].Ex; $l = @($l | Where-Object { $_.Ex -ge $md * 0.2 }) } }
         $cm = @{}; for ($i = 0; $i -lt $l.Count; $i++) { $c = Get-CompareRows $it $l[$i]; $l[$i].Same = $c.Same; $cm[$i] = $c }
         $score = { param($i) $l[$i].Same * 100 + $(if ($it.Base -and $l[$i].Base.Contains([string]$it.Base)) { 50 } else { 0 }) + @($cm[$i].Rows | Where-Object { $_.Ok -eq 2 }).Count * 10 - $cm[$i].More.Count }
-        $mid = [int][Math]::Floor(($l.Count - 1) / 2); $res.Cur = $l[$mid].Cur; $res.Amt = $l[$mid].Amt; $res.Ex = $l[$mid].Ex
+        $mid = [int][Math]::Floor(($l.Count - 1) / 2); $pk = $mid; if ($known -and $l.Count -ge 4) { $pk = [int][Math]::Floor(($l.Count - 1) * 0.25) }; $res.Cur = $l[$pk].Cur; $res.Amt = $l[$pk].Amt; $res.Ex = $l[$pk].Ex
         $res.Min = $l[0].Amt; $res.MinCur = $l[0].Cur; $res.Prices = $l
         # 근거로 보여 줄 매물: 그 값에 올라온 것 중 내 옵션과 가장 많이 겹치는 것
-        $ri = $mid; for ($i = 0; $i -lt $l.Count; $i++) { $near = ($l[$i].Cur -eq $res.Cur -and $l[$i].Amt -eq $res.Amt) -or ($known -and $res.Ex -gt 0 -and [Math]::Abs($l[$i].Ex - $res.Ex) -le $res.Ex * 0.1); if ($near -and (& $score $i) -gt (& $score $ri)) { $ri = $i } }
+        $ri = $pk; for ($i = 0; $i -lt $l.Count; $i++) { $near = ($l[$i].Cur -eq $res.Cur -and $l[$i].Amt -eq $res.Amt) -or ($known -and $res.Ex -gt 0 -and [Math]::Abs($l[$i].Ex - $res.Ex) -le $res.Ex * 0.1); if ($near -and (& $score $i) -gt (& $score $ri)) { $ri = $i } }
         $res.Ref = $l[$ri]; $res.Cmp = $cm[$ri]
         $what = '같은 아이템'; if ($it.Rarity -in 'rare', 'magic') { $what = '핵심 옵션이 같은 매물' } elseif ($pc.Plan -and @($pc.Plan.Must).Count) { $what = '수치가 비슷한 같은 고유' }
-        $lo = $l[[int][Math]::Floor(($l.Count - 1) * 0.25)]; $hi = $l[[int][Math]::Ceiling(($l.Count - 1) * 0.75)]; $res.Lo = $lo; $res.Hi = $hi
+        $lo = $l[[int][Math]::Floor(($l.Count - 1) * 0.25)]; $hi = $l[[int][Math]::Ceiling(($l.Count - 1) * 0.75)]; $res.Lo = $l[0]; $res.Hi = $l[$mid]
         $spread = 1.0; if ($known -and $lo.Ex -gt 0) { $spread = $hi.Ex / $lo.Ex }
-        $res.Conf = '보통'; if ($res.Total -ge 8 -and $l.Count -ge 6 -and $spread -le 2.5 -and $pc.Try -eq 0) { $res.Conf = '높음' } elseif ($res.Total -lt 4 -or $l.Count -lt 3 -or $spread -gt 5 -or $pc.Try -ge 2) { $res.Conf = '낮음' }
+        $res.Conf = '보통'; if ($res.Total -ge 8 -and $l.Count -ge 6 -and $spread -le 2.5 -and $pc.Try -eq 0) { $res.Conf = '높음' } elseif ($res.Total -lt 4 -or $l.Count -lt 3 -or $spread -gt 5 -or ($pc.Try -ge 2 -and $it.Rarity -ne 'unique')) { $res.Conf = '낮음' }
         $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교한 가운데 값"
+        if ($pk -ne $mid) { $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교 · 싼 쪽 1/4 값 (이쯤이면 팔릴 만한 값)" }
         if ($res.Total -lt 5) { $res.Note = '매물이 적어서 실제와 많이 다를 수 있어요' }
+        if ($it.Rarity -eq 'unique' -and $it.Corrupted -and $pc.Try -ge 2) { $res.Note = (@('타락한 매물이 거의 없어서 타락 안 된 것까지 넣어 비교했어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
     }
     if ($res.Amt) {
         $msg = "약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"; if ($pc.Kind -eq 'exchange') { $msg = "1개당 $msg" }
@@ -4255,7 +4263,7 @@ function Get-PopupRows($pc) {
             $sub = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $sub = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and $r.Prices.Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { $q = "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))"; if ($sub) { $sub += "  ·  $q" } else { $sub = $q } }
             if ($sub) { [void]$rows.Add(@{ T = $sub; F = 'b'; C = $white; G = 1 }) }
-            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = $green; '보통' = $yel; '낮음' = $red }[[string]$r.Conf]; [void]$rows.Add(@{ T = "범위 $(Format-Amt $r.Lo.Amt) $(Get-CurText $r.Lo.Cur) ~ $(Format-Amt $r.Hi.Amt) $(Get-CurText $r.Hi.Cur)"; R = "믿을 만함: $($r.Conf)"; F = 'b'; C = $white; D = $cc; G = 2 }) }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = $green; '보통' = $yel; '낮음' = $red }[[string]$r.Conf]; [void]$rows.Add(@{ T = "매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Get-CurText $r.Lo.Cur) · 보통 $(Format-Amt $r.Hi.Amt) $(Get-CurText $r.Hi.Cur)"; R = "믿을 만함: $($r.Conf)"; F = 'b'; C = $white; D = $cc; G = 2 }) }
         }
         if ($r.Note) { [void]$rows.Add(@{ T = $r.Note; F = 'b'; C = $yel; G = 2 }) }
         if ($r.Why) { [void]$rows.Add(@{ T = "근거: $($r.Why)"; F = 's'; C = $gray; G = 5 }) }
@@ -4395,7 +4403,7 @@ function Render-Price {
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
     $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
-        '<li><b>값을 정하는 방법</b>: 아이템 옵션 중 <b>값을 올리는 핵심 옵션</b>만 골라(최대 4개) 그 옵션이 비슷한 매물을 찾고, 싼 쪽 20개의 가운데 값을 보여 줘요. 아이템 희귀도·정확도처럼 값에 영향이 적은 옵션은 빼요. 무기는 초당 피해도 맞춰요.</li><li><b>핵심 옵션 판단</b>: 실제 거래소 매물로 "이 옵션이 있으면 값이 얼마나 오르나"를 배운 표(POE2WAY 옵션 모델, 이전 버전 매물 기준)를 쓰고, 표에 없으면 기본 규칙과 옵션 등급을 봐요. 매물이 적으면 핵심 옵션 수치를 낮추고, 그래도 적으면 가장 덜 중요한 핵심 옵션을 빼고 다시 찾아요.</li><li><b>범위·믿을 만함</b>: 비교한 매물 값의 아래쪽 1/4 ~ 위쪽 1/4 값이에요. 매물이 많고 값이 고르면 높음, 적거나 들쭉날쭉하면 낮음이에요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
+        '<li><b>값을 정하는 방법</b>: 아이템 옵션 중 <b>값을 올리는 핵심 옵션</b>만 골라(최대 4개) 그 옵션이 비슷한 매물을 찾고, 싼 쪽 20개를 모아 그중 싼 쪽 1/4 값을 보여 줘요 (부르는 값은 높게 걸린 게 많아서). 즉시 구매 매물과 직접 거래 매물을 모두 봐요. 아이템 희귀도·정확도처럼 값에 영향이 적은 옵션은 빼요. 무기는 초당 피해도 맞춰요.</li><li><b>핵심 옵션 판단</b>: 실제 거래소 매물로 "이 옵션이 있으면 값이 얼마나 오르나"를 배운 표(POE2WAY 옵션 모델, 이전 버전 매물 기준)를 쓰고, 표에 없으면 기본 규칙과 옵션 등급을 봐요. 매물이 적으면 핵심 옵션 수치를 낮추고, 그래도 적으면 가장 덜 중요한 핵심 옵션을 빼고 다시 찾아요.</li><li><b>매물·믿을 만함</b>: 비교한 매물 중 가장 싼 값과 보통(가운데) 값이에요. 타락한 고유는 타락 매물이 거의 없으면 타락 안 된 것까지 넣어 비교해요. 매물이 많고 값이 고르면 높음, 적거나 들쭉날쭉하면 낮음이에요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
         '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
         '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소가 <b>10초에 5번, 1분에 15번, 5분에 30번</b>까지만 찾게 해 줘요. 넘으면 남은 시간이 나오고, 시간이 되면 자동으로 찾아요. 방금 확인한 아이템과 화폐는 횟수를 쓰지 않아요.</li><li>화폐 시세는 poe.ninja에서 30분마다 받아와요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
@@ -4429,7 +4437,7 @@ function Render-Price {
             $ln = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $ln = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and @($r.Prices).Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { if ($ln) { $ln += ' · ' }; $ln += "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))" }
             if ($ln) { $o += "<div class=""pwhy"">$(Esc $ln)</div>" }
-            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = 'good'; '보통' = 'mid'; '낮음' = 'bad' }[[string]$r.Conf]; $o += "<div class=""pwhy"">범위 $(Format-Amt $r.Lo.Amt) $(Esc (Get-CurText $r.Lo.Cur)) ~ $(Format-Amt $r.Hi.Amt) $(Esc (Get-CurText $r.Hi.Cur)) · 믿을 만함 <b class=""$cc"">$(Esc $r.Conf)</b></div>" }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = 'good'; '보통' = 'mid'; '낮음' = 'bad' }[[string]$r.Conf]; $o += "<div class=""pwhy"">매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Esc (Get-CurText $r.Lo.Cur)) · 보통 $(Format-Amt $r.Hi.Amt) $(Esc (Get-CurText $r.Hi.Cur)) · 믿을 만함 <b class=""$cc"">$(Esc $r.Conf)</b></div>" }
         }
         if ($r -and $r.Note) { $o += "<div class=""pwhy y"">$(Esc $r.Note)</div>" }
         if ($r -and $r.Why) { $o += "<div class=""sub"" style=""font-size:13px"">근거: $(Esc $r.Why)$(if ($pc.Plan -and $pc.Plan.Words) { "<br>찾은 조건: $(Esc $pc.Plan.Words)" })</div>" }
