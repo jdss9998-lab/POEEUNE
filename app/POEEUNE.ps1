@@ -3409,16 +3409,26 @@ function Read-TradeJson([string]$lang, [string]$kind) {
     }
     (New-Json).DeserializeObject([IO.File]::ReadAllText($p, [Text.Encoding]::UTF8))
 }
+function Get-TplNums([string]$s, [string]$tpl) {
+    $nx = @([regex]::Matches($s, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value })
+    if (-not $tpl) { return $nx }
+    $tk = @([regex]::Matches($tpl, '[+-]?(?:\d+(?:\.\d+)?|#)') | ForEach-Object { $_.Value })
+    if ($tk.Count -ne $nx.Count) { return $nx }
+    $o = @(); for ($q = 0; $q -lt $tk.Count; $q++) { if ($tk[$q] -match '#') { $o += $nx[$q] } }
+    if (-not $o.Count) { return $nx }; return $o
+}
+function Get-StatTpl([string]$id) { $sid = Get-StatId $id; foreach ($d in @($script:TD.Values)) { if ($d.ById -and $d.ById.ContainsKey($sid)) { return [string]$d.ById[$sid] } }; '' }
 function Get-StatKey([string]$s) { ([regex]::Replace($s.Trim(), '[+-]?(?:\d+(?:\.\d+)?|#)', '#')) -replace '\s+', ' ' }
 function Get-TradeData([string]$lang) {
     if ($script:TD.ContainsKey($lang)) { return $script:TD[$lang] }
-    $stats = @{}
+    $stats = @{}; $byId = @{}
     foreach ($g in (Read-TradeJson $lang 'stats')['result']) {
         foreach ($e in $g['entries']) {
             $t = [string]$e['text']; if (-not $t -or $e['option']) { continue }
             foreach ($ln in ($t -split "`n")) {
-                $k = Get-StatKey $ln; if (-not $stats.ContainsKey($k)) { $stats[$k] = New-Object Collections.ArrayList }; [void]$stats[$k].Add(@{ Id = [string]$e['id']; Type = [string]$e['type'] })
-                if ($k -match '^(.*?)\s*\((특정|Local)\)$') { $k2 = $Matches[1]; if (-not $stats.ContainsKey($k2)) { $stats[$k2] = New-Object Collections.ArrayList }; [void]$stats[$k2].Add(@{ Id = [string]$e['id']; Type = [string]$e['type']; Local = $true }) }
+                $k = Get-StatKey $ln; if (-not $stats.ContainsKey($k)) { $stats[$k] = New-Object Collections.ArrayList }; [void]$stats[$k].Add(@{ Id = [string]$e['id']; Type = [string]$e['type']; Tpl = $ln })
+                $sid = Get-StatId ([string]$e['id']); if (-not $byId.ContainsKey($sid)) { $byId[$sid] = $ln }
+                if ($k -match '^(.*?)\s*\((특정|Local)\)$') { $k2 = $Matches[1]; if (-not $stats.ContainsKey($k2)) { $stats[$k2] = New-Object Collections.ArrayList }; [void]$stats[$k2].Add(@{ Id = [string]$e['id']; Type = [string]$e['type']; Local = $true; Tpl = $ln }) }
                 break
             }
         }
@@ -3428,13 +3438,13 @@ function Get-TradeData([string]$lang) {
     $bases = @($bases | Select-Object -Unique | Sort-Object { -$_.Length })
     $cur = @{}; $curByText = @{}
     foreach ($g in (Read-TradeJson $lang 'static')['result']) { foreach ($e in $g['entries']) { if ($e['id'] -and $e['text']) { $cur[[string]$e['id']] = [string]$e['text']; if (-not $curByText.ContainsKey([string]$e['text'])) { $curByText[[string]$e['text']] = [string]$e['id'] } } } }
-    $d = @{ Stats = $stats; Bases = $bases; Uniq = $uniq; Cur = $cur; CurByText = $curByText }
+    $d = @{ Stats = $stats; Bases = $bases; Uniq = $uniq; Cur = $cur; CurByText = $curByText; ById = $byId }
     $script:TD[$lang] = $d
     $d
 }
 
 # ---- 아이템 글 읽기 (한국어/영어 게임 둘 다)
-$ModHeads = [ordered]@{ '고정|Implicit' = 'implicit'; '인챈트|Enchant' = 'enchant'; '룬|Rune' = 'rune'; '분열|Fractured' = 'fractured'; '훼손|Desecrated' = 'desecrated'; '제작|Crafted' = 'crafted' }
+$ModHeads = [ordered]@{ '고정|Implicit' = 'implicit'; '인챈트|Enchant' = 'enchant'; '타락|Corrupt' = 'enchant'; '룬|Rune' = 'rune'; '분열|Fractured' = 'fractured'; '훼손|Desecrated' = 'desecrated'; '제작|Crafted' = 'crafted' }
 function Parse-ItemText([string]$text) {
     if (-not $text) { return $null }
     $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
@@ -3457,7 +3467,7 @@ function Parse-ItemText([string]$text) {
         $l = $lines[$i]; if ($l -eq '--------') { $htyp = ''; $htier = 0 }; if (-not $l -or $l -eq '--------') { continue }
         # 옵션 자세히 보기로 복사한 글: { 접두어 속성 … } 줄이 따로 있고, 숫자 뒤에 (50-59) 같은 범위가 붙음
         if ($l.StartsWith('{')) { $htier = 0; if ($l -match '(등급|Tier):\s*(\d+)') { $htier = [int]$Matches[2] }; $htyp = ''; foreach ($hk in $ModHeads.Keys) { if ($l -match $hk) { $htyp = $ModHeads[$hk]; break } }; continue }
-        $roll = $null; $rgm = [regex]::Match($l, '(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)'); if ($rgm.Success) { $rlo = [double]$rgm.Groups[2].Value; $rhi = [double]$rgm.Groups[3].Value; if ($rhi -gt $rlo) { $roll = [Math]::Max(0, [Math]::Min(1, ([double]$rgm.Groups[1].Value - $rlo) / ($rhi - $rlo))) } }
+        $roll = $null; $rgm = [regex]::Match($l, '(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)'); if ($rgm.Success) { $rlo = [double]$rgm.Groups[2].Value; $rhi = [double]$rgm.Groups[3].Value; if ($rhi -lt $rlo) { $rsw = $rlo; $rlo = $rhi; $rhi = $rsw }; if ($rhi -gt $rlo) { $roll = [Math]::Max(0.0, [Math]::Min(1.0, ([double]$rgm.Groups[1].Value - $rlo) / ($rhi - $rlo))) } }
         $l = ([regex]::Replace($l, '(?<=\d)\s*\([+\-]?\d[\d\s\.,+\-–—~]*\)', '') -replace '\s+[—–]\s+[^\d]*$', '').Trim()
         if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
         if ($l -match '^(품질|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
@@ -3486,9 +3496,17 @@ function Parse-ItemText([string]$text) {
         $pick = $null
         foreach ($want in @($typ, 'explicit', 'implicit', 'fractured', 'desecrated', 'enchant', 'rune')) { if (-not $want) { continue }; $pick = @($cands | Where-Object { $_.Type -eq $want }) | Select-Object -First 1; if ($pick) { break } }
         if (-not $pick) { $pick = $cands[0] }
-        $nums = @([regex]::Matches($l, '[+-]?\d+(?:\.\d+)?') | ForEach-Object { [double]$_.Value })
+        $nums = @(Get-TplNums $l ([string]$pick.Tpl))
         $v = $null; if ($nums.Count) { $v = ($nums | Measure-Object -Average).Average; if ($neg) { $v = -$v } }
-        $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $pick.Type; Value = $v; Tier = $htier; Roll = $roll }
+        $tp = $pick.Type; if ($typ -in 'rune', 'enchant' -and $tp -ne $typ) { $tp = $typ }
+        $dup = $null; if ($nums.Count -eq 1 -and [string]$pick.Tpl -notmatch '\d') { $dup = @($mods | Where-Object { $_.Id -eq $pick.Id -and $_.Type -eq $tp -and $_.N1 }) | Select-Object -First 1 }
+        if ($dup) {
+            $dup.Value = [double]$dup.Value + [double]$v; $dup.Text = [regex]::Replace($dup.Text, '\d+(?:\.\d+)?', [string][Math]::Abs([double]$dup.Value), 1)
+            if ($null -ne $roll -and $null -ne $dup.Roll) { $dup.Roll = ([double]$dup.Roll + [double]$roll) / 2 }
+            if ($htier -gt 0 -and ($dup.Tier -eq 0 -or $htier -lt $dup.Tier)) { $dup.Tier = $htier }
+            continue
+        }
+        $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $tp; Value = $v; Tier = $htier; Roll = $roll; Local = [bool]$pick.Local; N1 = ($nums.Count -eq 1) }
     }
     $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1)
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
@@ -3613,6 +3631,12 @@ function Get-PricePlan($it, [int]$step) {
     $cat = Get-PriceCat $it
     $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant', 'implicit' }); if (-not $use.Count) { $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' }) }
     $dpsItem = Test-DpsItem $it; if ($dpsItem) { $use = @($use | Where-Object { -not (Test-DpsMod $_.Text) }) }
+    $defMods = @(); if ($cat -match '^armour\.' -and ($it.Ar -gt 0 -or $it.Ev -gt 0 -or $it.Es -gt 0)) { $defMods = @($use | Where-Object { $_.Local -and $_.Text -match '방어도|회피|에너지 보호막|Armour|Evasion|Energy Shield' }) }
+    $def = [ordered]@{}; $defW = @()
+    if ($defMods.Count) {
+        $use = @($use | Where-Object { $defMods -notcontains $_ }); $k = $(if ($step -ge 1) { 0.8 } else { 0.9 })
+        foreach ($dd in @(@('ar', $it.Ar, '방어도'), @('ev', $it.Ev, '회피'), @('es', $it.Es, '에너지 보호막'))) { if ($dd[1] -gt 0) { $mn = [int][Math]::Floor($dd[1] * $k); $def[$dd[0]] = @{ min = $mn }; $defW += "$($dd[2]) $mn 이상" } }
+    }
     $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) })
     # I = 이 옵션이 값을 얼마나 올릴 수 있나(중요도), S = 내 수치가 보통 매물보다 좋은가
     $sc = @{}; $im = @{}; foreach ($m in $use) { $g = Get-ModScore $cat $m; $sc[$m.Text] = $g.S; $im[$m.Text] = $g.I }
@@ -3623,27 +3647,28 @@ function Get-PricePlan($it, [int]$step) {
     $must = @(); $words = @()
     foreach ($m in $core) {
         $f = @{ id = $m.Id }
-        if ($null -ne $m.Value -and $m.Value -gt 0) {
-            $mn = [double]$m.Value
+        if ($null -ne $m.Value -and $m.Value -ne 0) {
+            $ng = $m.Value -lt 0; $mn = [Math]::Abs([double]$m.Value)
             if ($mn -le 5) { if ($step -ge 1 -and $mn -gt 1 -and $m.Text -notmatch '스킬 레벨|Level of all') { $mn = $mn - 1 } }
             else { $mn = [Math]::Floor($mn * $(if ($step -ge 1) { 0.8 } else { 0.9 }) * 10) / 10 }
-            $f.value = @{ min = $mn }; $mt = $m.Text -replace '\s*\([^)]*\)', ''; $words += "$mt ($mn 이상)"
+            if ($ng) { $f.value = @{ max = -$mn } } else { $f.value = @{ min = $mn } }; $mt = $m.Text -replace '\s*\([^)]*\)', ''; $words += "$mt ($mn 이상)"
         } else { $words += $m.Text }
         $must += $f
     }
     $dps = 0.0
     if ($dpsItem) { $dps = [Math]::Floor($it.Dps * $(if ($step -ge 1) { 0.85 } else { 0.9 })); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+    if ($defW.Count) { $words = @($defW) + $words }
     $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
     $left = @($use | Where-Object { $core -notcontains $_ -and $_ -ne $drop }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
     if ($drop) { $wtxt += " · 매물이 적어 '$($drop.Text)'도 빼고 찾음" }
-    @{ Cat = $cat; Must = $must; Rest = @(); Need = 0; Dps = $dps; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
+    @{ Cat = $cat; Must = $must; Rest = @(); Need = 0; Dps = $dps; Def = $def; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
 }
 # 고유 아이템: 수치가 잘 나온 옵션(범위의 60% 이상)은 비슷한 수치끼리 비교
 function Get-UniquePlan($it, [int]$step) {
     if ($step -ge 1) { return @{ Must = @(); Words = ''; NoCorr = ($step -ge 2) } }
-    $good = @($it.Mods | Where-Object { $null -ne $_.Roll -and $_.Roll -ge 0.6 -and $null -ne $_.Value -and $_.Value -gt 0 -and $_.Type -notin 'rune', 'enchant', 'implicit' } | Sort-Object Roll -Descending | Select-Object -First 3)
+    $good = @($it.Mods | Where-Object { $null -ne $_.Roll -and $_.Roll -ge 0.6 -and $null -ne $_.Value -and $_.Value -ne 0 -and $_.Type -notin 'rune', 'enchant', 'implicit' } | Sort-Object Roll -Descending | Select-Object -First 3)
     $must = @(); $words = @()
-    foreach ($m in $good) { $mn = [Math]::Floor([double]$m.Value * 0.95 * 10) / 10; $must += @{ id = $m.Id; value = @{ min = $mn } }; $words += "$($m.Text) ($mn 이상)" }
+    foreach ($m in $good) { $mn = [Math]::Floor([Math]::Abs([double]$m.Value) * 0.95 * 10) / 10; if ($m.Value -lt 0) { $must += @{ id = $m.Id; value = @{ max = -$mn } } } else { $must += @{ id = $m.Id; value = @{ min = $mn } } }; $words += "$($m.Text) ($mn 이상)" }
     $w = ''; if ($words.Count) { $w = '수치가 잘 나온 옵션: ' + ($words -join ' · ') }
     @{ Must = $must; Words = $w }
 }
@@ -3670,6 +3695,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
                 $stats = @(@{ type = 'and'; filters = @($plan.Must) })
                 if ($plan.Need -gt 0) { $stats += @{ type = 'count'; value = @{ min = $plan.Need }; filters = @($plan.Rest) } }
                 if ($plan.Dps) { $filters.equipment_filters = @{ filters = @{ dps = @{ min = $plan.Dps } } } }
+                if ($plan.Def -and $plan.Def.Count) { if (-not $filters.equipment_filters) { $filters.equipment_filters = @{ filters = @{} } }; foreach ($dk in @($plan.Def.Keys)) { $filters.equipment_filters.filters[$dk] = $plan.Def[$dk] } }
             }
         }
         default {
@@ -3875,7 +3901,12 @@ function Read-Listing($r) {
             if (-not $m) { continue }
             if ($m -is [string]) { continue }
             $id = Get-StatId ([string]$m['hash']); $tx = (Clear-TradeText ([string]$m['description'])) -replace '\s*\n\s*', ' '
-            if ($id -and -not $mods.Contains($id)) { $mods[$id] = [pscustomobject]@{ Text = $tx; Val = (Get-ModNum $tx) } }
+            if ($id -and -not $mods.Contains($id)) {
+                $tp = Get-StatTpl $id; $vs = @(Get-TplNums $tx $tp); $vl = $null; if ($vs.Count) { $vl = ($vs | Measure-Object -Average).Average }
+                if ($null -ne $vl -and $tx -match '감소|reduced|fewer|less' -and $tp -notmatch '감소|reduced|fewer|less') { $vl = -$vl }
+                $sh = ''; if ($tp -match '\d' -and $vs.Count) { $sh = ($vs | ForEach-Object { [string]$_ }) -join '~'; if ($tx -match '%') { $sh += '%' } }
+                $mods[$id] = [pscustomobject]@{ Text = $tx; Val = $vl; Short = $sh }
+            }
         }
     }
     $x = $i['extended']; $num = { param($n) $v = 0.0; try { if ($x -and $null -ne $x[$n]) { $v = [double]$x[$n] } } catch {}; $v }
@@ -3894,8 +3925,9 @@ function Get-CompareRows($it, $x) {
     foreach ($m in @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' -and -not ($dw -and (Test-DpsMod $_.Text)) })) {
         $id = Get-StatId $m.Id; if ($mine.ContainsKey($id)) { continue }; $mine[$id] = 1
         if ($x.Mods.Contains($id)) {
-            $o = $x.Mods[$id]; $ok = 2; if ($null -ne $m.Value -and $m.Value -gt 0 -and $null -ne $o.Val -and $o.Val -lt $m.Value * 0.85) { $ok = 1 }
-            $rows += [pscustomobject]@{ Mine = $m.Text; His = (Get-ModShort $o.Text); Ok = $ok; Stat = $true }
+            $o = $x.Mods[$id]; $ok = 2
+            if ($null -ne $m.Value -and $m.Value -ne 0 -and $null -ne $o.Val) { $mv = [double]$m.Value; $ov = [double]$o.Val; if ($mv -lt 0) { $mv = -$mv; $ov = -$ov }; if ($ov -lt $mv * 0.85) { $ok = 1 } }
+            $rows += [pscustomobject]@{ Mine = $m.Text; His = $(if ($o.Short) { $o.Short } else { Get-ModShort $o.Text }); Ok = $ok; Stat = $true }
         } else { $rows += [pscustomobject]@{ Mine = $m.Text; His = '없음'; Ok = 0; Stat = $true } }
     }
     $more = @($x.Mods.Keys | Where-Object { -not $mine.ContainsKey($_) } | ForEach-Object { $x.Mods[$_].Text } | Where-Object { -not ($dw -and (Test-DpsMod $_)) })
@@ -3945,6 +3977,7 @@ function Finish-PriceCheck($pc, $prices) {
         $score = { param($i) $l[$i].Same * 100 + $(if ($it.Base -and $l[$i].Base.Contains([string]$it.Base)) { 50 } else { 0 }) + @($cm[$i].Rows | Where-Object { $_.Ok -eq 2 }).Count * 10 - $cm[$i].More.Count }
         $mid = [int][Math]::Floor(($l.Count - 1) / 2); $pk = $mid; if ($known -and $l.Count -ge 4) { $pk = [int][Math]::Floor(($l.Count - 1) * 0.25) }; $res.Cur = $l[$pk].Cur; $res.Amt = $l[$pk].Amt; $res.Ex = $l[$pk].Ex
         $res.Min = $l[0].Amt; $res.MinCur = $l[0].Cur; $res.Prices = $l
+        if ($known -and $res.Ex -gt 0) { $cc = @($l | Group-Object Cur | Sort-Object Count -Descending)[0].Name; $cv = Get-ExValue $cc; if ($cc -ne $res.Cur -and $cv -gt 0 -and $res.Ex / $cv -ge 1) { $res.Amt = [Math]::Round($res.Ex / $cv, 1); $res.Cur = $cc } }
         # 근거로 보여 줄 매물: 그 값에 올라온 것 중 내 옵션과 가장 많이 겹치는 것
         $ri = $pk; for ($i = 0; $i -lt $l.Count; $i++) { $near = ($l[$i].Cur -eq $res.Cur -and $l[$i].Amt -eq $res.Amt) -or ($known -and $res.Ex -gt 0 -and [Math]::Abs($l[$i].Ex - $res.Ex) -le $res.Ex * 0.1); if ($near -and (& $score $i) -gt (& $score $ri)) { $ri = $i } }
         $res.Ref = $l[$ri]; $res.Cmp = $cm[$ri]
