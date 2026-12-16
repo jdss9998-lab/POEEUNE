@@ -1,4 +1,4 @@
-﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.39)
+﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.40)
 
 [받기]
 https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Download ZIP]

@@ -117,7 +117,10 @@ function Test-MyChar([string]$n) {
     if ($script:Cfg.MyChars -contains $n -or $script:GameCfgChars -contains $n) { return $true }
     if ($script:Others.ContainsKey($n)) { return $false }
     $c = $null; if ($script:Chars.ContainsKey($n)) { $c = $script:Chars[$n] }
-    [bool]($c -and ($c.Created -or $c.Gain -or $c.Ups -ge 3))
+    if (-not $c) { return $false }
+    if ($c.Created -or $c.Gain) { return $true }
+    $strong = $script:GameCfgChars.Count -gt 0; if (-not $strong) { foreach ($o in $script:Chars.Values) { if ($o.Created -or $o.Gain) { $strong = $true; break } } }
+    [bool](-not $strong -and $c.Ups -ge 3)
 }
 function Add-MyChar([string]$n) {
     if ($n -and $script:Cfg.MyChars -notcontains $n) { $script:Cfg.MyChars = @($script:Cfg.MyChars) + $n }
@@ -226,6 +229,8 @@ function Sync-Char {
     if ($c) { $script:Char = @{ Name = $c.Name; Class = $c.Class; Level = $c.Level } } else { $script:Char = @{ Name = ''; Class = ''; Level = 0 } }
 }
 # 캐릭터를 바꾸면 그 캐릭터의 빌드/보상 체크로 갈아 끼움
+function Set-TypedChar([string]$nm, [int]$lv) { $script:Cfg.TypedChars = @(@($script:Cfg.TypedChars) | Where-Object { $_ -and ([string]$_).Split('|')[0] -ne $nm }) + "$nm|$lv" }
+function Read-CharInput([string]$q, [string]$def) { [Microsoft.VisualBasic.Interaction]::InputBox($q, 'POEEUNE · 내 캐릭터', $def) }
 function Switch-Char([string]$name) {
     if (-not $name -or $name -eq $script:Cfg.Char) { return }
     $old = $script:Cfg.Char
@@ -243,7 +248,7 @@ function Note-Char([string]$name, [string]$cls, [int]$lv, [datetime]$t, [bool]$c
     $c = $null; if ($script:Chars.ContainsKey($name)) { $c = $script:Chars[$name] }
     if (-not $c) { $c = @{ Name = $name; Class = $cls; Level = $lv; Seen = $t; Ups = 0; Created = $false; Gain = $false }; $script:Chars[$name] = $c }
     if ($t -ge $c.Seen) { $c.Class = $cls; $c.Level = $lv; $c.Seen = $t }
-    if ($count) { $c.Ups++; if ($lv -eq 2) { $c.Created = $true } }
+    if ($count) { $c.Ups++; if ($lv -eq 2) { $c.Created = $true }; if (@($script:Cfg.TypedChars) | Where-Object { $_ -and ([string]$_).Split('|')[0] -eq $name }) { Set-TypedChar $name $c.Level } }
 }
 function Note-Gain([string]$name) { if ($script:Chars.ContainsKey($name)) { $script:Chars[$name].Gain = $true } else { $script:Chars[$name] = @{ Name = $name; Class = ''; Level = 0; Seen = [datetime]::MinValue; Ups = 0; Created = $false; Gain = $true } } }
 $reJoinKo = '\] : (.+?) 님이 지역(?:에 들어왔습니다|에서 나갔습니다)'
@@ -455,13 +460,14 @@ function Initialize-Log {
     $lines = [P2Log]::Scan($script:Cfg.LogPath, $start, ($start -gt 0)); $logEnd = [P2Log]::End
     foreach ($l in $lines) { [void](Process-Line $l) }
     # 마지막 레벨업 기록이 없으면 더 앞에서 찾기
+    foreach ($tc in @($script:Cfg.TypedChars)) { if (-not $tc) { continue }; $tp = ([string]$tc).Split('|'); $tl = 1; [void][int]::TryParse($tp[-1], [ref]$tl); if ($tp[0] -and -not $script:Chars.ContainsKey($tp[0])) { Note-Char $tp[0] '' $tl ([datetime]::Now.AddDays(-1)) $false } }
     # 고른 캐릭터가 없으면 마지막으로 레벨업한 캐릭터
     if (-not $script:Cfg.Char -or -not $script:Chars.ContainsKey($script:Cfg.Char)) {
         $pool = @($script:Chars.Values | Where-Object { $_.Level -and (Test-MyChar $_.Name) }); if (-not $pool.Count) { $pool = @($script:Chars.Values | Where-Object { $_.Level }) }
         $last = @($pool | Sort-Object { $_.Seen } | Select-Object -Last 1)
         if ($last.Count) { $script:Cfg.Char = $last[0].Name }
     }
-    if ($script:Cfg.Char -and -not (Test-MyChar $script:Cfg.Char)) { Add-MyChar $script:Cfg.Char }
+    if ($script:Cfg.Char -and -not (Test-MyChar $script:Cfg.Char) -and -not @($script:Chars.Values | Where-Object { $_.Level -and $_.Name -ne $script:Cfg.Char -and (Test-MyChar $_.Name) }).Count) { Add-MyChar $script:Cfg.Char }
     Sync-Char
     $script:LogPos = $logEnd; [void](Resolve-Gains)
     $script:Live = $true
@@ -1769,18 +1775,19 @@ function Get-VisitDurations([int]$from) {
 
 function Render-Top {
     $lv = Get-CurLevel
-    $who = '캐릭터 감지 전 · 게임에서 레벨이 오르면 표시돼요'
+    $who = '캐릭터 감지 전 · 게임에서 레벨이 오르면 표시돼요 · <a href="javascript:go(''app://char/__type'')">이름 직접 적기</a>'
     if ($script:Char.Name) { $who = "$(Esc $script:Char.Name) · $(Esc $script:Char.Class)" }
     if ($script:Chars.Count -ge 1) {
         $all = @($script:Chars.Values | Where-Object { $_.Level } | Sort-Object { $_.Seen } -Descending)
         $mine = @($all | Where-Object { (Test-MyChar $_.Name) -or $_.Name -eq $script:Cfg.Char })
         $others = @(); if ($script:Cfg.ShowOthers) { $others = @($all | Where-Object { -not ((Test-MyChar $_.Name) -or $_.Name -eq $script:Cfg.Char) } | Select-Object -First 20) }
-        $opt = { param($c) $sel = ''; if ($c.Name -eq $script:Cfg.Char) { $sel = ' selected' }; "<option value=""$(Esc $c.Name)""$sel>$(Esc $c.Name) · $(Esc $c.Class) · Lv $($c.Level) · $($c.Seen.Month)/$($c.Seen.Day)</option>" }
+        $opt = { param($c) $sel = ''; if ($c.Name -eq $script:Cfg.Char) { $sel = ' selected' }; "<option value=""$(Esc $c.Name)""$sel>$(Esc $c.Name)$(if ($c.Class) { ' · ' + (Esc $c.Class) }) · Lv $($c.Level) · $($c.Seen.Month)/$($c.Seen.Day)</option>" }
         $opts = '<optgroup label="내 캐릭터">' + (($mine | ForEach-Object { & $opt $_ }) -join '') + '</optgroup>'
         if ($others.Count) { $opts += '<optgroup label="다른 사람 (파티원 등) · 고르면 내 캐릭터로 추가">' + (($others | ForEach-Object { & $opt $_ }) -join '') + '</optgroup>' }
         $tools = ''
         if ($script:Cfg.ShowOthers) { $tools += '<option value="__others">다른 사람 이름 숨기기</option>' } else { $tools += '<option value="__others">내 캐릭터가 목록에 없으면 → 다른 이름도 보기</option>' }
-        if ($mine.Count -gt 1) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 (목록에서 빼기)</option>' }
+        if ($mine.Count -gt 1) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 (목록에서 빼기)</option>' } elseif ($script:Cfg.Char) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 → 다른 이름에서 내 캐릭터 고르기</option>' }
+        $tools += '<option value="__type">내 캐릭터가 목록에 없으면 → 이름 직접 적기</option>'
         $opts += "<optgroup label=""설정"">$tools</optgroup>"
         $who = "<select class=""chsel"" title=""캐릭터 바꾸기 · 내 캐릭터가 레벨업하면 자동으로 그 캐릭터로 바뀌어요"" onchange=""go('app://char/'+encodeURIComponent(this.value))"">$opts</select>"
     }
@@ -5897,14 +5904,25 @@ $cmdTimer.Add_Tick({
                 }
                 'char'   {
                     if ($arg -eq '__others') { $script:Cfg.ShowOthers = -not $script:Cfg.ShowOthers }
+                    elseif ($arg -eq '__type') {
+                        Add-Type -AssemblyName Microsoft.VisualBasic
+                        $nm = ([string](Read-CharInput '게임 캐릭터 이름을 그대로 적어 주세요.' '')).Trim()
+                        if ($nm) {
+                            $lv = 0; $lvs = ''; if (-not $script:Chars.ContainsKey($nm) -or -not $script:Chars[$nm].Level) { $lvs = [string](Read-CharInput "$nm 캐릭터의 지금 레벨을 적어 주세요. (모르면 비워 두세요. 레벨이 오르면 자동으로 맞춰져요)" '') }
+                            [void][int]::TryParse($lvs.Trim(), [ref]$lv); if ($lv -lt 1 -or $lv -gt 100) { $lv = 1 }
+                            Set-TypedChar $nm $lv
+                            if (-not $script:Chars.ContainsKey($nm)) { Note-Char $nm '' $lv (Get-Date) $false } elseif (-not $script:Chars[$nm].Level) { $script:Chars[$nm].Level = $lv; $script:Chars[$nm].Seen = Get-Date }
+                            $script:Cfg.NotMine = @($script:Cfg.NotMine | Where-Object { $_ -ne $nm })
+                            if ($nm -eq $script:Cfg.Char) { Add-MyChar $nm; Sync-Char } else { Switch-Char $nm }
+                            $script:Cfg.ShowOthers = $false
+                        }
+                    }
                     elseif ($arg -eq '__forget') {
                         $gone = $script:Cfg.Char
                         $next = @($script:Chars.Values | Where-Object { $_.Level -and $_.Name -ne $gone -and (Test-MyChar $_.Name) } | Sort-Object { $_.Seen } | Select-Object -Last 1)
-                        if ($next.Count) {
-                            Switch-Char $next[0].Name
-                            $script:Cfg.MyChars = @($script:Cfg.MyChars | Where-Object { $_ -ne $gone }); $script:Cfg.NotMine = @($script:Cfg.NotMine) + $gone
-                            [void]$script:Cfg.PerChar.Remove($gone)
-                        }
+                        $script:Cfg.MyChars = @($script:Cfg.MyChars | Where-Object { $_ -ne $gone }); $script:Cfg.NotMine = @($script:Cfg.NotMine) + $gone
+                        [void]$script:Cfg.PerChar.Remove($gone)
+                        if ($next.Count) { Switch-Char $next[0].Name } else { $script:Cfg.ShowOthers = $true }
                     } else { Switch-Char $arg; $script:Cfg.ShowOthers = $false }
                     $script:Scroll = @{}
                 }
