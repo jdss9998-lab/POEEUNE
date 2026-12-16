@@ -212,6 +212,14 @@ function Find-GameLog {
     if ($best) { $best.FullName } else { $null }
 }
 if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { $script:Cfg.LogPath = Find-GameLog }
+function Test-StaleLog {
+    if (-not @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'PathOfExile*' }).Count) { return }
+    $cur = $null; try { $cur = Get-Item -LiteralPath $script:Cfg.LogPath -ErrorAction Stop } catch {}
+    if ($cur -and ((Get-Date) - $cur.LastWriteTime).TotalMinutes -lt 3) { return }
+    $lp = Find-GameLog; if (-not $lp -or $lp -eq $script:Cfg.LogPath) { return }
+    $nw = Get-Item -LiteralPath $lp; if ($cur -and $nw.LastWriteTime -le $cur.LastWriteTime) { return }
+    $script:Cfg.LogPath = $lp; Save-Cfg; Initialize-Log; Update-View
+}
 $script:LogSearchAt = Get-Date
 
 $script:LogPos = 0L; $script:Leftover = ''
@@ -1693,7 +1701,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .rep .sk{padding:8px 0;border-bottom:1px solid #322b23}.rep .sk .an{font-weight:700}.rep .sk .an.miss{color:#f87171}
 .rep .sk .an .main{font-size:11px;background:#b06a22;color:#fff;border-radius:4px;padding:1px 6px;margin-left:6px}
 .rep .note{background:none;padding:0;margin:6px 0 0;color:#968a78;font-size:12.5px}
-.chsel{background:#1b1814;color:#d9cfbf;border:1px solid #40372d;border-radius:6px;padding:2px 4px;font-family:"Malgun Gothic";font-size:13px;max-width:340px;margin-top:2px}
+.chtype{display:inline-block;margin-top:4px;font-size:12px;color:#e0b870;border:1px solid #6a5634;border-radius:5px;padding:1px 7px;text-decoration:none}.chtype:hover{background:#2a2218}.chsel{background:#1b1814;color:#d9cfbf;border:1px solid #40372d;border-radius:6px;padding:2px 4px;font-family:"Malgun Gothic";font-size:13px;max-width:340px;margin-top:2px}
 body.chaton #main{right:440px}
 .btn.ask{background:#45311a;border-color:#b06a22;color:#fff;font-weight:bold}
 .btn.ask.on{background:#b06a22}
@@ -1789,7 +1797,9 @@ function Render-Top {
         if ($mine.Count -gt 1) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 (목록에서 빼기)</option>' } elseif ($script:Cfg.Char) { $tools += '<option value="__forget">지금 캐릭터는 내 캐릭터가 아님 → 다른 이름에서 내 캐릭터 고르기</option>' }
         $tools += '<option value="__type">내 캐릭터가 목록에 없으면 → 이름 직접 적기</option>'
         $opts += "<optgroup label=""설정"">$tools</optgroup>"
-        $who = "<select class=""chsel"" title=""캐릭터 바꾸기 · 내 캐릭터가 레벨업하면 자동으로 그 캐릭터로 바뀌어요"" onchange=""go('app://char/'+encodeURIComponent(this.value))"">$opts</select>"
+        $who = "<select class=""chsel"" title=""캐릭터 바꾸기 · 내 캐릭터가 레벨업하면 자동으로 그 캐릭터로 바뀌어요"" onchange=""go('app://char/'+encodeURIComponent(this.value))"">$opts</select><br><a class=""chtype"" href=""javascript:go('app://char/__type')"" title=""게임 기록에 레벨업이 없으면 캐릭터 이름을 몰라요. 이름과 레벨을 적으면 그 캐릭터로 바뀌어요"">내 캐릭터가 안 보이면 → 이름 직접 적기</a>"
+        $lf = $null; try { $lf = Get-Item -LiteralPath $script:Cfg.LogPath -ErrorAction Stop } catch {}
+        if ($lf) { $ago = Format-Ago $lf.LastWriteTime; $who += " <a class=""chtype"" href=""javascript:go('app://logpick')"" title=""지금 읽는 게임 기록: $(Esc $lf.FullName) · 지역이나 레벨이 안 바뀌면 게임 설치 폴더 logs 안의 KakaoClient.txt(카카오) 또는 Client.txt를 골라 주세요"">게임 기록 파일 바꾸기 (마지막 기록 $(Esc $ago))</a>" }
     }
     $lvTxt = '–'; if ($lv) { $lvTxt = "Lv $lv" }
     $manual = ''; if ($script:ManualLevel -gt 0) { $manual = ' <span class="mid" style="font-size:13px">미리보기</span>' }
@@ -6028,6 +6038,7 @@ $timer.Interval = 1000
 $timer.Add_Tick({
     try {
         if (-not $script:Cfg.LogPath -and ((Get-Date) - $script:LogSearchAt).TotalSeconds -ge 5) { $script:LogSearchAt = Get-Date; $lp = Find-GameLog; if ($lp) { $script:Cfg.LogPath = $lp; Save-Cfg; Initialize-Log; Update-View } }
+        elseif ($script:Cfg.LogPath -and -not $Test -and ((Get-Date) - $script:LogSearchAt).TotalSeconds -ge 60) { $script:LogSearchAt = Get-Date; try { Test-StaleLog } catch {} }
         Check-Update
         $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
         $changed = Poll-Log
