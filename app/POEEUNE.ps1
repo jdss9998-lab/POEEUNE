@@ -202,6 +202,9 @@ function Find-GameLog {
     try { foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'PathOfExile*' })) { try { if ($p.Path) { [void]$dirs.Add((Split-Path -Parent $p.Path)) } } catch {} } } catch {}
     $rel = @('Daum Games\Path of Exile2', 'Kakao Games\Path of Exile2', 'Games\Path of Exile2', 'Daum Games\Path of Exile 2', 'Kakao Games\Path of Exile 2', 'Program Files (x86)\Grinding Gear Games\Path of Exile 2', 'Program Files\Grinding Gear Games\Path of Exile 2', 'Grinding Gear Games\Path of Exile 2', 'Program Files (x86)\Steam\steamapps\common\Path of Exile 2', 'SteamLibrary\steamapps\common\Path of Exile 2', 'Steam\steamapps\common\Path of Exile 2', 'Games\Path of Exile 2')
     foreach ($d in @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })) { foreach ($r in $rel) { [void]$dirs.Add((Join-Path $d.RootDirectory.FullName $r)) } }
+    foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+        try { foreach ($e in @(Get-ItemProperty $k -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match 'Path of Exile ?2|패스 오브 엑자일 ?2' })) { $il = ([string]$e.InstallLocation).Trim().Trim('"'); if ($il) { [void]$dirs.Add($il) } } } catch {}
+    }
     $best = $null
     foreach ($dir in $dirs) {
         foreach ($n in 'KakaoClient.txt', 'Client.txt') {
@@ -6019,7 +6022,10 @@ $cmdTimer.Add_Tick({
                 'openfolder' { Start-Process explorer.exe $TargetsDir }
                 'logpick' {
                     $dlg = New-Object Windows.Forms.OpenFileDialog
-                    $dlg.Filter = '게임 로그 (*.txt)|*.txt'; $dlg.Title = 'POE2 logs 폴더의 KakaoClient.txt 또는 Client.txt'
+                    $dlg.Filter = '게임 기록 (KakaoClient.txt, Client.txt)|KakaoClient.txt;Client.txt|모든 txt|*.txt'; $dlg.Title = '게임 설치 폴더 → logs 폴더 안의 KakaoClient.txt(카카오) 또는 Client.txt(스팀·공식)를 고르세요'
+                    $gl = $null; try { $gl = Find-GameLog } catch {}
+                    if (-not $gl -and $script:Cfg.LogPath) { $gl = $script:Cfg.LogPath }
+                    if ($gl -and (Test-Path -LiteralPath (Split-Path -Parent $gl))) { $dlg.InitialDirectory = Split-Path -Parent $gl; $dlg.FileName = Split-Path -Leaf $gl }
                     if ($dlg.ShowDialog() -eq 'OK') { $script:Cfg.LogPath = $dlg.FileName; Initialize-Log }
                 }
             }
