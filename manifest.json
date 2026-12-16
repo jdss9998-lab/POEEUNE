@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.42",
-    "date":  "2026-12-16 21:57",
+    "version":  "1.0.43",
+    "date":  "2026-12-17 00:51",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "d327ae8df6df3a0a945319ebe9e296e5ff7f35d44fc28423fcf81fba5b5702b4",
-                      "size":  558460
+                      "sha256":  "420068f93b8dc009773aababbc7f3bab60c62be1232290bbb7ac595683771340",
+                      "size":  580961
                   },
                   {
                       "p":  "app/update.ps1",
@@ -95,7 +95,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "06bc16f303f495e5bbe79759c6ff0bdeb47de0e1b341854b055f947f907867b1",
+                      "sha256":  "0962cf5a0f6d8ccd533aa2ab6ad7c6df8452eb2d59450c558356f74e205e8e4d",
                       "size":  20
                   }
               ]
