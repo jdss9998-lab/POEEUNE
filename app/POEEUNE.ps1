@@ -1670,7 +1670,7 @@ select{background:#100e0c;color:#efe7da;border:1px solid #40372d;border-radius:6
 .pbadge{font-size:11px;background:#12301f;color:#9be3b5;border-radius:8px;padding:1px 7px;margin-left:4px}
 .cmpv{max-width:1500px;margin:0 auto}
 .cmprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
-.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.gqgrid{display:flex;flex-wrap:wrap;margin:6px -6px 0}.gq{width:31.6%;margin:6px;box-sizing:border-box;vertical-align:top;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:10px 12px;font-size:13px}.gq.good{border-color:#2f6b3f}.gq.mid{border-color:#8a6a2a}.gq.bad{border-color:#9a3a2a}.gqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gqh b{font-size:15px;color:#f0c27e}.gqb{padding:1px 9px;border-radius:10px;background:#2a241d;font-weight:700}.gq.good .gqb{background:#1f4a2c;color:#9fe0b0}.gq.mid .gqb{background:#4a3a1a;color:#ffd27a}.gq.bad .gqb{background:#4a1f1a;color:#ff9b8a}.gqn{font-weight:700;font-size:14px}.gqn.r-UNIQUE{color:#d9893b}.gqn.r-RARE{color:#e8d36a}.gqn.r-MAGIC{color:#8aa8ff}.gqs{color:#9a8f80;font-size:12px;margin-bottom:4px}.gql{color:#9a8f80;font-size:12px;margin:8px 0 2px}.gq ul{margin:0;padding:0;list-style:none}.gq li{padding:2px 0}.gq li.ok{color:#9fe0b0}.gq li.no{color:#ff9b8a}.gq ul.rest li{color:#857b6c;font-size:12px}.gqnote{color:#c8b48a;font-size:12px;margin-top:6px}.gqstat{margin-top:8px}.gqstat b.good,.gqstat.good{color:#9fe0b0}.gqstat b.bad{color:#ff9b8a}.gqtodo{margin:4px 0 0 18px;padding:0}.gqtodo li{padding:2px 0}.gqtop{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px}.gqtop .gqstat{margin:0 18px 0 0}.gqfirst{color:#ffd27a;margin-right:6px}.gqwrap{display:flex;flex-wrap:wrap;align-items:flex-start;margin-top:10px}.invbox{margin:0 14px 10px 0}.invh{color:#f0c27e;font-weight:700;margin:0 0 6px 2px}.inv{position:relative;width:447px;height:297px;border:1px solid #3a3229;border-radius:8px;background:#17130f;background-image:radial-gradient(ellipse at center,#2a231b 0%,#120f0c 75%)}.invs{position:absolute;display:block;background:#0b0907;border:2px solid #3a3229;border-radius:3px;box-sizing:border-box;text-decoration:none;cursor:pointer}.invs:hover{border-color:#8a7a60}.invs.ok{border-color:#3f9a55}.invs.mid{border-color:#c08a2a}.invs.bad{border-color:#c0402a}.invs.tg{border-color:#4a3f30}.invs.uq{border-color:#a8652a}.invs.sel{box-shadow:0 0 0 3px #f0c27e}.inva{position:absolute;left:4px;top:4px;right:4px;bottom:4px;background-repeat:no-repeat;background-position:center center;background-size:contain}.invs.ghost .inva{opacity:.22}.invb{position:absolute;right:2px;bottom:2px;font-size:11px;font-weight:700;padding:0 4px;border-radius:6px;background:rgba(0,0,0,.8);color:#fff}.invs.ok .invb{color:#9fe0b0}.invs.mid .invb{color:#ffd27a}.invs.bad .invb{color:#ff9b8a}.invt{position:absolute;left:3px;right:3px;top:35%;font-size:11px;color:#c8b48a;text-align:center}.gqdbox{width:440px}.gqcols{display:flex;margin:6px 0 8px;border:1px solid #3a3229;border-radius:6px;background:#15110d}.gqc{width:50%;padding:6px 8px;font-size:12px;line-height:1.5}.gqc+.gqc{border-left:1px solid #3a3229}.gqch{color:#f0c27e;font-weight:700;margin-bottom:3px}.gqc .m{color:#d9cfbf}.gqc .hit{color:#9fe0b0}.gqc .no{color:#ff9b8a}.gqc .bs{color:#857b6c}.gqwrap .w2,.gqwrap .w3,.gqwrap.ws2 .w1,.gqwrap.ws3 .w1{display:none}.gqwrap.ws2 .w2,.gqwrap.ws3 .w3{display:block}.wsbar{display:flex;align-items:center;margin-top:10px}.wsb{display:inline-block;width:30px;line-height:24px;text-align:center;margin-left:6px;border:1px solid #5a4a35;border-radius:5px;color:#c8b48a;text-decoration:none;font-weight:700}.wsb.on{background:#b8732a;border-color:#f0c27e;color:#fff}.wsbar .sub{margin-left:12px}.gsum{margin-top:4px;padding-top:8px;border-top:1px solid #3a3229}.gql2{color:#f0c27e;font-weight:700;font-size:14px;margin:0 0 6px 2px}.gql3{color:#d9cfbf;margin:8px 0 4px 2px}.gchs{display:flex;flex-wrap:wrap}.gch{margin:0 8px 6px 0;padding:4px 10px;border-radius:12px;background:#1b1712;border:1px solid #3a3229}.gch.good b{color:#9fe0b0}.gch.mid b{color:#ffd27a}.gch.bad b{color:#ff9b8a}.gch.bad{border-color:#6a2a20}ul.gmiss{margin:0;padding:0 0 0 2px;list-style:none;columns:2}ul.gmiss li{padding:3px 0}ul.gmiss b{color:#ff9b8a;font-weight:600}.gslot{display:inline-block;margin:0 3px;padding:0 7px;border:1px solid #5a4a35;border-radius:9px;color:#f0c27e;text-decoration:none;font-size:12px}.gslot:hover{background:#3a2f22}.gqhint{color:#ffd27a;font-size:12px;margin:0 0 4px 2px}.gqd{display:none;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:12px 14px;font-size:13px}.gqd.on{display:block;border-color:#f0c27e}.gqb.ok{background:#1f4a2c;color:#9fe0b0}.gqb.mid{background:#4a3a1a;color:#ffd27a}.gqb.bad{background:#4a1f1a;color:#ff9b8a}.gqpair{display:flex;margin:4px 0 6px}.gqvs{width:100%;border-collapse:collapse;margin:4px 0 4px;background:#15110d;border:1px solid #3a3229;font-size:12px}.gqvs th{color:#9a8f80;font-weight:400;text-align:left;padding:3px 8px;border-bottom:1px solid #3a3229}.gqvs td{padding:3px 8px;vertical-align:top}.gqvs td b{color:#f0e6d6;font-size:14px}.gqvs .gqvl{color:#f0c27e;font-weight:700;white-space:nowrap}.gqvs td.up{color:#6fcf7f;font-weight:700;white-space:nowrap}.gqvs td.dn{color:#ff7b6b;font-weight:700;white-space:nowrap}.gqvs .gqvsub td{color:#9a8f80;font-size:11px;padding-top:0}.gqvn{color:#9a8f80;font-size:11px;margin:0 0 6px}.gqone{display:flex;align-items:center;width:50%}.gqart{position:relative;display:inline-block;width:56px;height:56px;margin-right:8px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.gqd ul{margin:0;padding:0;list-style:none}.gqd li{padding:2px 0}.gqd li.ok{color:#9fe0b0}.gqd li.low{color:#ffd27a}.gqd li.no{color:#ff9b8a}.gqd ul.rest li{color:#857b6c;font-size:12px}.gqleg{margin-top:8px}.gqlg{display:inline-block;width:10px;height:10px;border:2px solid;border-radius:2px;margin:0 4px 0 8px;vertical-align:middle}.gqlg.ok{border-color:#3f9a55}.gqlg.mid{border-color:#c08a2a}.gqlg.bad{border-color:#c0402a}.upd3{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px}.stp{margin-right:16px}.stp b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#b8732a;color:#fff;margin-right:6px;font-size:12px}.chg{display:flex;flex-wrap:wrap;margin-top:6px}.chgi{display:flex;align-items:center;width:48%;margin:4px 1% 4px 0;padding:6px;background:#1b1712;border:1px solid #3a3229;border-radius:8px;text-decoration:none;color:#e8dcc8}.chga{position:relative;display:inline-block;width:52px;height:52px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.chgx{margin:0 6px;color:#f0c27e;font-weight:700}.chgt{margin-left:10px;font-size:13px}.chgt .pl{color:#9fe0b0;font-size:12px}.chgt .mi{color:#857b6c;font-size:12px}
+.cmptbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.gqgrid{display:flex;flex-wrap:wrap;margin:6px -6px 0}.gq{width:31.6%;margin:6px;box-sizing:border-box;vertical-align:top;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:10px 12px;font-size:13px}.gq.good{border-color:#2f6b3f}.gq.mid{border-color:#8a6a2a}.gq.bad{border-color:#9a3a2a}.gqh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.gqh b{font-size:15px;color:#f0c27e}.gqb{padding:1px 9px;border-radius:10px;background:#2a241d;font-weight:700}.gq.good .gqb{background:#1f4a2c;color:#9fe0b0}.gq.mid .gqb{background:#4a3a1a;color:#ffd27a}.gq.bad .gqb{background:#4a1f1a;color:#ff9b8a}.gqn{font-weight:700;font-size:14px}.gqn.r-UNIQUE{color:#d9893b}.gqn.r-RARE{color:#e8d36a}.gqn.r-MAGIC{color:#8aa8ff}.gqs{color:#9a8f80;font-size:12px;margin-bottom:4px}.gql{color:#9a8f80;font-size:12px;margin:8px 0 2px}.gq ul{margin:0;padding:0;list-style:none}.gq li{padding:2px 0}.gq li.ok{color:#9fe0b0}.gq li.no{color:#ff9b8a}.gq ul.rest li{color:#857b6c;font-size:12px}.gqnote{color:#c8b48a;font-size:12px;margin-top:6px}.gqstat{margin-top:8px}.gqstat b.good,.gqstat.good{color:#9fe0b0}.gqstat b.bad{color:#ff9b8a}.gqtodo{margin:4px 0 0 18px;padding:0}.gqtodo li{padding:2px 0}.gqtop{display:flex;flex-wrap:wrap;align-items:center;margin-top:6px}.gqtop .gqstat{margin:0 18px 0 0}.gqfirst{color:#ffd27a;margin-right:6px}.gqwrap{display:flex;flex-wrap:wrap;align-items:flex-start;margin-top:10px}.invbox{margin:0 14px 10px 0}.invh{color:#f0c27e;font-weight:700;margin:0 0 6px 2px}.inv{position:relative;width:447px;height:297px;border:1px solid #3a3229;border-radius:8px;background:#17130f;background-image:radial-gradient(ellipse at center,#2a231b 0%,#120f0c 75%)}.invs{position:absolute;display:block;background:#0b0907;border:2px solid #3a3229;border-radius:3px;box-sizing:border-box;text-decoration:none;cursor:pointer}.invs:hover{border-color:#8a7a60}.invs.ok{border-color:#3f9a55}.invs.mid{border-color:#c08a2a}.invs.bad{border-color:#c0402a}.invs.tg{border-color:#4a3f30}.invs.uq{border-color:#a8652a}.invs.sel{box-shadow:0 0 0 3px #f0c27e}.inva{position:absolute;left:4px;top:4px;right:4px;bottom:4px;background-repeat:no-repeat;background-position:center center;background-size:contain}.invs.ghost .inva{opacity:.22}.invb{position:absolute;right:2px;bottom:2px;font-size:11px;font-weight:700;padding:0 4px;border-radius:6px;background:rgba(0,0,0,.8);color:#fff}.invs.ok .invb{color:#9fe0b0}.invs.mid .invb{color:#ffd27a}.invs.bad .invb{color:#ff9b8a}.invt{position:absolute;left:3px;right:3px;top:35%;font-size:11px;color:#c8b48a;text-align:center}.gqdbox{width:440px}.gqcols{display:flex;margin:6px 0 8px;border:1px solid #3a3229;border-radius:6px;background:#15110d}.gqc{width:50%;padding:6px 8px;font-size:12px;line-height:1.5}.gqc+.gqc{border-left:1px solid #3a3229}.gqch{color:#f0c27e;font-weight:700;margin-bottom:3px}.gqc .m{color:#d9cfbf}.gqc .hit{color:#9fe0b0}.gqc .no{color:#ff9b8a}.gqc .bs{color:#857b6c}.gqwrap .w2,.gqwrap .w3,.gqwrap.ws2 .w1,.gqwrap.ws3 .w1{display:none}.gqwrap.ws2 .w2,.gqwrap.ws3 .w3{display:block}.wsbar{display:flex;align-items:center;margin-top:10px}.wsb{display:inline-block;width:30px;line-height:24px;text-align:center;margin-left:6px;border:1px solid #5a4a35;border-radius:5px;color:#c8b48a;text-decoration:none;font-weight:700}.wsb.on{background:#b8732a;border-color:#f0c27e;color:#fff}.wsbar .sub{margin-left:12px}.gsum{margin-top:4px;padding-top:8px;border-top:1px solid #3a3229}.gql2{color:#f0c27e;font-weight:700;font-size:14px;margin:0 0 6px 2px}.gql3{color:#d9cfbf;margin:8px 0 4px 2px}.gchs{display:flex;flex-wrap:wrap}.gch{margin:0 8px 6px 0;padding:4px 10px;border-radius:12px;background:#1b1712;border:1px solid #3a3229}.gch.good b{color:#9fe0b0}.gch.mid b{color:#ffd27a}.gch.bad b{color:#ff9b8a}.gch.bad{border-color:#6a2a20}ul.gmiss{margin:0;padding:0 0 0 2px;list-style:none;columns:2}ul.gmiss li{padding:3px 0}ul.gmiss b{color:#ff9b8a;font-weight:600}.gslot{display:inline-block;margin:0 3px;padding:0 7px;border:1px solid #5a4a35;border-radius:9px;color:#f0c27e;text-decoration:none;font-size:12px}.gslot:hover{background:#3a2f22}.gqhint{color:#ffd27a;font-size:12px;margin:0 0 4px 2px}.gqd{display:none;background:#1b1712;border:1px solid #3a3229;border-radius:10px;padding:12px 14px;font-size:13px}.gqd.on{display:block;border-color:#f0c27e}.gqb.ok{background:#1f4a2c;color:#9fe0b0}.gqb.mid{background:#4a3a1a;color:#ffd27a}.gqb.bad{background:#4a1f1a;color:#ff9b8a}.gqpair{display:flex;margin:4px 0 6px}.gqvs{width:100%;border-collapse:collapse;margin:4px 0 4px;background:#15110d;border:1px solid #3a3229;font-size:12px}.gqvs th{color:#9a8f80;font-weight:400;text-align:left;padding:3px 8px;border-bottom:1px solid #3a3229}.gqvs td{padding:3px 8px;vertical-align:top}.gqvs td b{color:#f0e6d6;font-size:14px}.gqvs .gqvl{color:#f0c27e;font-weight:700;white-space:nowrap}.gqvs td.up{color:#6fcf7f;font-weight:700;white-space:nowrap}.gqvs td.dn{color:#ff7b6b;font-weight:700;white-space:nowrap}.gqvs .gqvsub td{color:#9a8f80;font-size:11px;padding-top:0}.gqvn{color:#9a8f80;font-size:11px;margin:0 0 6px}.myld{margin-top:8px;font-size:12px}.myld .good{color:#6fcf7f}.gdchips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.gdchip{background:#15110d;border:1px solid #3a3229;border-radius:8px;padding:6px 10px;min-width:110px}.gdchip b{font-size:16px;color:#f0e6d6}.gdchip.bad{border-color:#c0402a}.gdchip.bad b{color:#ff7b6b}.gdchip.mid{border-color:#c08a2a}.gdchip.good{border-color:#3f9a55}.gdtodo{margin:6px 0 0 18px;padding:0}.gdtodo li{margin:0 0 8px;font-size:13px}.gdtodo li b{color:#f0e6d6}.gdtbl td,.gdtbl th{vertical-align:top;text-align:left}.gdadd{display:inline-block;color:#6fcf7f;margin-right:8px}.gdrem{display:inline-block;color:#ff7b6b;margin-right:8px}.gdstar{color:#f0c27e;white-space:nowrap}.gdtree{display:flex;gap:12px;margin-top:8px}.gdcol{flex:1;background:#15110d;border:1px solid #3a3229;border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.6}.gdn{color:#6fcf7f}.gdn.rm{color:#ff7b6b}.gdk{display:inline-block;min-width:34px;color:#9a8f80;font-size:11px}.gdn.key .gdk,.gdn.asc .gdk{color:#f0c27e}.gdslot{border:1px solid #3a3229;border-radius:8px;padding:8px 10px;margin:8px 0;background:#1b1712}.gdsh{margin-bottom:4px}.gdsh b{color:#f0c27e;font-size:14px}.gdlv{font-size:12px;margin:0 6px}.gdlv.s3{color:#ff7b6b}.gdlv.s2{color:#f0a04a}.gdlv.s1{color:#c8b48a}.gdmiss{margin:4px 0;padding-left:4px;list-style:none;font-size:12px}.gdmiss .no{color:#ff7b6b}.gdmiss .low{color:#f0c27e}.gdtip{font-size:12px;background:#2a2116;border-left:3px solid #f0c27e;padding:5px 8px;margin-top:4px}.gdtip b{color:#f0c27e;margin-right:6px}.gdv .gdsl{width:auto;display:block;background:#17130f;border:1px solid #3a3229;border-radius:10px;padding:8px;margin:10px 0}.gdv .gdsl.gbad{border-color:#7a2f22}.gdv .gdsl.gmid{border-color:#7a5a22}.gdv .gdslh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.gdv .gdslh .gdt{color:#f0c27e;font-weight:700;font-size:15px}.gdv .gdtag{font-size:11px;border-radius:10px;padding:1px 8px}.gdv .gdtag.gbad{background:#4a1d16;color:#ff9b8a}.gdv .gdtag.gmid{background:#4a3a16;color:#ffd27a}.gdv .gdpair{display:flex;gap:8px;align-items:flex-start}.gdv .gdpair .gdvs{align-self:center;color:#f0c27e;font-size:20px;font-weight:700}.gdv .gdit{flex:1 1 0;width:47.5%;background:#050403;border:1px solid #4a3f30;border-radius:3px;overflow:hidden;min-width:0}.gdv .gdit .gdwho{font-size:11px;color:#9a8f80;padding:2px 6px;background:#15110d;border-bottom:1px solid #2a241d}.gdv .gdit .gdhd{text-align:center;padding:5px 4px;border-bottom:1px solid #4a3f30}.gdv .gdit.unique .gdhd{background:#2c1a0e;color:#d9893b}.gdv .gdit.rare .gdhd{background:#2c280e;color:#e8d36a}.gdv .gdit.magic .gdhd{background:#161a33;color:#8aa8ff}.gdv .gdit.normal .gdhd{background:#222;color:#ddd}.gdv .gdn1{font-size:14px;font-weight:700}.gdv .gdn2{font-size:12px}.gdv .gdbd{padding:6px 8px;text-align:center}.gdv .gdart{float:right;width:56px;height:90px;margin:0 0 4px 6px;background-size:contain;background-repeat:no-repeat;background-position:center}.gdv .gdprops{color:#8f8f8f;font-size:12px}.gdv .gdpp b{color:#fff;margin-left:5px;font-weight:400}.gdv .gdpp.dps b{color:#ffd27a;font-weight:700}.gdv .gdsep{clear:both;height:1px;margin:5px 12px;background:#5a4a30}.gdv .gdmd{color:#8888ff;font-size:12px;line-height:1.5;margin:1px 0}.gdv .gdmd.rune{color:#b4b4ff}.gdv .gdmd.imp{color:#a3a3ff}.gdv .gdmd.frac{color:#a29162}.gdv .gdmd.des{color:#c27ad4}.gdv .gdmd.craft{color:#7ad4d4}.gdv .gdmd.key{background:#1d2a1a;border-radius:3px;outline:1px solid #3f7a4a}.gdv .gdmd.miss{background:#2a1512;border-radius:3px;outline:1px solid #7a2f22}.gdv .gdmd i{font-style:normal;font-size:10px;color:#0d1a0f;background:#9fe0b0;border-radius:6px;padding:0 4px;margin-left:5px}.gdv .gdmd i.no{background:#ff9b8a;color:#2a0d08}.gdv .gdcorr{color:#d20000;font-size:12px}.gdv .gdit.empty{display:flex;flex-direction:column}.gdv .gdnohave{padding:30px 0;text-align:center;color:#ff9b8a}.gdv .gdadv{color:#d9cfbf;display:flex;gap:8px;margin-top:6px}.gdv .gdadv .gda1,.gdv .gdadv .gda2{flex:1;border-radius:6px;padding:6px 9px;font-size:12px;line-height:1.55}.gdv .gdadv .gda1{background:#2a1512;border:1px solid #5a261d}.gdv .gdadv .gda2{background:#132517;border:1px solid #2c5a36}.gdv .gdadv .gdlb{font-weight:700;margin-bottom:2px}.gdv .gdadv .gda1 .gdlb{color:#ff9b8a}.gdv .gdadv .gda2 .gdlb{color:#9fe0b0}.gdv .gdadv ul{margin:0;padding-left:16px}.gdv .gdadv b{color:#ffd27a}.gqone{display:flex;align-items:center;width:50%}.gqart{position:relative;display:inline-block;width:56px;height:56px;margin-right:8px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.gqd ul{margin:0;padding:0;list-style:none}.gqd li{padding:2px 0}.gqd li.ok{color:#9fe0b0}.gqd li.low{color:#ffd27a}.gqd li.no{color:#ff9b8a}.gqd ul.rest li{color:#857b6c;font-size:12px}.gqleg{margin-top:8px}.gqlg{display:inline-block;width:10px;height:10px;border:2px solid;border-radius:2px;margin:0 4px 0 8px;vertical-align:middle}.gqlg.ok{border-color:#3f9a55}.gqlg.mid{border-color:#c08a2a}.gqlg.bad{border-color:#c0402a}.upd3{display:flex;flex-wrap:wrap;align-items:center;margin-top:8px}.stp{margin-right:16px}.stp b{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#b8732a;color:#fff;margin-right:6px;font-size:12px}.chg{display:flex;flex-wrap:wrap;margin-top:6px}.chgi{display:flex;align-items:center;width:48%;margin:4px 1% 4px 0;padding:6px;background:#1b1712;border:1px solid #3a3229;border-radius:8px;text-decoration:none;color:#e8dcc8}.chga{position:relative;display:inline-block;width:52px;height:52px;flex-shrink:0;left:auto;top:auto;background-color:#0b0907;border:1px solid #3a3229;border-radius:4px}.chgx{margin:0 6px;color:#f0c27e;font-weight:700}.chgt{margin-left:10px;font-size:13px}.chgt .pl{color:#9fe0b0;font-size:12px}.chgt .mi{color:#857b6c;font-size:12px}
 .cmptbl th,.cmptbl td{padding:6px 8px;border-bottom:1px solid #322b23;text-align:right}
 .cmptbl th:first-child,.cmptbl td:first-child{text-align:left}
 .cmptbl th{color:#968a78;font-weight:600;font-size:12px}
@@ -4879,7 +4879,243 @@ function Get-DefVals($it) {
     $v
 }
 function Format-Num([double]$x) { if ([Math]::Abs($x) -ge 100) { '{0:N0}' -f $x } else { '{0:0.#}' -f $x } }
+# ---- 계정으로 내 장비 불러오기
+# POE2 캐릭터 장비는 계정 이름만으로 받을 수 있는 공식 주소가 없어요(POE1용 주소는 POE2에 404).
+# 그래서 poe.ninja의 내 캐릭터 페이지를 열어 주고, [Path of Building] 코드를 복사하는 순간 패널이 클립보드에서 바로 가져와요.
+$script:ClipWatch = $null
+function Get-ClipText { try { [string][Windows.Forms.Clipboard]::GetText() } catch { '' } }
+function Open-Url([string]$u) { if (-not $Test) { try { Start-Process $u } catch {} } }
+function Get-NinjaSlug([string]$lg) {
+    if (-not $lg) { return 'standard' }
+    $hc = $false; if ($lg -match '^(?:HC|Hardcore)\s+(.+)$') { $hc = $true; $lg = $Matches[1] }
+    $s = ($lg.ToLower() -replace '[^a-z0-9]', ''); if ($hc) { $s += 'hc' }; $s
+}
+function Get-MyCharName { $n = ''; if ($script:Char -and $script:Char.Name) { $n = [string]$script:Char.Name }; if (-not $n) { $n = [string]$script:Cfg.Char }; $n }
+function Start-MyLoad {
+    $acc = ([string]$script:Cfg.Account).Trim()
+    if (-not $acc) {
+        $acc = ([string](Read-CharInput "내 POE 계정 이름을 적어 주세요. (한 번만 적으면 기억해요)`n`n예: 홍길동#1234  (# 뒤 숫자까지)`n게임 [소셜] 창 또는 카카오 PoE 홈페이지 내 정보에 나와요." '')).Trim()
+        if (-not $acc) { return }; $script:Cfg.Account = $acc
+    }
+    $ch = Get-MyCharName
+    if (-not $ch) { $ch = ([string](Read-CharInput '불러올 캐릭터 이름을 적어 주세요.' '')).Trim(); if (-not $ch) { return } }
+    $url = "https://poe.ninja/poe2/builds/$(Get-NinjaSlug (Get-TradeLeague))/character/$([uri]::EscapeDataString(($acc -replace '#', '-')))/$([uri]::EscapeDataString($ch))"
+    $old = Get-ClipText
+    $script:ClipWatch = @{ Until = (Get-Date).AddMinutes(3); Old = $old; Url = $url; Char = $ch }
+    $script:CmpMsg = $null
+    Open-Url $url
+}
+function Poll-ClipWatch {
+    $w = $script:ClipWatch; if (-not $w) { return }
+    if ((Get-Date) -gt $w.Until) { $script:ClipWatch = $null; $script:CmpMsg = @{ Ok = $false; Text = '3분 동안 복사한 코드가 없어서 기다리기를 멈췄어요. 다시 하려면 [계정으로 내 장비 불러오기]를 눌러 주세요.' }; Update-View; return }
+    $c = Get-ClipText
+    if (-not $c -or $c -eq $w.Old) { return }
+    $w.Old = $c
+    $x = $c.Trim(); if ($x.Length -lt 100 -or $x -notmatch '^[A-Za-z0-9_\-+/=\s]+$') { return }
+    try { $m = Import-MyPob $x; $script:ClipWatch = $null; $script:CmpMsg = @{ Ok = $true; Text = $m }; $script:Cfg.Tab = 'build'; $script:Cfg.BView = 'guide'; $script:Scroll = @{}; Save-Cfg; Update-View } catch {}
+}
+function Render-MyLoadNote {
+    $acc = ([string]$script:Cfg.Account).Trim(); $ch = Get-MyCharName
+    $o = '<div class="myld">'
+    if ($script:ClipWatch) {
+        $o += "<b class=""good"">poe.ninja에서 $(Esc $script:ClipWatch.Char) 페이지를 열었어요.</b> 페이지의 <b>[Path of Building]</b> 코드 옆 <b>복사</b> 버튼만 누르면 바로 가져와요. <span class=""sub"">(3분 동안 기다려요 · <a href=""javascript:go('app://myloadstop')"">그만 기다리기</a>)</span>"
+        $o += "<div class=""sub"">페이지가 '찾을 수 없음'이면: poe.ninja가 아직 이 캐릭터를 못 읽었거나 계정 이름이 달라요. 게임 안 [소셜] 창의 이름#숫자를 확인해 주세요.</div>"
+    } else {
+        $who = '계정 이름 아직 없음'; if ($acc) { $who = "계정 $(Esc $acc)" }; $cw = '캐릭터 모름'; if ($ch) { $cw = "캐릭터 $(Esc $ch)" }
+        $o += "<span class=""sub"">$who · $cw · <a href=""javascript:go('app://myacct')"">계정 이름 바꾸기</a> · 버튼을 누르면 poe.ninja 내 캐릭터 페이지가 열려요. 거기서 [Path of Building] 복사만 누르면 끝이에요.</span>"
+    }
+    $o + '</div>'
+}
+
+# ---- 개선 가이드: 내 캐릭터 ↔ 목표 빌드를 비교해서 무엇을 먼저 바꿀지 순서대로
+function Get-StarTxt([int]$n) { ('★' * [Math]::Max(1, [Math]::Min(3, $n))) }
+function Render-Guide {
+    $o = '<div class="cmpv gdv">'
+    $me = Get-MySource; $tgPath = Get-TargetPobPath $script:Cfg.Target
+    $lu = ''; if (Test-Path -LiteralPath $MyPobFile) { $lu = '<span class="sub">내 장비 정보 ' + (Get-Item -LiteralPath $MyPobFile).LastWriteTime.ToString('MM-dd HH:mm') + '</span>' }
+    $o += "<div class=""card cmptop""><div class=""zh"">내 장비 불러오기</div><div class=""cmprow""><a class=""btn go"" href=""javascript:go('app://myload')"">계정으로 내 장비 불러오기</a><a class=""btn"" href=""javascript:go('app://cmpclip')"">복사한 코드로 업데이트</a>$lu</div>$(Render-MyLoadNote)"
+    if ($script:CmpMsg) { $cls = 'impmsg'; if (-not $script:CmpMsg.Ok) { $cls += ' bad' }; $o += "<div class=""$cls"" style=""margin-top:8px"">$(Esc $script:CmpMsg.Text)</div>" }
+    $o += '</div>'
+    if (-not $me) { return $o + '<div class="hero"><b>내 캐릭터 정보가 아직 없어요</b>위 [계정으로 내 장비 불러오기]를 눌러 주세요.</div></div>' }
+    if (-not $tgPath) { return $o + '<div class="hero"><b>비교할 목표 빌드를 골라 주세요</b>위쪽 빌드 목록에서 POB로 넣은 빌드를 고르면 개선 가이드가 나와요.</div></div>' }
+    try { $meB = Read-BuildKo $me.Path '내 캐릭터'; $tgB = Read-BuildKo $tgPath $script:Cfg.Target } catch { return $o + "<div class=""note"">빌드를 읽지 못했어요: $(Esc $_.Exception.Message)</div></div>" }
+    $ms = $meB.Stats; $ts = $tgB.Stats
+    $rows = @(Get-GearRows $meB @($tgB.Items))
+    $o += "<div class=""card""><div class=""zh"">개선 가이드 <span class=""sub"">내 캐릭터 $(Esc $meB.Ascend) Lv $(Esc $meB.Level) → $(Esc $script:Cfg.Target)</span></div>"
+    # 한눈에: 핵심 수치
+    $o += '<div class="gdchips">'
+    $chip = { param($lab, $mv, $tv, [string]$f, [string]$kind)
+        if ($null -eq $mv -and $null -eq $tv) { return '' }
+        $c = ''; $tx = Format-Stat $mv $f
+        if ($kind -eq 'res') { if ($null -ne $mv -and [double]$mv -lt 75) { $c = 'bad'; $tx += " <span class=""sub"">$('{0:N0}' -f (75 - [double]$mv))% 부족</span>" } else { $c = 'good' } }
+        elseif ($null -ne $mv -and $null -ne $tv -and [double]$tv -gt 0) { $p = [double]$mv / [double]$tv; if ($p -lt 0.8) { $c = 'bad' } elseif ($p -lt 0.97) { $c = 'mid' } else { $c = 'good' } }
+        $tt = ''; if ($kind -ne 'res' -and $null -ne $tv) { $tt = "<span class=""sub""> / 빌드 $(Format-Stat $tv $f)</span>" }
+        "<div class=""gdchip $c""><div class=""sub"">$lab</div><b>$tx</b>$tt</div>"
+    }
+    $o += & $chip '생명력' $ms['Life'] $ts['Life'] 'int' ''
+    if ([double]$ms['EnergyShield'] -gt 0 -or [double]$ts['EnergyShield'] -gt 0) { $o += & $chip '에너지 보호막' $ms['EnergyShield'] $ts['EnergyShield'] 'int' '' }
+    if ([double]$ms['Armour'] -gt 0 -or [double]$ts['Armour'] -gt 0) { $o += & $chip '방어도' $ms['Armour'] $ts['Armour'] 'int' '' }
+    if ([double]$ms['Evasion'] -gt 100 -or [double]$ts['Evasion'] -gt 100) { $o += & $chip '회피' $ms['Evasion'] $ts['Evasion'] 'int' '' }
+    $o += & $chip '유효 체력' $ms['TotalEHP'] $ts['TotalEHP'] 'int' ''
+    foreach ($r in @(@('FireResist', '화염 저항'), @('ColdResist', '냉기 저항'), @('LightningResist', '번개 저항'))) { $o += & $chip $r[1] $ms[$r[0]] $ts[$r[0]] 'pct' 'res' }
+    if ($null -ne $ms['ChaosResist']) { $o += & $chip '카오스 저항' $ms['ChaosResist'] $ts['ChaosResist'] 'pct' '' }
+    $same = $meB.MainSkill -and $meB.MainSkill -eq $tgB.MainSkill
+    if ($same) { $o += & $chip "DPS ($(Esc $meB.MainSkill))" $ms['DPS'] $ts['DPS'] 'int' '' }
+    $o += '</div><div class="sub">숫자는 POB 계산값이에요 (내 캐릭터 = 불러온 POB 정보, 빌드 = 목표 빌드 파일). 아래 추천 문장은 두 정보를 비교해서 자동으로 만든 거예요.</div></div>'
+
+    # 스킬 · 패시브 차이 계산
+    $gemRows = @(); $miss = @()
+    foreach ($g in @($tgB.Skills)) {
+        if (-not $g.Active) { continue }
+        $mg = @($meB.Skills | Where-Object { $_.Active -eq $g.Active })[0]
+        $sup = @($g.Supports | Where-Object { $_ })
+        if (-not $mg) { $gemRows += @{ A = $g.Active; Main = $g.Main; Now = '없음'; Add = @($sup); Rem = @(); New = $true; Score = $(if ($g.Main) { 3 } elseif ($sup.Count -ge 3) { 2 } else { 1 }) }; continue }
+        $ms2 = @($mg.Supports | Where-Object { $_ })
+        $add = @($sup | Where-Object { $ms2 -notcontains $_ }); $rem = @($ms2 | Where-Object { $sup -notcontains $_ })
+        $sc = 0; if ($add.Count -or $rem.Count) { $sc = [Math]::Min(3, [Math]::Max(1, $add.Count)); if ($g.Main) { $sc = 3 } }
+        $gemRows += @{ A = $g.Active; Main = $g.Main; Now = ($ms2 -join ', '); Add = $add; Rem = $rem; New = $false; Score = $sc }
+    }
+    $extraSkills = @($meB.Skills | Where-Object { $a = $_.Active; $a -and -not ($tgB.Skills | Where-Object { $_.Active -eq $a }) } | ForEach-Object { $_.Active } | Select-Object -Unique)
+    $tn = Get-TreeNodes $tgB.TreeVersion
+    $setM = @{}; foreach ($n in $meB.Nodes) { $setM[[string]$n] = 1 }; $setT = @{}; foreach ($n in $tgB.Nodes) { $setT[[string]$n] = 1 }
+    $take = @(); $drop = @(); $takeSmall = 0; $dropSmall = 0
+    if ($tn) {
+        foreach ($n in $tgB.Nodes) { if (-not $setM.ContainsKey([string]$n)) { $ni = Get-NodeInfo $tn ([string]$n); if ($ni) { if ($ni.Kind -eq 'small') { $takeSmall++ } else { $take += $ni } } } }
+        foreach ($n in $meB.Nodes) { if (-not $setT.ContainsKey([string]$n)) { $ni = Get-NodeInfo $tn ([string]$n); if ($ni) { if ($ni.Kind -eq 'small') { $dropSmall++ } else { $drop += $ni } } } }
+    }
+    $kOrder = @{ 'key' = 0; 'asc' = 1; 'not' = 2 }
+    $take = @($take | Sort-Object { $kOrder[$_.Kind] }); $drop = @($drop | Sort-Object { $kOrder[$_.Kind] })
+
+    # 가장 먼저 할 것 (중요한 순서)
+    $todo = @()
+    foreach ($r in @(@('FireResist', '화염'), @('ColdResist', '냉기'), @('LightningResist', '번개'))) { $v = $ms[$r[0]]; if ($null -ne $v -and [double]$v -lt 75) { $todo += @{ S = 9; T = "$($r[1]) 저항 $('{0:N0}' -f [double]$v)% → 75%까지 $('{0:N0}' -f (75 - [double]$v))% 더 채우기"; D = '저항이 모자라면 그 속성 피해를 그대로 더 맞아요. 반지 · 목걸이 · 허리띠 · 신발의 저항 옵션이나 룬으로 먼저 채우세요.' } } }
+    if ($null -ne $ms['ChaosResist'] -and [double]$ms['ChaosResist'] -lt 0) { $todo += @{ S = 6; T = "카오스 저항이 마이너스 ($('{0:N0}' -f [double]$ms['ChaosResist'])%)"; D = '카오스 저항 옵션이 붙은 장비로 0% 이상 만들기' } }
+    if ($ms['Life'] -and $ts['Life'] -and [double]$ms['Life'] -lt [double]$ts['Life'] * 0.85) { $todo += @{ S = 7; T = "생명력 $('{0:N0}' -f [double]$ms['Life']) → 빌드 $('{0:N0}' -f [double]$ts['Life']) (약 $('{0:N0}' -f ([double]$ts['Life'] - [double]$ms['Life'])) 부족)"; D = '아래 아이템 단계에서 생명력 옵션이 없는 칸부터 바꾸세요.' } }
+    if ($meB.MainSkill -and $tgB.MainSkill -and $meB.MainSkill -ne $tgB.MainSkill) { $todo += @{ S = 8; T = "메인 스킬이 달라요: 지금 $($meB.MainSkill) → 빌드 $($tgB.MainSkill)"; D = '빌드의 메인 스킬 젬을 넣고 POB에서 메인 스킬로 고르세요. DPS 비교도 그 다음에 맞아져요.' } }
+    foreach ($gr in @($gemRows | Where-Object { $_.Score -ge 2 } | Sort-Object { -$_.Score } | Select-Object -First 3)) { if ($gr.New) { $todo += @{ S = 5 + $gr.Score; T = "스킬 $($gr.A) 새로 넣기"; D = "보조 젬: $(@($gr.Add) -join ', ')" } } else { $todo += @{ S = 4 + $gr.Score; T = "$($gr.A) 보조 젬 바꾸기"; D = "넣기: $(@($gr.Add) -join ', ')$(if ($gr.Rem.Count) { ' · 빼기: ' + (@($gr.Rem) -join ', ') })" } } }
+    $topGear = @($rows | Where-Object { $_.Score -ge 2 } | Sort-Object Score -Descending | Select-Object -First 3)
+    foreach ($r in $topGear) { $todo += @{ S = 3 + [Math]::Min(4, $r.Score); T = "$($r.Ko) 바꾸기 (빌드 옵션 $($r.Have)/$($r.Tot))"; D = $(if ($r.Miss.Count) { '없는 것: ' + (@($r.Miss | Select-Object -First 4) -join ', ') } else { '수치가 낮은 옵션이 있어요' }); Ix = $r.Ix } }
+    $keys = @($take | Where-Object { $_.Kind -in 'key', 'asc' })
+    if ($keys.Count) { $todo += @{ S = 6; T = "핵심 패시브 $($keys.Count)개 없음: $(@($keys | Select-Object -First 4 | ForEach-Object { $_.Name }) -join ', ')"; D = '아래 패시브 단계 참고' } }
+    $todo = @($todo | Sort-Object { -[double]$_.S } | Select-Object -First 7)
+    $o += '<div class="card"><div class="zh">가장 먼저 할 것 <span class="sub">위에서부터 순서대로</span></div><ol class="gdtodo">'
+    if (-not $todo.Count) { $o += '<li class="good">큰 차이가 없어요. 아래에서 세부만 맞추면 돼요.</li>' }
+    foreach ($x in $todo) { $lk = ''; if ($null -ne $x.Ix) { $lk = " <a class=""mb"" href=""javascript:go('app://gqgo/$($x.Ix)')"">비교 화면에서 보기</a>" }; $o += "<li><b>$(Esc $x.T)</b>$lk<div class=""sub"">$(Esc $x.D)</div></li>" }
+    $o += '</ol></div>'
+
+    # 1단계 젬
+    $o += '<div class="card"><div class="zh">1단계 · 젬 바꾸기 <span class="sub">돈이 거의 안 들어요 · 지금 바로</span></div>'
+    $gl = @($gemRows | Where-Object { $_.Score -gt 0 } | Sort-Object { -$_.Score })
+    if ($gl.Count) {
+        $o += '<table class="cmptbl gdtbl"><thead><tr><th>스킬</th><th>지금 끼운 보조 젬</th><th>이렇게 바꾸기</th><th>중요</th></tr></thead><tbody>'
+        foreach ($g in $gl) {
+            $ch = @(); if ($g.New) { $ch += "<span class=""gdadd"">스킬 젬 새로 넣기</span>" }
+            foreach ($a in $g.Add) { $ch += "<span class=""gdadd"">+ $(Esc $a)</span>" }; foreach ($a in $g.Rem) { $ch += "<span class=""gdrem"">− $(Esc $a)</span>" }
+            $mn = ''; if ($g.Main) { $mn = ' <span class="sub">메인</span>' }
+            $o += "<tr><td><b>$(Esc $g.A)</b>$mn</td><td class=""sub"">$(Esc $g.Now)</td><td>$($ch -join ' ')</td><td class=""gdstar"">$(Get-StarTxt $g.Score)</td></tr>"
+        }
+        $o += '</tbody></table>'
+    } else { $o += '<div class="good">젬 구성이 빌드와 같아요 ✔</div>' }
+    $same2 = @($gemRows | Where-Object { $_.Score -eq 0 } | ForEach-Object { $_.A })
+    if ($same2.Count) { $o += "<div class=""sub"" style=""margin-top:6px"">그대로 둬도 되는 스킬: $(Esc ($same2 -join ', ')) ✔</div>" }
+    if ($extraSkills.Count) { $o += "<div class=""sub"">빌드에 없는 내 스킬: $(Esc ($extraSkills -join ', '))</div>" }
+    $o += '</div>'
+
+    # 2단계 패시브
+    $o += "<div class=""card""><div class=""zh"">2단계 · 패시브 다시 찍기 <span class=""sub"">금화만 들어요 · 지도는 <a href=""javascript:go('app://bview/tree')"">패시브 트리</a>에서</span></div>"
+    if (-not $tn) { $o += '<div class="sub">패시브 자료가 없어서 비교를 못 했어요 (POB 업데이트 필요).</div>' }
+    else {
+        $o += "<div class=""sub"">내 포인트 $($meB.Nodes.Count) · 빌드 $($tgB.Nodes.Count) (빌드는 Lv $(Esc $tgB.Level)이라 더 많아요). 레벨이 낮아 다 못 찍으면 위쪽(핵심)부터 찍으세요.</div>"
+        $kn = @{ 'key' = '핵심'; 'asc' = '전직'; 'not' = '주요' }
+        $o += '<div class="gdtree"><div class="gdcol"><div class="gqch">찍기 (빌드에만 있음)</div>'
+        if (-not $take.Count) { $o += '<div class="sub">없음 ✔</div>' }
+        foreach ($n in $take) { $o += "<div class=""gdn $($n.Kind)""><span class=""gdk"">$($kn[$n.Kind])</span>$(Esc $n.Name)</div>" }
+        if ($takeSmall) { $o += "<div class=""sub"">작은 노드 $($takeSmall)개 더</div>" }
+        $o += '</div><div class="gdcol"><div class="gqch">빼기 (나만 찍음)</div>'
+        if (-not $drop.Count) { $o += '<div class="sub">없음 ✔</div>' }
+        foreach ($n in $drop) { $o += "<div class=""gdn rm $($n.Kind)""><span class=""gdk"">$($kn[$n.Kind])</span>$(Esc $n.Name)</div>" }
+        if ($dropSmall) { $o += "<div class=""sub"">작은 노드 $($dropSmall)개 더</div>" }
+        $o += '</div></div>'
+    }
+    $o += '</div>'
+
+    # 3단계 아이템 (게임 아이템 창 모양: 왼쪽 내 것 → 오른쪽 빌드 것)
+    $script:ArtUsed = @{}
+    $o += '<div class="card"><div class="zh">3단계 · 아이템 바꾸기 <span class="sub">많이 부족한 칸부터 · 왼쪽 내 것 → 오른쪽 빌드 것 · 초록 = 빌드도 가진 옵션, 빨강 = 내 것에 없는 옵션</span></div>'
+    $gr = @($rows | Where-Object { $_.Want -and ($_.Score -gt 0 -or $_.Low -gt 0) } | Sort-Object Score -Descending)
+    if (-not $gr.Count) { $o += '<div class="good">빌드가 원하는 옵션을 다 갖췄어요 ✔</div>' }
+    foreach ($r in $gr) {
+        $lv = '조금 부족'; $sc = 'gmid'; $sn = 1; if ($r.Score -ge 6) { $lv = '많이 부족'; $sc = 'gbad'; $sn = 3 } elseif ($r.Score -ge 3) { $lv = '부족'; $sc = 'gbad'; $sn = 2 }
+        $o += "<div class=""gdsl $sc""><div class=""gdslh""><span class=""gdt"">$(Esc $r.Ko)</span><span class=""gdtag $sc"">$lv</span><span class=""gdstar"">$(Get-StarTxt $sn)</span><span class=""sub"">빌드 옵션 $($r.Have)/$($r.Tot)</span><a class=""mb"" href=""javascript:go('app://gqgo/$($r.Ix)')"">비교 화면에서 보기</a></div><div class=""gdpair"">"
+        $o += Render-GdCard $r.Mine '내 것' $r.Want 'me'
+        $o += '<div class="gdvs">➜</div>'
+        $o += Render-GdCard $r.Want '빌드' $r.Mine 'tg'
+        $o += '</div>'
+        $nos = @($r.Rows | Where-Object { $_.K -eq 'no' }); $lows = @($r.Rows | Where-Object { $_.K -eq 'low' })
+        $ml = @()
+        $dm = Get-WeaponDps $r.Mine; $dw = Get-WeaponDps $r.Want
+        if ($dm -and $dw) { $ml += "무기 DPS <b>$([Math]::Round($dm.Dps))</b> → 빌드 <b>$([Math]::Round($dw.Dps))</b>"; if ($dw.Aps -gt $dm.Aps + 0.01) { $ml += "초당 공격 $('{0:0.00}' -f $dm.Aps)회 → 빌드 $('{0:0.00}' -f $dw.Aps)회" } }
+        $vm = Get-DefVals $r.Mine; $vw = Get-DefVals $r.Want
+        foreach ($k in '방어도', '회피', '에너지 보호막') { if ($vw.ContainsKey($k) -and (-not $vm.ContainsKey($k) -or $vm[$k] -lt $vw[$k] * 0.9)) { $mv = 0; if ($vm.ContainsKey($k)) { $mv = $vm[$k] }; $ml += "총 $k <b>$mv</b> → 빌드 <b>$($vw[$k])</b>" } }
+        foreach ($x in $nos) { $ml += "<b>$(Esc $x.T)</b> 없음" }
+        foreach ($x in $lows) { $ml += "$(Esc $x.T) <span class=""sub"">낮음 · $(Esc $x.S)</span>" }
+        $tip = ''
+        if ($r.Want.Rarity -eq 'UNIQUE') { $tip = "고유 아이템 <b>$(Esc $r.Want.Name)</b>을(를) 구하세요." }
+        else {
+            $core = @($nos | Select-Object -First 3 | ForEach-Object { "<b>$(Esc $_.T)</b>" })
+            $kind = ''; if ($r.Want.PSObject.Properties['EnBase']) { $k2 = Get-ItemKind ([string]$r.Want.EnBase); if ($k2) { $kind = Get-KindKo $k2[0] $k2[1] } }
+            if (-not $kind) { $kind = $r.Ko }
+            if ($core.Count) { $tip = "$(Esc $kind) 중에서 $($core -join ' + ') 이(가) 붙은 것을 고르세요." }
+            elseif ($lows.Count) { $tip = '같은 옵션이 더 높게 붙은 것으로 바꾸면 돼요.' }
+            if ($dm -and $dw -and $dm.Dps -lt $dw.Dps * 0.85) { $tip += " 지금 무기 DPS는 빌드의 <b>$('{0:N0}' -f ($dm.Dps / $dw.Dps * 100))%</b>예요." }
+           
+        }
+        $o += "<div class=""gdadv""><div class=""gda1""><div class=""gdlb"">부족한 것</div><ul>$(($ml | ForEach-Object { "<li>$_</li>" }) -join '')</ul></div><div class=""gda2""><div class=""gdlb"">이렇게 바꾸세요</div>$tip</div></div></div>"
+    }
+    $o += '</div></div>'
+    $css = ''; foreach ($k in $script:ArtUsed.Keys) { $css += ".art-$k{background-image:url($($script:ArtUsed[$k]))}" }
+    $o += "<style>$css</style>"
+    $o
+}
+# 게임 아이템 창 모양 카드. side=me: 빌드도 가진 옵션 초록 / side=tg: 내가 가진 옵션 초록, 없는 옵션 빨강
+function Render-GdCard($it, [string]$who, $other, [string]$side) {
+    if (-not $it) { return "<div class=""gdit empty""><div class=""gdwho"">$who</div><div class=""gdnohave"">없음</div></div>" }
+    $om = @(); if ($other) { $om = @($other.Mods | ForEach-Object { [string]$_.Text } | Where-Object { $_ }) }
+    $set = @{}; if ($side -eq 'me') { foreach ($x in $om) { foreach ($a in @(Get-WantAlts $x)) { $set[$a] = 1 } } } else { foreach ($x in $om) { $set[(Norm-Mod $x)] = 1 } }
+    $rc = ([string]$it.Rarity).ToLower(); $nm = [string]$it.Name; $bs = [string]$it.Base
+    $ac = Get-ItemArt (Get-ArtName $it); $art = ''; if ($ac) { $art = "<span class=""gdart $ac""></span>" }
+    $n2 = ''; if ($bs -and $bs -ne $nm) { $n2 = '<div class="gdn2">' + (Esc $bs) + '</div>' }
+    $o = "<div class=""gdit $rc""><div class=""gdwho"">$who</div><div class=""gdhd""><div class=""gdn1"">$(Esc $nm)</div>$n2</div><div class=""gdbd"">$art"
+    $pr = @()
+    if ($it.PSObject.Properties['Quality'] -and [int]$it.Quality) { $pr += "<div class=""gdpp"">퀄리티<b>+$($it.Quality)%</b></div>" }
+    $d = Get-WeaponDps $it
+    if ($d) { if ($d.Phys) { $pr += "<div class=""gdpp"">물리 피해<b>$([int]$d.Phys[0])-$([int]$d.Phys[1])</b></div>" }; $pr += "<div class=""gdpp"">초당 공격 횟수<b>$('{0:0.##}' -f $d.Aps)</b></div><div class=""gdpp dps"">무기 DPS<b>$([Math]::Round($d.Dps))</b></div>" }
+    $mods = @()
+    foreach ($m in @($it.Mods)) {
+        $tx = [string]$m.Text; if (-not $tx) { continue }
+        if ($tx -match '^([^:]{1,12}):\s*([\d.]+%?)$') { $pr += "<div class=""gdpp"">$(Esc $Matches[1])<b>$(Esc $Matches[2])</b></div>"; continue }
+        $mods += $m
+    }
+    if ($pr.Count) { $o += "<div class=""gdprops"">$($pr -join '')</div><div class=""gdsep""></div>" }
+    $tagOf = { param($m) $tg = ''; if ($m.PSObject.Properties['Tag']) { $tg = [string]$m.Tag }; $tg }
+    $grp = @(@($mods | Where-Object { (& $tagOf $_) -in 'enchant', 'rune' }), @($mods | Where-Object { (& $tagOf $_) -eq 'implicit' }), @($mods | Where-Object { (& $tagOf $_) -notin 'enchant', 'rune', 'implicit' }))
+    $first = $true
+    foreach ($g in $grp) {
+        if (-not $g.Count) { continue }; if (-not $first) { $o += '<div class="gdsep"></div>' }; $first = $false
+        foreach ($m in $g) {
+            $tx = [string]$m.Text; $tg = & $tagOf $m
+            $c = 'gdmd ' + @{ 'enchant' = 'rune'; 'rune' = 'rune'; 'implicit' = 'imp'; 'fractured' = 'frac'; 'desecrated' = 'des'; 'crafted' = 'craft' }[$tg]
+            $badge = ''
+            if ($side -eq 'me') { if ($set.ContainsKey((Norm-Mod $tx))) { $c += ' key' } }
+            else { if (@(Get-WantAlts $tx | Where-Object { $set.ContainsKey($_) }).Count) { $c += ' key'; $badge = '<i>있음</i>' } elseif ($tx -match '\d' -and $other) { $c += ' miss'; $badge = '<i class="no">없음</i>' } }
+            $o += "<div class=""$c"">$(Esc ($tx -replace '^\s*\d+\.\s*', ''))$badge</div>"
+        }
+    }
+    if ($it.PSObject.Properties['Corrupted'] -and $it.Corrupted) { $o += '<div class="gdsep"></div><div class="gdcorr">타락</div>' }
+    $o + '</div></div>'
+}
 # 비교 칸 맨 위: 무기 DPS 대 DPS, 방어구 방어도 대 방어도
+
 function Render-GqStat($r) {
     $rows = @(); $note = ''
     $dm = Get-WeaponDps $r.Mine; $dw = Get-WeaponDps $r.Want
@@ -5079,7 +5315,8 @@ function Render-Compare {
         $o += '</select>'
     } else { $o += '<span class="sub">아직 내 캐릭터가 없어요 →</span>' }
     $lu = ''; if (Test-Path -LiteralPath $MyPobFile) { $lu = '<span class="sub">마지막 업데이트 ' + (Get-Item -LiteralPath $MyPobFile).LastWriteTime.ToString('MM-dd HH:mm') + '</span>' }
-    $o += "<a class=""btn go"" href=""javascript:go('app://cmpclip')"">내 캐릭터 업데이트</a>$lu</div>"
+    $o += "<a class=""btn go"" href=""javascript:go('app://myload')"">계정으로 내 장비 불러오기</a><a class=""btn"" href=""javascript:go('app://cmpclip')"">복사한 코드로 업데이트</a>$lu</div>"
+    $o += Render-MyLoadNote
     $o += '<div class="upd3"><span class="stp"><b>1</b><a href="https://poe.ninja/poe2/builds">poe.ninja</a>에서 내 캐릭터 열기</span><span class="stp"><b>2</b>[Path of Building] 코드 복사</span><span class="stp"><b>3</b>[내 캐릭터 업데이트] 누르기</span><span class="sub">POB에서 [Import/Export Build] → [Copy] 해도 돼요</span></div>'
     if ($script:CmpMsg) { $cls = 'impmsg'; if (-not $script:CmpMsg.Ok) { $cls += ' bad' }; $o += "<div class=""$cls"" style=""margin-top:8px"">$(Esc $script:CmpMsg.Text)</div>" }
     $o += '</div>'
@@ -5142,8 +5379,8 @@ function Render-BuildTop {
     }
     $lv = Get-CurLevel; $lvShow = '–'; if ($lv) { $lvShow = $lv }
     $o += "</select><span class=""lvctl"">레벨 미리보기 Lv $lvShow<a href=""javascript:go('app://lvl/down')"">−</a><a href=""javascript:go('app://lvl/up')"">+</a><a href=""javascript:go('app://lvl/auto')"" title=""게임 레벨 따라가기"">↺</a></span>"
-    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; $bvE = 'seg'; if ($script:Cfg.BView -eq 'atlas') { $bvE += ' on' } elseif ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } else { $bvA += ' on' }
-    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a><a class=""$bvE"" href=""javascript:go('app://bview/atlas')"">아틀라스 패시브</a></span>"
+    $bvA = 'seg'; $bvB = 'seg'; $bvC = 'seg'; $bvD = 'seg'; $bvE = 'seg'; if ($script:Cfg.BView -eq 'atlas') { $bvE += ' on' } elseif ($script:Cfg.BView -eq 'asc') { $bvD += ' on' } elseif ($script:Cfg.BView -eq 'tree') { $bvB += ' on' } elseif ($script:Cfg.BView -eq 'cmp') { $bvC += ' on' } elseif ($script:Cfg.BView -eq 'guide') { $bvG = 'seg on' } else { $bvA += ' on' }; if (-not $bvG) { $bvG = 'seg' }
+    $o += "<span class=""segs""><a class=""$bvA"" href=""javascript:go('app://bview/info')"">구성 보기</a><a class=""$bvD"" href=""javascript:go('app://bview/asc')"">전직</a><a class=""$bvB"" href=""javascript:go('app://bview/tree')"">패시브 트리</a><a class=""$bvC"" href=""javascript:go('app://bview/cmp')"">내 캐릭터와 비교</a><a class=""$bvG"" href=""javascript:go('app://bview/guide')"">개선 가이드</a><a class=""$bvE"" href=""javascript:go('app://bview/atlas')"">아틀라스 패시브</a></span>"
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
@@ -5200,6 +5437,7 @@ function Render-GuideLines($lines) {
 
 function Render-Build {
     if ($script:Cfg.BView -eq 'cmp') { return "<div class=""col"" id=""c1"">$(Render-Compare)</div>" }
+    if ($script:Cfg.BView -eq 'guide') { return "<div class=""col"" id=""c1"">$(Render-Guide)</div>" }
     if ($script:Cfg.BView -eq 'atlas') { return (Render-Atlas) }
     $g = $script:Guide
     if (-not $script:Cfg.Target -or -not $g) {
@@ -5984,6 +6222,10 @@ $cmdTimer.Add_Tick({
                 }
                 'importbuild' { Import-PlannerFile }
                 'cmpme' { $script:Cfg.CmpMe = $arg; $script:CmpMsg = $null }
+                'myload' { Start-MyLoad }
+                'myacct' { $v = ([string](Read-CharInput '내 POE 계정 이름을 적어 주세요.`n`n예: 홍길동#1234  (# 뒤 숫자까지)`n게임 [소셜] 창 또는 카카오 PoE 홈페이지 내 정보에 나와요.' ([string]$script:Cfg.Account))).Trim(); if ($v) { $script:Cfg.Account = $v } }
+                'myloadstop' { $script:ClipWatch = $null; $script:CmpMsg = $null }
+                'gqgo' { $script:GqSel = $arg; $script:Cfg.BView = 'cmp'; $script:Scroll = @{} }
                 'cmpclip' {
                     $clip = ''; try { $clip = [Windows.Forms.Clipboard]::GetText() } catch {}
                     try { $script:CmpMsg = @{ Ok = $true; Text = (Import-MyPob $clip) } } catch { $script:CmpMsg = @{ Ok = $false; Text = $_.Exception.Message } }
@@ -6124,6 +6366,7 @@ $timer.Add_Tick({
         if (-not $script:Cfg.LogPath -and ((Get-Date) - $script:LogSearchAt).TotalSeconds -ge 5) { $script:LogSearchAt = Get-Date; $lp = Find-GameLog; if ($lp) { $script:Cfg.LogPath = $lp; Save-Cfg; Initialize-Log; Update-View } }
         elseif ($script:Cfg.LogPath -and -not $Test -and ((Get-Date) - $script:LogSearchAt).TotalSeconds -ge 60) { $script:LogSearchAt = Get-Date; try { Test-StaleLog } catch {} }
         Check-Update
+        if ($script:ClipWatch) { try { Poll-ClipWatch } catch {} }
         $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
         $changed = Poll-Log
         try { if (Poll-Dict) { $changed = $true } } catch {}
