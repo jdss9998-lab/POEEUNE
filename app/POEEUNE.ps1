@@ -3477,7 +3477,7 @@ function Parse-ItemText([string]$text) {
     $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
     if ($lines.Count -lt 3) { return $null }
     if ($lines[0] -notmatch '^(아이템 종류|Item Class):\s*(.+)$') { return $null }
-    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Dps = 0.0; Ar = 0; Ev = 0; Es = 0; Mods = @(); Raw = $text }
+    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Dps = 0.0; PDps = 0.0; Ar = 0; Ev = 0; Es = 0; Mods = @(); Raw = $text }
     if ($Matches[1] -eq '아이템 종류') { $it.Lang = 'ko' }
     $i = 1
     if ($lines[1] -match '^(아이템 희귀도|Rarity):\s*(.+)$') {
@@ -3489,7 +3489,7 @@ function Parse-ItemText([string]$text) {
     $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
     if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
     $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
-    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0; $htier = 0; $pcat = $null
+    $mods = @(); $dm = 0.0; $pdm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0; $htier = 0; $pcat = $null
     for (; $i -lt $lines.Count; $i++) {
         $l = $lines[$i]; if ($l -eq '--------') { $htyp = ''; $htier = 0 }; if (-not $l -or $l -eq '--------') { continue }
         # 옵션 자세히 보기로 복사한 글: { 접두어 속성 … } 줄이 따로 있고, 숫자 뒤에 (50-59) 같은 범위가 붙음
@@ -3502,7 +3502,7 @@ function Parse-ItemText([string]$text) {
         if ($it.Rarity -eq 'gem' -and $l -match '^(레벨|Level):\s*(\d+)') { $it.GemLevel = [int]$Matches[2]; continue }
         if ($l -match '^(타락|Corrupted)$') { $it.Corrupted = $true; continue }
         if ($l -match '^(미확인|Unidentified)$') { $it.Unid = $true; continue }
-        if ($l -match '^[^:]*(피해|Damage):\s*(.+)$') { foreach ($mm in [regex]::Matches($Matches[2], '(\d+)\s*[-~–]\s*(\d+)')) { $dm += ([double]$mm.Groups[1].Value + [double]$mm.Groups[2].Value) / 2 }; continue }
+        if ($l -match '^([^:]*)(피해|Damage):\s*(.+)$') { $dtx = $Matches[3]; $isPhys = [regex]::IsMatch($Matches[1], '물리|Physical'); foreach ($mm in [regex]::Matches($dtx, '(\d+)\s*[-~–]\s*(\d+)')) { $av = ([double]$mm.Groups[1].Value + [double]$mm.Groups[2].Value) / 2; $dm += $av; if ($isPhys) { $pdm += $av } }; continue }
         if ($l -match '^(초당 공격 횟수|Attacks per Second):\s*([\d\.]+)') { $aps = [double]$Matches[2]; continue }
         if ($l -match '^(방어도|Armour):\s*([\d,]+)') { $it.Ar = [int]($Matches[2] -replace ',', ''); continue }
         if ($l -match '^(회피[^:]*|Evasion[^:]*):\s*([\d,]+)') { $it.Ev = [int]($Matches[2] -replace ',', ''); continue }
@@ -3540,7 +3540,7 @@ function Parse-ItemText([string]$text) {
         }
         $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $tp; Value = $v; Tier = $htier; Roll = $roll; Local = [bool]$pick.Local; N1 = ($nums.Count -eq 1) }
     }
-    $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1)
+    $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1); $it.PDps = [Math]::Round($pdm * $aps, 1)
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
     if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = $b; break } } }
     if ($it.Rarity -in 'normal', 'currency', 'gem', 'other' -and -not $it.Base) { $it.Base = $it.Name }
@@ -3647,7 +3647,7 @@ function Get-PriceW { if ($null -eq $script:PriceW) { $script:PriceW = @{}; try 
 # 표에 없는 종류·옵션용 (일반적으로 값을 올린다고 알려진 옵션, 제 판단)
 $PriceCoreRx = @(
     @('스킬 레벨|Level of all', 1.6), @('^이동 속도|Movement Speed', 1.3), @('^정신력 \+|to Spirit', 1.0), @('모든 원소 저항|all Elemental Resistances', 0.7),
-    @('공격 속도 .*증가|increased Attack Speed', 0.7), @('물리 피해 .*증가$|increased Physical Damage', 0.7), @('치명타|Critical', 0.5), @('생명력 최대치|maximum Life', 0.5),
+    @('공격 속도 .*증가|increased Attack Speed', 0.7), @('물리 피해 .*증가$|increased Physical Damage', 0.7), @('원소 피해 .*증가$|(화염|냉기|번개) 피해 .*증가$|increased (Elemental|Fire|Cold|Lightning) Damage', 0.7), @('치명타|Critical', 0.5), @('생명력 최대치|maximum Life', 0.5),
     @('에너지 보호막 최대치|maximum Energy Shield', 0.5), @('카오스 저항|Chaos Resistance', 0.5), @('주문 피해 .*증가|increased Spell Damage', 0.5), @('피해 .* 추가$|^Adds ', 0.4), @('(화염|냉기|번개) 저항|(Fire|Cold|Lightning) Resistance', 0.3))
 function Get-ModScore([string]$cat, $m) {
     $w = Get-PriceW; $e = $null
@@ -3673,20 +3673,20 @@ function Get-ModScore([string]$cat, $m) {
     [pscustomobject]@{ S = $s; I = $im; Src = 'rule' }
 }# 희귀·마법 아이템을 어떤 조건으로 찾을지: 값을 올리는 핵심 옵션만 꼭 맞추고, 값에 영향이 적은 옵션은 뺌
 # Step 0 = 핵심 옵션 수치 90% 이상, 1 = 80% 이상, 2 = 가장 덜 중요한 핵심 옵션 하나를 빼고
-function Get-PricePlan($it, [int]$step) {
+function Get-PricePlan($it, [int]$step, [int]$tight = 0) {
     $cat = Get-PriceCat $it
     $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant', 'implicit' }); if (-not $use.Count) { $use = @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' }) }
     $dpsItem = Test-DpsItem $it; if ($dpsItem) { $use = @($use | Where-Object { -not (Test-DpsMod $_.Text) }) }
     $defMods = @(); if ($cat -match '^armour\.' -and ($it.Ar -gt 0 -or $it.Ev -gt 0 -or $it.Es -gt 0)) { $defMods = @($use | Where-Object { $_.Local -and $_.Text -match '방어도|회피|에너지 보호막|Armour|Evasion|Energy Shield' }) }
     $def = [ordered]@{}; $defW = @()
     if ($defMods.Count) {
-        $use = @($use | Where-Object { $defMods -notcontains $_ }); $k = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]
+        $use = @($use | Where-Object { $defMods -notcontains $_ }); $k = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]; if ($tight -ge 1) { $k = @(0.95, 1.0)[[Math]::Min(2, $tight) - 1] }
         foreach ($dd in @(@('ar', $it.Ar, '방어도'), @('ev', $it.Ev, '회피'), @('es', $it.Es, '에너지 보호막'))) { if ($dd[1] -gt 0) { $mn = [int][Math]::Floor($dd[1] * $k); $def[$dd[0]] = @{ min = $mn }; $defW += "$($dd[2]) $mn 이상" } }
     }
     $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) })
     # I = 이 옵션이 값을 얼마나 올릴 수 있나(중요도), S = 내 수치가 보통 매물보다 좋은가
     $sc = @{}; $im = @{}; foreach ($m in $use) { $g = Get-ModScore $cat $m; $sc[$m.Text] = $g.S; $im[$m.Text] = $g.I }
-    $kf = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]
+    $kf = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]; if ($tight -ge 1) { $kf = @(0.95, 1.0)[[Math]::Min(2, $tight) - 1] }
     # 거래소 합계로 묶는 옵션 (저항은 어느 원소든 합이 중요, 생명력·능력치도 합)
     $ps = [ordered]@{}; $pm = @{}; $merged = @()
     foreach ($m in $use) {
@@ -3740,12 +3740,20 @@ function Get-PricePlan($it, [int]$step) {
     $core = @($fl | ForEach-Object { $_.Mods } | ForEach-Object { $_ }); $drop = $null
     $words = @($mustL | ForEach-Object { $_.Txt }); if ($restL.Count) { $words += "그 밖에 $(@($restL | ForEach-Object { $_.Txt }) -join ', ') 중 $($need)개 이상" }
     $dps = 0.0
-    if ($dpsItem) { $dps = [Math]::Floor($it.Dps * @(0.9, 0.85, 0.8)[[Math]::Min(2, $step)]); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+    $dk = 'dps'
+    if ($dpsItem) {
+        $kd = @(0.9, 0.85, 0.8)[[Math]::Min(2, $step)]; if ($tight -ge 1) { $kd = @(0.95, 1.0)[[Math]::Min(2, $tight) - 1] }; $pd = [double]$it.PDps; $ed = [double]$it.Dps - $pd
+        if ($pd -ge 0.6 * $it.Dps) { $dk = 'pdps'; $dps = [Math]::Floor($pd * $kd); $words = @("물리 초당 피해 $([int]$dps) 이상") + $words }
+        elseif ($ed -ge 0.6 * $it.Dps) { $dk = 'edps'; $dps = [Math]::Floor($ed * $kd); $words = @("원소 초당 피해 $([int]$dps) 이상") + $words }
+        else { $dps = [Math]::Floor($it.Dps * $kd); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+    }
     if ($defW.Count) { $words = @($defW) + $words }
     $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
     $left = @($use | Where-Object { $core -notcontains $_ }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
     if ($drop) { $wtxt += " · 매물이 적어 '$($drop.Text)'도 빼고 찾음" }
-    @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; Def = $def; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
+    $ilv = 0; if ($tight -ge 1 -and [int]$it.Ilvl -ge 75) { $ilv = [Math]::Min([int]$it.Ilvl, 82) }
+    if ($tight -ge 1) { $wtxt += " · 비슷한 매물이 많아 수치를 더 가깝게(내 수치의 $([int]($kf * 100))% 이상)$(if ($ilv) { ", 아이템 레벨 $ilv 이상" }) 맞춤" }
+    @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; DpsKey = $dk; Def = $def; Ilvl = $ilv; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
 }
 # 고유 아이템: 수치가 잘 나온 옵션(범위의 60% 이상)은 비슷한 수치끼리 비교
 function Get-UniquePlan($it, [int]$step) {
@@ -3774,11 +3782,12 @@ function New-TradeQuery($it, [string]$srv, $plan) {
         { $_ -in 'rare', 'magic' } {
             $tf = @{ rarity = @{ option = 'nonunique' } }
             if ($plan -and $plan.Cat -and -not $it.Unid) { $tf.category = @{ option = $plan.Cat } } elseif ($bs) { $q.type = $bs }
+            if ($plan -and $plan.Ilvl -and -not $it.Unid) { $tf.ilvl = @{ min = [int]$plan.Ilvl } }
             $filters.type_filters = @{ filters = $tf }
             if ($plan -and -not $it.Unid) {
                 $stats = @(@{ type = 'and'; filters = @($plan.Must) })
                 if ($plan.Need -gt 0) { $stats += @{ type = 'count'; value = @{ min = $plan.Need }; filters = @($plan.Rest) } }
-                if ($plan.Dps) { $filters.equipment_filters = @{ filters = @{ dps = @{ min = $plan.Dps } } } }
+                if ($plan.Dps) { $dkey = 'dps'; if ($plan.DpsKey) { $dkey = [string]$plan.DpsKey }; $filters.equipment_filters = @{ filters = @{ $dkey = @{ min = $plan.Dps } } } }
                 if ($plan.Def -and $plan.Def.Count) { if (-not $filters.equipment_filters) { $filters.equipment_filters = @{ filters = @{} } }; foreach ($dk in @($plan.Def.Keys)) { $filters.equipment_filters.filters[$dk] = $plan.Def[$dk] } }
             }
         }
@@ -3903,7 +3912,7 @@ function Send-TradeRequest($pc) {
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
         Add-RL 'exchange'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/exchange/poe2/$lg", $c); $pc.Stage = 'exch'
     } else {
-        if ($pc.Item.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $pc.Item $pc.Try } elseif ($pc.Item.Rarity -eq 'unique') { $pc.Plan = Get-UniquePlan $pc.Item $pc.Try }
+        if ($pc.Item.Rarity -in 'rare', 'magic') { $pc.Plan = Get-PricePlan $pc.Item $pc.Try ([int]$pc.Tight) } elseif ($pc.Item.Rarity -eq 'unique') { $pc.Plan = Get-UniquePlan $pc.Item $pc.Try }
         $body = (New-Json).Serialize((New-TradeQuery $pc.Item $pc.Srv $pc.Plan))
         $c = New-Object Net.Http.StringContent($body, [Text.Encoding]::UTF8, 'application/json')
         Add-RL 'search'; $pc.Task = $h.PostAsync("$($pc.Host)/api/trade2/search/poe2/$lg", $c); $pc.Stage = 'search'
@@ -3922,7 +3931,7 @@ function Step-PriceCheck {
     if ($pc.Stage -in 'done', 'error') { return $false }
     if ($pc.Stage -eq 'wait') {
         if ((Get-Date) -lt (Get-TradeReady $pc.Kind)) { $pc.Msg = '잠깐 기다리는 중…'; $pc.Cooling = $true; return $false }
-        $pc.Cooling = $false; $pc.Msg = '거래소에서 찾는 중…'; if ($pc.Try -ge 1) { $pc.Msg = '비슷한 매물이 적어 조건을 넓혀 다시 찾는 중…' }
+        $pc.Cooling = $false; $pc.Msg = '거래소에서 찾는 중…'; if ($pc.Try -ge 1) { $pc.Msg = '비슷한 매물이 적어 조건을 넓혀 다시 찾는 중…' }; if ([int]$pc.Tight -ge 1) { $pc.Msg = '비슷한 매물이 많아 조건을 좁혀 다시 찾는 중…' }
         try { Send-TradeRequest $pc } catch { $pc.Stage = 'error'; $pc.Msg = "요청 실패: $($_.Exception.Message)" }
         return $true
     }
@@ -3946,6 +3955,8 @@ function Step-PriceCheck {
             $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
             $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
             $wide = ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and $pc.Try -le 1 -and (@($pc.Plan.Must).Count + @($pc.Plan.Rest).Count) -ge 2) -or ($pc.Item.Rarity -eq 'unique' -and $pc.Try -eq 0 -and $pc.Plan -and @($pc.Plan.Must).Count)
+            if ([int]$pc.Tight -ge 1 -and $ids.Count -lt 8 -and $pc.Prev) { $ids = @($pc.Prev.Ids); $pc.Total = $pc.Prev.Total; $pc.QueryId = $pc.Prev.Q; $pc.Url = $pc.Prev.Url; $pc.Plan = $pc.Prev.Plan; $pc.TightDone = $true; $wide = $false }
+            if ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and $pc.Try -eq 0 -and -not $pc.TightDone -and [int]$pc.Tight -lt 2 -and $pc.Total -gt 60 -and $pc.Plan -and (@($pc.Plan.Must).Count + @($pc.Plan.Rest).Count + [int][bool]$pc.Plan.Dps) -ge 1) { $pc.Prev = @{ Ids = $ids; Total = $pc.Total; Q = $pc.QueryId; Url = $pc.Url; Plan = $pc.Plan }; $pc.Tight = [int]$pc.Tight + 1; $pc.Stage = 'wait'; return $true }
             $uc = $pc.Item.Rarity -eq 'unique' -and $pc.Item.Corrupted -and -not $pc.Item.Unid -and $pc.Try -le 1
             if ($ids.Count -lt 3 -and ($wide -or $uc)) { $pc.Try++; if ($uc -and -not ($pc.Plan -and @($pc.Plan.Must).Count)) { $pc.Try = 2 }; $pc.Stage = 'wait'; return $true }
             $pc.Acc = New-Object Collections.ArrayList; $pc.More = @($ids | Select-Object -Skip 10 -First 10)
