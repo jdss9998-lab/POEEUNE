@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.45",
-    "date":  "2026-12-17 22:03",
+    "version":  "1.0.46",
+    "date":  "2026-12-17 23:53",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -30,8 +30,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "83b56bd3bbab42049815318a0d21432e513dbccd011502ad8a852fcf23ddb4ec",
-                      "size":  612294
+                      "sha256":  "de4a615589890f7bc270cf8a235e5e1841f6a478a305e69ed1f4501b518bc3c3",
+                      "size":  646733
                   },
                   {
                       "p":  "app/update.ps1",
@@ -64,6 +64,11 @@
                       "size":  116651
                   },
                   {
+                      "p":  "app/시세옵션번호.json",
+                      "sha256":  "a75b57228cd83b31a6f69d0dcadbe8930e75dbcd5296c4519cc499888a4cd722",
+                      "size":  6021
+                  },
+                  {
                       "p":  "app/아틀라스그림.jpg",
                       "sha256":  "98c90fff0101e9a294f62dffc5b300a5c3fe29668f33095b4b5fe38ec94bf4e5",
                       "size":  88455
@@ -84,6 +89,11 @@
                       "size":  9214
                   },
                   {
+                      "p":  "app/제작자료.json",
+                      "sha256":  "ed858156f6baacf03b947098cc84641afb8753bec8986c91e847e3a7e32ee178",
+                      "size":  700545
+                  },
+                  {
                       "p":  "app/지도콘텐츠기준.json",
                       "sha256":  "c89c9f704c1375599f5059da93e07d4dd4a0f78c0822e7ed9c6c68e9464f0ee8",
                       "size":  12465
@@ -95,7 +105,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "823f08cddcaf08c8ac6ebaea3d931d88ed9c2bbcc53dc007ea27c26a81b7c272",
+                      "sha256":  "950f460a2a587e27e43bbaca19f18f899364d25d977e5669eb71bcad972ffd59",
                       "size":  20
                   }
               ]

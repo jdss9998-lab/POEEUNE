@@ -3464,6 +3464,13 @@ function Get-TradeData([string]$lang) {
 }
 
 # ---- 아이템 글 읽기 (한국어/영어 게임 둘 다)
+$StatPrefFile = Join-Path $PanelDir '시세옵션번호.json'
+$script:StatPref = $null
+function Get-StatPref([string]$cat, [string]$k) {
+    if ($null -eq $script:StatPref) { $script:StatPref = @{}; try { if (Test-Path -LiteralPath $StatPrefFile) { $script:StatPref = (New-Json).DeserializeObject([IO.File]::ReadAllText($StatPrefFile, [Text.Encoding]::UTF8)) } } catch {} }
+    foreach ($c in @($cat, ($cat -replace '\..*$', ''))) { if ($c -and $script:StatPref.ContainsKey($c) -and $script:StatPref[$c].ContainsKey($k)) { return [string]$script:StatPref[$c][$k] } }
+    $null
+}
 $ModHeads = [ordered]@{ '고정|Implicit' = 'implicit'; '인챈트|Enchant' = 'enchant'; '타락|Corrupt' = 'enchant'; '룬|Rune' = 'rune'; '분열|Fractured' = 'fractured'; '훼손|Desecrated' = 'desecrated'; '제작|Crafted' = 'crafted' }
 function Parse-ItemText([string]$text) {
     if (-not $text) { return $null }
@@ -3482,7 +3489,7 @@ function Parse-ItemText([string]$text) {
     $names = @(); while ($i -lt $lines.Count -and $lines[$i] -ne '--------') { if ($lines[$i]) { $names += $lines[$i] }; $i++ }
     if ($names.Count) { $it.Name = $names[0] }; if ($names.Count -gt 1) { $it.Base = $names[1] }
     $td = $null; try { $td = Get-TradeData $it.Lang } catch {}
-    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0; $htier = 0
+    $mods = @(); $dm = 0.0; $aps = 0.0; $htyp = ''; $miss = 0; $htier = 0; $pcat = $null
     for (; $i -lt $lines.Count; $i++) {
         $l = $lines[$i]; if ($l -eq '--------') { $htyp = ''; $htier = 0 }; if (-not $l -or $l -eq '--------') { continue }
         # 옵션 자세히 보기로 복사한 글: { 접두어 속성 … } 줄이 따로 있고, 숫자 뒤에 (50-59) 같은 범위가 붙음
@@ -3490,7 +3497,7 @@ function Parse-ItemText([string]$text) {
         $roll = $null; $rgm = [regex]::Match($l, '(\d+(?:\.\d+)?)\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)'); if ($rgm.Success) { $rlo = [double]$rgm.Groups[2].Value; $rhi = [double]$rgm.Groups[3].Value; if ($rhi -lt $rlo) { $rsw = $rlo; $rlo = $rhi; $rhi = $rsw }; if ($rhi -gt $rlo) { $roll = [Math]::Max(0.0, [Math]::Min(1.0, ([double]$rgm.Groups[1].Value - $rlo) / ($rhi - $rlo))) } }
         $l = ([regex]::Replace($l, '(?<=\d)\s*\([+\-]?\d[\d\s\.,+\-–—~]*\)', '') -replace '\s+[—–]\s+[^\d]*$', '').Trim()
         if ($l -match '^(아이템 레벨|Item Level):\s*(\d+)') { $it.Ilvl = [int]$Matches[2]; continue }
-        if ($l -match '^(품질|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
+        if ($l -match '^(품질|퀄리티|Quality)[^:]*:\s*\+?(\d+)') { $it.Quality = [int]$Matches[2]; continue }
         if ($l -match '^(중첩 개수|Stack Size):\s*([\d,\.]+)') { $it.Stack = [int](($Matches[2]) -replace '[,\.]', ''); continue }
         if ($it.Rarity -eq 'gem' -and $l -match '^(레벨|Level):\s*(\d+)') { $it.GemLevel = [int]$Matches[2]; continue }
         if ($l -match '^(타락|Corrupted)$') { $it.Corrupted = $true; continue }
@@ -3513,6 +3520,11 @@ function Parse-ItemText([string]$text) {
         }
         $cands = @($td.Stats[$k]); $loc = ($it.Ar -gt 0 -or $it.Ev -gt 0 -or $it.Es -gt 0 -or $dm -gt 0)
         $cands = @($cands | Where-Object { [bool]$_.Local -eq $loc }) + @($cands | Where-Object { [bool]$_.Local -ne $loc })
+        if (@($cands | ForEach-Object { Get-StatId $_.Id } | Select-Object -Unique).Count -gt 1) {
+            if ($null -eq $pcat) { $pcat = ''; try { $pcat = [string](Get-PriceCat ([pscustomobject]@{ Class = $it.Class; Base = $it.Base })) } catch {} }
+            $pref = Get-StatPref $pcat $k
+            if ($pref) { $cands = @($cands | Where-Object { (Get-StatId $_.Id) -eq $pref }) + @($cands | Where-Object { (Get-StatId $_.Id) -ne $pref }) }
+        }
         $pick = $null
         foreach ($want in @($typ, 'explicit', 'implicit', 'fractured', 'desecrated', 'enchant', 'rune')) { if (-not $want) { continue }; $pick = @($cands | Where-Object { $_.Type -eq $want }) | Select-Object -First 1; if ($pick) { break } }
         if (-not $pick) { $pick = $cands[0] }
@@ -3668,34 +3680,72 @@ function Get-PricePlan($it, [int]$step) {
     $defMods = @(); if ($cat -match '^armour\.' -and ($it.Ar -gt 0 -or $it.Ev -gt 0 -or $it.Es -gt 0)) { $defMods = @($use | Where-Object { $_.Local -and $_.Text -match '방어도|회피|에너지 보호막|Armour|Evasion|Energy Shield' }) }
     $def = [ordered]@{}; $defW = @()
     if ($defMods.Count) {
-        $use = @($use | Where-Object { $defMods -notcontains $_ }); $k = $(if ($step -ge 1) { 0.8 } else { 0.9 })
+        $use = @($use | Where-Object { $defMods -notcontains $_ }); $k = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]
         foreach ($dd in @(@('ar', $it.Ar, '방어도'), @('ev', $it.Ev, '회피'), @('es', $it.Es, '에너지 보호막'))) { if ($dd[1] -gt 0) { $mn = [int][Math]::Floor($dd[1] * $k); $def[$dd[0]] = @{ min = $mn }; $defW += "$($dd[2]) $mn 이상" } }
     }
     $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) })
     # I = 이 옵션이 값을 얼마나 올릴 수 있나(중요도), S = 내 수치가 보통 매물보다 좋은가
     $sc = @{}; $im = @{}; foreach ($m in $use) { $g = Get-ModScore $cat $m; $sc[$m.Text] = $g.S; $im[$m.Text] = $g.I }
-    $ranked = @($use | Where-Object { $sc[$_.Text] -gt -1.5 } | Sort-Object @{ e = { $im[$_.Text] + 0.5 * $sc[$_.Text] }; Descending = $true })
-    $core = @($ranked | Where-Object { $im[$_.Text] -ge 0.5 } | Select-Object -First 4); $weak = $false
-    if (-not $core.Count) { $core = @($ranked | Where-Object { $im[$_.Text] -gt 0.3 } | Select-Object -First 2); $weak = $true }
-    $drop = $null; if ($step -ge 2 -and $core.Count -ge 2) { $drop = $core[$core.Count - 1]; $core = @($core | Select-Object -First ($core.Count - 1)) }
-    $must = @(); $words = @()
-    foreach ($m in $core) {
-        $f = @{ id = $m.Id }
+    $kf = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]
+    # 거래소 합계로 묶는 옵션 (저항은 어느 원소든 합이 중요, 생명력·능력치도 합)
+    $ps = [ordered]@{}; $pm = @{}; $merged = @()
+    foreach ($m in $use) {
+        if ($null -eq $m.Value -or $m.Value -le 0) { continue }
+        $tx = [string]$m.Text; $v = [double]$m.Value; $hit = $false
+        if ($tx -match '^모든 원소 저항 \+|to all Elemental Resistances') { $ps['pseudo.pseudo_total_elemental_resistance'] += 3 * $v; $hit = $true; $pm['pseudo.pseudo_total_elemental_resistance'] += @($m) }
+        elseif ($tx -match '^((화염|냉기|번개|카오스)(,| 및 )?\s*)+저항 \+\d+(\.\d+)?%$|^\+?\d+% to (Fire|Cold|Lightning|Chaos)( and (Fire|Cold|Lightning|Chaos))? Resistances?$') {
+            $ne = ([regex]::Matches($tx, '화염|냉기|번개|Fire|Cold|Lightning')).Count; $nc = ([regex]::Matches($tx, '카오스|Chaos')).Count
+            if ($ne) { $ps['pseudo.pseudo_total_elemental_resistance'] += $ne * $v; $pm['pseudo.pseudo_total_elemental_resistance'] += @($m) }
+            if ($nc) { $ps['pseudo.pseudo_total_chaos_resistance'] += $v; $pm['pseudo.pseudo_total_chaos_resistance'] += @($m) }
+            $hit = $true
+        }
+        elseif ($tx -match '^생명력 최대치 \+\d+$|^\+\d+ to maximum Life$') { $ps['pseudo.pseudo_total_life'] += $v; $pm['pseudo.pseudo_total_life'] += @($m); $hit = $true }
+        elseif ($tx -match '^모든 능력치 \+|to all Attributes') { $ps['pseudo.pseudo_total_attributes'] += 3 * $v; $pm['pseudo.pseudo_total_attributes'] += @($m); $hit = $true }
+        elseif ($tx -match '^(힘|민첩|지능)( 및 (힘|민첩|지능))? \+\d+$|^\+\d+ to (Strength|Dexterity|Intelligence)( and (Strength|Dexterity|Intelligence))?$') { $na = ([regex]::Matches($tx, '힘|민첩|지능|Strength|Dexterity|Intelligence')).Count; $ps['pseudo.pseudo_total_attributes'] += $na * $v; $pm['pseudo.pseudo_total_attributes'] += @($m); $hit = $true }
+        if ($hit) { $merged += $m }
+    }
+    $fl = @()   # @{ F = 거래소 조건; W = 중요도; Txt; Mods }
+    $pname = @{ 'pseudo.pseudo_total_elemental_resistance' = '원소 저항 합'; 'pseudo.pseudo_total_chaos_resistance' = '카오스 저항 합'; 'pseudo.pseudo_total_life' = '생명력 합'; 'pseudo.pseudo_total_attributes' = '능력치 합' }
+    $pbase = @{ 'pseudo.pseudo_total_elemental_resistance' = 0.5; 'pseudo.pseudo_total_chaos_resistance' = 0.45; 'pseudo.pseudo_total_life' = 0.5; 'pseudo.pseudo_total_attributes' = 0.2 }
+    foreach ($pk in @($ps.Keys)) {
+        $w = $pbase[$pk]; foreach ($m in @($pm[$pk])) { if ($im[$m.Text] -gt $w) { $w = $im[$m.Text] } }
+        # 합이 클수록 더 중요 (저항 합 80% 넘으면 아주 좋은 것)
+        if ($pk -like '*elemental*') { $w += [Math]::Min(0.6, $ps[$pk] / 150) } elseif ($pk -like '*life') { $w += [Math]::Min(0.5, $ps[$pk] / 300) }
+        $mn = [Math]::Floor($ps[$pk] * $kf)
+        $fl += @{ F = @{ id = $pk; value = @{ min = $mn } }; W = $w; Txt = "$($pname[$pk]) $mn 이상"; Mods = @($pm[$pk]) }
+    }
+    foreach ($m in $use) {
+        if ($merged -contains $m) { continue }
+        $w = [double]$im[$m.Text] + 0.3 * [Math]::Max(0.0, [double]$sc[$m.Text])
+        # 표가 틀리게 잡은 것 바로잡기 (형 확인: 허리띠는 방어도·저항·생명력이 값을 정하고 마나는 상관없음)
+        if ($cat -like 'accessory.*' -and $m.Text -match '^(방어도|회피|에너지 보호막 최대치) \+\d+$|^\+\d+ to (Armour|Evasion Rating|maximum Energy Shield)$') { $w = [Math]::Max($w, 0.45) }
+        if ($cat -notmatch 'wand|staff|focus|sceptre' -and $m.Text -match '^마나 최대치 \+|to maximum Mana$') { $w = [Math]::Min($w, 0.1) }
+        if ($m.Text -match '^기절 한계치|^시야 반경|Stun Threshold|Light Radius') { $w = [Math]::Min($w, 0.1) }
+        if ($w -lt 0.15 -or $sc[$m.Text] -le -1.5) { continue }   # 값에 거의 영향 없는 옵션
+        $f = @{ id = $m.Id }; $mt = $m.Text -replace '\s*\([^)]*\)', ''; $tw = $mt
         if ($null -ne $m.Value -and $m.Value -ne 0) {
             $ng = $m.Value -lt 0; $mn = [Math]::Abs([double]$m.Value)
-            if ($mn -le 5) { if ($step -ge 1 -and $mn -gt 1 -and $m.Text -notmatch '스킬 레벨|Level of all') { $mn = $mn - 1 } }
-            else { $mn = [Math]::Floor($mn * $(if ($step -ge 1) { 0.8 } else { 0.9 }) * 10) / 10 }
-            if ($ng) { $f.value = @{ max = -$mn } } else { $f.value = @{ min = $mn } }; $mt = $m.Text -replace '\s*\([^)]*\)', ''; $words += "$mt ($mn 이상)"
-        } else { $words += $m.Text }
-        $must += $f
+            if ($mn -le 5) { if ($step -ge 2 -and $mn -gt 1 -and $m.Text -notmatch '스킬 레벨|Level of all') { $mn = $mn - 1 } }
+            else { $mn = [Math]::Floor($mn * $kf * 10) / 10 }
+            if ($ng) { $f.value = @{ max = -$mn } } else { $f.value = @{ min = $mn } }; $tw = "$mt ($mn 이상)"
+        }
+        $fl += @{ F = $f; W = $w; Txt = $tw; Mods = @($m) }
     }
+    $fl = @($fl | Sort-Object { $_.W } -Descending | Select-Object -First 6)
+    $weak = -not @($fl | Where-Object { $_.W -ge 0.45 }).Count
+    $nm = @(2, 2, 1)[[Math]::Min(2, $step)]; if ($step -eq 0) { $nm = $fl.Count }
+    $mustL = @($fl | Select-Object -First $nm); $restL = @($fl | Select-Object -Skip $nm)
+    $need = 0; if ($restL.Count) { if ($step -le 1) { $need = [Math]::Max(1, $restL.Count - 1) } else { $need = [Math]::Max(1, [int][Math]::Ceiling($restL.Count / 2)) } }
+    $must = @($mustL | ForEach-Object { $_.F }); $rest = @($restL | ForEach-Object { $_.F })
+    $core = @($fl | ForEach-Object { $_.Mods } | ForEach-Object { $_ }); $drop = $null
+    $words = @($mustL | ForEach-Object { $_.Txt }); if ($restL.Count) { $words += "그 밖에 $(@($restL | ForEach-Object { $_.Txt }) -join ', ') 중 $($need)개 이상" }
     $dps = 0.0
-    if ($dpsItem) { $dps = [Math]::Floor($it.Dps * $(if ($step -ge 1) { 0.85 } else { 0.9 })); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+    if ($dpsItem) { $dps = [Math]::Floor($it.Dps * @(0.9, 0.85, 0.8)[[Math]::Min(2, $step)]); $words = @("초당 피해 $([int]$dps) 이상") + $words }
     if ($defW.Count) { $words = @($defW) + $words }
     $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
-    $left = @($use | Where-Object { $core -notcontains $_ -and $_ -ne $drop }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
+    $left = @($use | Where-Object { $core -notcontains $_ }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
     if ($drop) { $wtxt += " · 매물이 적어 '$($drop.Text)'도 빼고 찾음" }
-    @{ Cat = $cat; Must = $must; Rest = @(); Need = 0; Dps = $dps; Def = $def; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
+    @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; Def = $def; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
 }
 # 고유 아이템: 수치가 잘 나온 옵션(범위의 60% 이상)은 비슷한 수치끼리 비교
 function Get-UniquePlan($it, [int]$step) {
@@ -3895,7 +3945,7 @@ function Step-PriceCheck {
         'search-read' {
             $ids = @($j['result']); $pc.Total = [int]$j['total']; $pc.QueryId = [string]$j['id']
             $pc.Url = "$($pc.Host)/trade2/search/poe2/$([uri]::EscapeDataString($pc.League))/$($pc.QueryId)"
-            $wide = ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and ($pc.Try -eq 0 -or ($pc.Try -eq 1 -and @($pc.Plan.Core).Count -ge 2))) -or ($pc.Item.Rarity -eq 'unique' -and $pc.Try -eq 0 -and $pc.Plan -and @($pc.Plan.Must).Count)
+            $wide = ($pc.Item.Rarity -in 'rare', 'magic' -and $pc.Item.Mods.Count -and $pc.Try -le 1 -and (@($pc.Plan.Must).Count + @($pc.Plan.Rest).Count) -ge 2) -or ($pc.Item.Rarity -eq 'unique' -and $pc.Try -eq 0 -and $pc.Plan -and @($pc.Plan.Must).Count)
             $uc = $pc.Item.Rarity -eq 'unique' -and $pc.Item.Corrupted -and -not $pc.Item.Unid -and $pc.Try -le 1
             if ($ids.Count -lt 3 -and ($wide -or $uc)) { $pc.Try++; if ($uc -and -not ($pc.Plan -and @($pc.Plan.Must).Count)) { $pc.Try = 2 }; $pc.Stage = 'wait'; return $true }
             $pc.Acc = New-Object Collections.ArrayList; $pc.More = @($ids | Select-Object -Skip 10 -First 10)
@@ -4504,6 +4554,21 @@ function Render-Price {
     if ($script:F2Fail) { $o += '<div class="impmsg bad" style="margin-top:8px">다른 프로그램이 ' + (KL 'price') + ' 키를 쓰고 있어서 단축키를 못 잡았어요. ⚙ 설정에서 다른 키로 바꾸거나 Ctrl+C로 복사해 주세요.</div>' }
     $o += '</div>'
 
+    # 제작법 보기: 만들고 싶은 아이템 글을 복사해 두고 버튼 → 그 아이템의 제작 안내
+    $o += "<div class=""card""><div class=""zh"">제작법 보기 <span class=""sub"">만들고 싶은 아이템을 복사하면 좋은 아이템 만드는 법을 알려 드려요</span></div>"
+    $o += '<div class="sub">게임 아이템 위에서 Ctrl+C(또는 다른 곳의 아이템 글을 복사) → 아래 버튼. 접두/접미 빈 자리, 붙이면 좋은 옵션, 성공 확률, 화폐 비용이 나와요. 일반(흰색) 기본템도 돼요.</div>'
+    $o += '<div class="cmprow" style="margin-top:6px"><a class="btn go" href="javascript:go(''app://craft/clip'')">복사한 아이템으로 제작법 보기</a>'
+    if ($script:CraftIt) { $o += '<a class="btn" href="javascript:go(''app://craft/clear'')">닫기</a>' }
+    $o += '</div>'
+    if ($script:CraftMsg) { $o += "<div class=""impmsg bad"" style=""margin-top:6px"">$(Esc $script:CraftMsg)</div>" }
+    $o += '</div>'
+    if ($script:CraftIt) {
+        $ci = $script:CraftIt; $rc = @{ unique = 'c-u'; rare = 'c-r'; magic = 'c-m' }[$ci.Rarity]
+        $cr = ''; try { $cr = Render-Craft $ci } catch { $cr = "<div class=""card""><div class=""note"">제작 안내를 만들지 못했어요: $(Esc $_.Exception.Message)</div></div>" }
+        if (-not $cr) { $cr = '<div class="card"><div class="note">이 아이템 종류는 제작 자료가 없어요 (장비·장신구·무기만 돼요).</div></div>' }
+        $o += "<div class=""pnm $rc"" style=""margin:4px 0 0 4px"">$(Esc $ci.Name)</div>" + $cr
+    }
+
     $pc = $script:PC
     if ($pc) {
         $it = $pc.Item; $r = $pc.Result
@@ -4537,6 +4602,7 @@ function Render-Price {
         }
         if ($pc.Url) { $o += "<div style=""margin-top:10px""><a class=""btn go"" href=""javascript:go('app://price/open')"">거래소에서 보기</a></div>" }
         $o += '</div>'
+        if ($it.Rarity -in 'rare', 'magic' -and -not $it.Corrupted -and -not $it.Unid) { try { $o += Render-Craft $it } catch { $o += "<div class=""card""><div class=""zh"">제작 안내</div><div class=""note"">제작 안내를 만들지 못했어요: $(Esc $_.Exception.Message)</div></div>" } }
     } else {
         $o += '<div class="hero"><b>아직 확인한 아이템이 없어요</b>게임에서 아이템에 마우스를 올리고 ' + (KL 'price') + '를 눌러 보세요.</div>'
     }
@@ -4560,6 +4626,271 @@ function Render-Price {
         if ($sum.Count) { $o += '<div class="psum">합계 (대략): ' + ((@($sum.Keys | Sort-Object { -$sum[$_] }) | ForEach-Object { "<b>$(Format-Amt $sum[$_])</b> $(Esc (Get-CurText $_))" }) -join ' + ') + '</div>' }
         $o += "<div style=""margin-top:8px""><a class=""btn"" href=""javascript:go('app://price/clear')"">목록 비우기</a></div></div>"
     }
+    $o + '</div>'
+}
+
+# ---------------------------------------------------------------- 제작 안내 (시세 확인 탭, F2로 확인한 희귀/마법 장비)
+# 제작자료.json = poe2db 한국어판의 아이템 종류별 옵션 표 (접두/접미, 옵션 레벨, 나올 가중치, 한글 글). 배포\제작자료만들기.ps1로 다시 만듦
+$CraftFile = Join-Path $PanelDir '제작자료.json'
+$script:CraftD = $null; $script:CraftRxC = @{}; $script:CraftPg = @{}
+function Get-CraftData {
+    if ($null -eq $script:CraftD) { $script:CraftD = @{}; try { if (Test-Path -LiteralPath $CraftFile) { $script:CraftD = (New-Json).DeserializeObject([IO.File]::ReadAllText($CraftFile, [Text.Encoding]::UTF8)) } } catch {} }
+    $script:CraftD
+}
+$CraftPageByCat = @{ 'armour.buckler' = 'Bucklers'; 'armour.focus' = 'Foci'; 'armour.quiver' = 'Quivers'; 'accessory.amulet' = 'Amulets'; 'accessory.ring' = 'Rings'; 'accessory.belt' = 'Belts'
+    'weapon.onemace' = 'One_Hand_Maces'; 'weapon.twomace' = 'Two_Hand_Maces'; 'weapon.warstaff' = 'Quarterstaves'; 'weapon.bow' = 'Bows'; 'weapon.crossbow' = 'Crossbows'; 'weapon.spear' = 'Spears'; 'weapon.sceptre' = 'Sceptres'
+    'weapon.wand' = 'Wands'; 'weapon.staff' = 'Staves'; 'weapon.talisman' = 'Talismans'; 'weapon.claw' = 'Claws'; 'weapon.dagger' = 'Daggers'; 'weapon.onesword' = 'One_Hand_Swords'; 'weapon.twosword' = 'Two_Hand_Swords'
+    'weapon.oneaxe' = 'One_Hand_Axes'; 'weapon.twoaxe' = 'Two_Hand_Axes'; 'weapon.flail' = 'Flails' }
+$CraftSlotByCat = @{ 'armour.gloves' = 'Gloves'; 'armour.helmet' = 'Helmet'; 'armour.chest' = 'Body Armour'; 'armour.boots' = 'Boots'; 'accessory.amulet' = 'Amulet'; 'accessory.ring' = 'Ring'; 'accessory.belt' = 'Belt'; 'armour.shield' = 'Weapon 2'; 'armour.buckler' = 'Weapon 2'; 'armour.focus' = 'Weapon 2'; 'armour.quiver' = 'Weapon 2' }
+$CraftCur = [ordered]@{ 'exalted' = '엑잘티드 오브'; 'greater-exalted-orb' = '상위 엑잘티드 오브'; 'perfect-exalted-orb' = '완벽한 엑잘티드 오브'; 'chaos' = '카오스 오브'; 'regal' = '제왕의 오브'
+    'omen-of-sinistral-exaltation' = '좌측 찬미의 징조'; 'omen-of-dextral-exaltation' = '우측 찬미의 징조'; 'omen-of-whittling' = '절사의 징조'; 'omen-of-sinistral-erasure' = '좌측 말소의 징조'; 'omen-of-dextral-erasure' = '우측 말소의 징조'
+    'omen-of-sinistral-necromancy' = '좌측 강령술의 징조'; 'omen-of-dextral-necromancy' = '우측 강령술의 징조'; 'preserved-rib' = '보존된 갈비뼈'; 'preserved-jawbone' = '보존된 턱뼈'; 'preserved-collarbone' = '보존된 빗장뼈' }
+function Get-CraftPage($it) {
+    $cat = [string](Get-PriceCat $it); if (-not $cat) { return $null }
+    if ($CraftPageByCat.ContainsKey($cat)) { return $CraftPageByCat[$cat] }
+    $pre = @{ 'armour.gloves' = 'Gloves'; 'armour.helmet' = 'Helmets'; 'armour.chest' = 'Body_Armours'; 'armour.boots' = 'Boots'; 'armour.shield' = 'Shield' }[$cat]
+    if (-not $pre) { return $null }
+    $at = @(); $hit = $null
+    foreach ($nm in @([string]$it.Base, (([string]$it.Base) -replace '^(룬숙련|우수한)\s+', ''))) { foreach ($b in (Get-BaseData)['b']) { if ($b[0] -eq $nm) { $hit = $b; break } }; if ($hit) { break } }
+    if ($hit) { if ([int]$hit[4] -gt 0) { $at += 'str' }; if ([int]$hit[5] -gt 0) { $at += 'dex' }; if ([int]$hit[6] -gt 0) { $at += 'int' } }
+    if (-not $at.Count) { if ($it.Ar -gt 0) { $at += 'str' }; if ($it.Ev -gt 0) { $at += 'dex' }; if ($it.Es -gt 0) { $at += 'int' } }
+    if (-not $at.Count) { return $null }
+    $a = $at -join '_'
+    if ($pre -eq 'Shield') { return @{ 'str' = 'Tower_Shields'; 'str_dex' = 'Targes'; 'str_int' = 'Crest_Shields' }[$a] }
+    if ($a -eq 'str_dex_int' -and $pre -ne 'Body_Armours') { return $null }
+    "$($pre)_$a"
+}
+$CraftRangeRx = '\(\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*\)'
+function Get-CraftKey([string]$line) { Norm-Mod ([regex]::Replace($line, $CraftRangeRx, '#')) }
+# 옵션 표의 글 한 줄 → 아이템 글과 맞춰 볼 정규식 + 숫자 칸마다 범위
+function Get-CraftRx([string]$line) {
+    if ($script:CraftRxC.ContainsKey($line)) { return $script:CraftRxC[$line] }
+    $rx = ''; $rg = @(); $pos = 0
+    foreach ($m in [regex]::Matches($line, "$CraftRangeRx|(\d+(?:\.\d+)?)")) {
+        $rx += ([regex]::Escape($line.Substring($pos, $m.Index - $pos)) -replace '(\\ )+', '\s*')
+        if ($m.Groups[1].Success) { $lo = [Math]::Abs([double]$m.Groups[1].Value); $hi = [Math]::Abs([double]$m.Groups[2].Value) } else { $lo = [double]$m.Groups[3].Value; $hi = $lo }
+        if ($hi -lt $lo) { $t = $lo; $lo = $hi; $hi = $t }
+        $rx += '(\d+(?:\.\d+)?)'; $rg += , @($lo, $hi); $pos = $m.Index + $m.Length
+    }
+    $rx += ([regex]::Escape($line.Substring($pos)) -replace '(\\ )+', '\s*')
+    $o = [pscustomobject]@{ Rx = (New-Object regex ('^\s*' + $rx + '\s*$')); Rg = $rg }
+    $script:CraftRxC[$line] = $o; $o
+}
+function Test-CraftLine([string]$tpl, [string]$line) {
+    $c = Get-CraftRx $tpl; $m = $c.Rx.Match($line); if (-not $m.Success) { return $false }
+    for ($i = 0; $i -lt $c.Rg.Count; $i++) { $v = [double]$m.Groups[$i + 1].Value; if ($v -lt $c.Rg[$i][0] - 0.001 -or $v -gt $c.Rg[$i][1] + 0.001) { return $false } }
+    $true
+}
+# 한 아이템 종류의 옵션 표 (Ents: G 1=접두 2=접미, Fam, Lv, W, Text, Lines, Key)
+function Get-CraftPool([string]$pg) {
+    if ($script:CraftPg.ContainsKey($pg)) { return $script:CraftPg[$pg] }
+    $d = Get-CraftData; if (-not $d -or -not $d['p'] -or -not $d['p'].ContainsKey($pg)) { return $null }
+    $p = $d['p'][$pg]; $ents = @(); $des = @(); $ess = @()
+    foreach ($e in $p['m']) { $ln = @(([string]$e[4]) -split "`n"); $ents += [pscustomobject]@{ G = [int]$e[0]; Fam = [string]$e[1]; Lv = [int]$e[2]; W = [int]$e[3]; Text = [string]$e[4]; Lines = $ln; Key = ((@($ln | ForEach-Object { Get-CraftKey $_ })) -join '|') } }
+    foreach ($e in $p['d']) { $ln = @(([string]$e[1]) -split "`n"); $des += [pscustomobject]@{ G = [int]$e[0]; Fam = 'D:' + [string]$e[1]; Lv = [int]$e[2]; W = 0; Text = [string]$e[1]; Lines = $ln; Key = ((@($ln | ForEach-Object { Get-CraftKey $_ })) -join '|'); Who = ([string]$e[3] -replace '^-\s*', '') } }
+    foreach ($e in $p['e']) { $ess += [pscustomobject]@{ G = [int]$e[0]; Text = [string]$e[1]; Name = [string]$e[2]; Lv = [int]$e[3]; Key = (Get-CraftKey ([string]$e[1])) } }
+    $o = [pscustomobject]@{ Ents = $ents; Des = $des; Ess = $ess }
+    $script:CraftPg[$pg] = $o; $o
+}
+# 아이템의 옵션 줄마다 표에서 어떤 옵션(접두/접미, 등급)인지 찾음
+function Find-CraftMods($it, $pool) {
+    $lines = @(); $fr = @(); $skip = $false
+    foreach ($raw in @(([string]$it.Raw) -split "`r?`n")) {
+        $l = $raw.Trim(); if (-not $l) { continue }
+        # 옵션 자세히 보기 글: { 고정 속성 부여 } 아래 줄은 고정 옵션
+        if ($l -eq '--------') { $skip = $false; continue }
+        if ($l.StartsWith('{')) { $skip = ($l -match '고정|Implicit|인챈트|Enchant|룬|Rune'); continue }
+        if ($skip) { continue }
+        $l = ([regex]::Replace($l, '(?<=\d)\s*\([+\-]?\d[\d\s\.,+\-–—~]*\)', '') -replace '\s+[—–]\s+[^\d]*$', '').Trim()
+        if ($l -match '\((implicit|enchant|rune|augmented|고정|인챈트|룬)\)$') { continue }
+        $isF = $false; if ($l -match '^(.*?)\s*\((fractured|분열|분열됨)\)$') { $l = $Matches[1]; $isF = $true }
+        if ($l -match '^(.*?)\s*\((desecrated|crafted|훼손|훼손됨|제작|제작됨)\)$') { $l = $Matches[1] }
+        $lines += $l; $fr += $isF
+    }
+    $used = New-Object bool[] $lines.Count; $found = @()
+    $all = @(@($pool.Ents) + @($pool.Des))
+    # 두 줄짜리 옵션(회피 % + 생명력 같은)을 먼저
+    foreach ($e in @($all | Where-Object { $_.Lines.Count -ge 2 } | Sort-Object Lv -Descending)) {
+        $pick = @(); $ok = $true
+        foreach ($tl in $e.Lines) { $j = -1; for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $used[$i] -and $pick -notcontains $i -and (Test-CraftLine $tl $lines[$i])) { $j = $i; break } }; if ($j -lt 0) { $ok = $false; break }; $pick += $j }
+        if ($ok -and -not @($found | Where-Object { $_.E.Fam -eq $e.Fam }).Count) { foreach ($j in $pick) { $used[$j] = $true }; $found += [pscustomobject]@{ E = $e; Text = (@($pick | ForEach-Object { $lines[$_] }) -join ' / '); Frac = [bool]($fr[$pick[0]]) } }
+    }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($used[$i]) { continue }
+        $cand = @($all | Where-Object { $_.Lines.Count -eq 1 -and (Test-CraftLine $_.Lines[0] $lines[$i]) } | Sort-Object Lv -Descending)
+        $cand = @($cand | Where-Object { $f = $_.Fam; -not @($found | Where-Object { $_.E.Fam -eq $f }).Count })
+        if (-not $cand.Count) { continue }
+        $used[$i] = $true; $found += [pscustomobject]@{ E = $cand[0]; Text = $lines[$i]; Frac = [bool]$fr[$i] }
+    }
+    # 등급: 같은 옵션 중 레벨이 높은 순서 (1등급이 가장 좋음)
+    foreach ($f in $found) {
+        $sib = @($all | Where-Object { $_.G -eq $f.E.G -and $_.Fam -eq $f.E.Fam -and $_.Key -eq $f.E.Key } | Sort-Object Lv -Descending)
+        $t = 1; foreach ($s in $sib) { if ($s.Lv -gt $f.E.Lv) { $t++ } }
+        $f | Add-Member -NotePropertyName Tier -NotePropertyValue $t; $f | Add-Member -NotePropertyName Tiers -NotePropertyValue $sib.Count
+    }
+    # 거래소가 아는 옵션인데 표에서 못 찾은 것 (접두/접미를 모름)
+    $unk = @(); foreach ($m in @($it.Mods)) { if ($m.Type -in 'implicit', 'rune', 'enchant') { continue }; $t = [string]$m.Text; if (-not @($found | Where-Object { $_.Text -eq $t -or $_.Text.Contains($t) }).Count -and $lines -contains $t) { $unk += $t } }
+    [pscustomobject]@{ Found = $found; Unknown = $unk }
+}
+# 목표 빌드에서 이 칸에 원하는 옵션 (플래너 메모의 '#' 줄, POB 빌드면 실제 아이템 옵션)
+function Get-CraftWants([string]$slot) {
+    $items = @(); $src = ''
+    try {
+        $ps = Get-PlannerStageFor $script:Cfg.Target ([int](Get-CurLevel))
+        if ($ps) { $items = @($ps.Stage.Items); $src = "$($ps.Stage.Title) 단계" }
+        else { $tp = Get-TargetPobPath $script:Cfg.Target; if ($tp) { $items = @((Read-BuildKo $tp $script:Cfg.Target).Items); $src = 'POB 빌드' } }
+    } catch {}
+    $out = @()
+    foreach ($x in $items) {
+        if (-not $x -or -not $x.Item) { continue }
+        $sn = [string]$x.Slot
+        $okS = ($sn -eq $slot) -or ($slot -eq 'Ring' -and $sn -match '^Ring') -or ($slot -eq 'Weapon 1' -and $sn -eq 'Weapon 1') -or ($slot -eq 'Weapon 2' -and $sn -eq 'Weapon 2')
+        if (-not $okS) { continue }
+        foreach ($m in @($x.Item.Mods)) {
+            if ($m.PSObject.Properties['Tag'] -and [string]$m.Tag -in 'enchant', 'rune', 'implicit') { continue }
+            $tx = [string]$m.Text; if (-not $tx -or $tx -notmatch '[#\d]' -or $tx -match ':\s*[\d.]+%?$') { continue }
+            $lab = (($tx -replace '^\s*\d+\.\s*', '') -replace '\s*\([^)]*\)', '').Trim()
+            if (@($out | Where-Object { $_.L -eq $lab }).Count) { continue }
+            $out += [pscustomobject]@{ L = $lab; A = @(Get-WantAlts $tx) }
+        }
+    }
+    [pscustomobject]@{ Src = $src; W = $out }
+}
+function Test-CraftWant($e, $wants) { if ($e.Lines.Count -ne 1) { return '' }; foreach ($w in $wants) { if ($w.A -contains $e.Key) { return $w.L } }; '' }
+function Get-CraftRule([string]$t) { foreach ($r in $PriceCoreRx) { if ($t -match $r[0]) { return [double]$r[1] } }; 0.0 }
+function Get-CraftCost([string[]]$ids) { $s = 0.0; foreach ($id in $ids) { $v = Get-ExValue $id; if ($null -eq $v) { return $null }; $s += $v }; $s }
+function Format-CraftEx($v) { if ($null -eq $v) { return '<span class="sub">시세 없음</span>' }; if ($v -ge 300) { $dv = Get-ExValue 'divine'; if ($dv -gt 0) { return "$(Format-Amt $v) 엑잘 <span class=""sub"">(≈ $(Format-Amt ($v / $dv)) 디바인)</span>" } }; "$(Format-Amt $v) 엑잘" }
+function Format-Pct([double]$p) { if ($p -le 0) { return '<span class="sub">불가</span>' }; if ($p -lt 0.01) { return ('{0:0.0#}%' -f ($p * 100)) }; ('{0:0.#}%' -f ($p * 100)) }
+
+function Render-Craft($it) {
+    $pg = Get-CraftPage $it; if (-not $pg) { return '' }
+    $pool = Get-CraftPool $pg; if (-not $pool) { return '' }
+    $cat = [string](Get-PriceCat $it)
+    $slot = $CraftSlotByCat[$cat]; if (-not $slot) { if ($cat -like 'weapon.*') { $slot = 'Weapon 1' } }
+    $il = [int]$it.Ilvl; $ilNote = ''; if ($il -le 0) { $il = 82; $ilNote = ' (아이템 레벨을 몰라 82로 계산)' }
+    $fm = Find-CraftMods $it $pool; $found = @($fm.Found)
+    $wt = Get-CraftWants $slot; $wants = @($wt.W)
+    $mx = 3; if ($it.Rarity -eq 'magic') { $mx = 1 }
+    $nP = @($found | Where-Object { $_.E.G -eq 1 }).Count; $nS = @($found | Where-Object { $_.E.G -eq 2 }).Count
+    $openP = [Math]::Max(0, $mx - $nP); $openS = [Math]::Max(0, $mx - $nS)
+    $have = @{}; foreach ($f in $found) { $have[$f.E.Fam] = 1 }
+    $sideKo = @{ 1 = '접두'; 2 = '접미' }
+
+    $o = "<div class=""card""><div class=""zh"">제작 안내 <span class=""sub"">어떤 옵션이 붙으면 좋아지고, 어떻게 붙이나</span>$(Help-Btn 'craft')</div>"
+    $o += Help-Box 'craft' ('<ul><li>희귀 아이템은 <b>접두 3개 + 접미 3개</b>까지 옵션이 붙어요. 아래에 지금 옵션이 접두인지 접미인지, 몇 등급인지(1등급이 가장 좋음), 빈 자리가 어디인지 나와요.</li>' +
+        '<li><b>확률</b>은 게임 자료의 옵션 가중치(poe2db 한국어판에서 뽑음)로 계산했어요. 아이템 레벨이 낮으면 높은 등급 옵션은 나오지 않아요.</li>' +
+        '<li><b>좌측/우측 찬미의 징조</b>를 소지품에 두고 엑잘티드 오브를 쓰면 접두(좌측)/접미(우측)만 붙어요. <b>상위/완벽한 엑잘티드 오브</b>는 낮은 레벨 옵션(35/50 미만)이 안 나와서 높은 등급만 붙지만, 그 레벨보다 낮은 옵션(예: 근접 스킬 +1·+2)은 아예 못 붙여요.</li>' +
+        '<li>실패하면 그 빈 자리가 다른 옵션으로 채워져요. 다시 비우려면 소멸의 오브(무작위 하나 제거)나 카오스 오브(하나 지우고 하나 붙임)를 써야 해서 비용이 늘어요. 그래서 <b>성공 1번당 평균 비용</b>은 "몇 번 해야 한 번 성공하나 × 1회 비용"으로만 계산했어요(지우는 비용 제외).</li>' +
+        '<li><b>절사의 징조</b> + 카오스 오브 = 옵션 중 <b>레벨이 가장 낮은 것</b>을 확실히 지우고 새 옵션 1개를 붙여요. 쓸모없는 옵션이 가장 낮은 레벨일 때 좋아요.</li>' +
+        '<li><b>훼손</b>(보존된 갈비뼈·턱뼈·빗장뼈): 빈 자리에 숨은 옵션을 붙이고, 드러낼 때 나온 선택지 중에서 골라요. 좌측/우측 강령술의 징조로 접두/접미를 정할 수 있어요.</li>' +
+        '<li>목표 옵션은 빌드 가이드에서 고른 목표 빌드의 같은 칸 메모예요. 비용은 poe.ninja 화폐 시세(엑잘 기준)예요.</li></ul>')
+    if ($it.Rarity -eq 'normal') { $o += '<div class="pwhy y">일반(흰색) 기본템이에요. 먼저 에센스(옵션 하나 확정 + 희귀)나 연금술의 오브로 희귀로 만든 뒤, 아래처럼 엑잘티드 오브로 빈 자리를 채워요.</div>' }
+    $o += "<div class=""sub"">$(Esc $it.Base) · 아이템 레벨 $il$ilNote · 접두 <b>$nP/$mx</b> · 접미 <b>$nS/$mx</b>$(if ($wt.Src) { " · 목표: $(Esc $script:Cfg.Target) $(Esc $wt.Src)" })</div>"
+
+    # 지금 옵션
+    $o += '<table class="cmptbl" style="margin-top:6px"><thead><tr><th>지금 옵션</th><th>자리</th><th>등급</th><th>빌드</th></tr></thead><tbody>'
+    foreach ($f in @($found | Sort-Object { $_.E.G }, { -$_.E.Lv })) {
+        $wl = Test-CraftWant $f.E $wants; $rw = Get-CraftRule $f.Text
+        $jd = '<span class="sub">필요 없음</span>'; if ($wl) { $jd = '<b class="good">필요</b>' } elseif ($rw -ge 0.4) { $jd = '<span class="mid">값 오름</span>' }
+        $tc = ''; if ($f.Tier -le 1) { $tc = ' class="good"' } elseif ($f.Tier -ge 4) { $tc = ' class="bad"' }
+        $tg = ''; if ($f.E.Fam.StartsWith('D:')) { $tg = ' <span class="sub">(훼손)</span>' }; if ($f.Frac) { $tg += ' <span class="sub">(분열 · 안 지워짐)</span>' }
+        $tier = "<span$tc>$($f.Tier)등급</span> <span class=""sub"">/ $($f.Tiers) · 옵션 레벨 $($f.E.Lv)</span>"; if ($f.E.Fam.StartsWith('D:')) { $tier = '<span class="sub">-</span>' }
+        $o += "<tr><td>$(Esc $f.Text)$tg</td><td>$($sideKo[$f.E.G])</td><td>$tier</td><td>$jd</td></tr>"
+    }
+    foreach ($u in @($fm.Unknown)) { $o += "<tr><td>$(Esc $u)</td><td class=""sub"">?</td><td class=""sub"">표에 없음</td><td></td></tr>" }
+    for ($k = 0; $k -lt $openP; $k++) { $o += '<tr><td class="sub">(빈 자리)</td><td>접두</td><td></td><td></td></tr>' }
+    for ($k = 0; $k -lt $openS; $k++) { $o += '<tr><td class="sub">(빈 자리)</td><td>접미</td><td></td><td></td></tr>' }
+    $o += '</tbody></table>'
+    if (@($fm.Unknown).Count) { $o += '<div class="sub">표에 없는 옵션은 접두/접미를 몰라서 빈 자리 수가 실제보다 많게 보일 수 있어요.</div>' }
+
+    # 자리마다 붙을 수 있는 옵션 (아이템 레벨 이하, 이미 있는 옵션 종류 제외)
+    $poolOf = { param($g, $minLv) @($pool.Ents | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and $_.Lv -ge $minLv -and $_.W -gt 0 -and -not $have.ContainsKey($_.Fam) }) }
+    $isMagic = ($it.Rarity -eq 'magic')
+    $meth = @(
+        @{ N = '엑잘티드 오브'; Min = 0; Id = 'exalted' }, @{ N = '상위 엑잘티드 오브'; Min = 35; Id = 'greater-exalted-orb' }, @{ N = '완벽한 엑잘티드 오브'; Min = 50; Id = 'perfect-exalted-orb' })
+    if ($isMagic) { $meth = @(@{ N = '제왕의 오브'; Min = 0; Id = 'regal' }) }
+    $omen = @{ 1 = 'omen-of-sinistral-exaltation'; 2 = 'omen-of-dextral-exaltation' }
+    $best = @{}
+    foreach ($g in 1, 2) {
+        $open = $openP; if ($g -eq 2) { $open = $openS }
+        if ($open -le 0) { continue }
+        $all0 = & $poolOf $g 0; $tot = @{}; foreach ($m in $meth) { $tot[$m.Min] = ((& $poolOf $g $m.Min) | Measure-Object W -Sum).Sum }
+        $fams = @($all0 | Group-Object Fam | ForEach-Object {
+                $gr = @($_.Group | Sort-Object Lv -Descending); $top = $gr[0]
+                $wl = Test-CraftWant $top $wants; $rw = Get-CraftRule $top.Text
+                $pp = @{}; foreach ($m in $meth) { $w = ($gr | Where-Object { $_.Lv -ge $m.Min } | Measure-Object W -Sum).Sum; $pp[$m.Min] = $(if ($tot[$m.Min]) { [double]$w / $tot[$m.Min] } else { 0 }) }
+                [pscustomobject]@{ Top = $top; Want = $wl; Rule = $rw; P = $pp; Score = $(if ($wl) { 10 } else { 0 }) + $rw }
+            } | Where-Object { $_.Want -or $_.Rule -gt 0 } | Sort-Object Score, { $_.P[0] } -Descending | Select-Object -First 7)
+        if (-not $fams.Count) { continue }
+        $o += "<div class=""zh"" style=""margin-top:12px"">빈 $($sideKo[$g]) 자리에 붙일 옵션 <span class=""sub"">($($open)칸 · 이 아이템 레벨에서 나올 수 있는 가장 높은 등급)</span></div>"
+        $o += '<table class="cmptbl"><thead><tr><th>옵션</th><th>빌드</th>'
+        foreach ($m in $meth) { $o += "<th>$(Esc $m.N)$(if (-not $isMagic) { ' + ' + $(if ($g -eq 1) { '좌측' } else { '우측' }) + ' 찬미 징조' })</th>" }
+        $o += '</tr></thead><tbody>'
+        foreach ($f in $fams) {
+            $bw = '<span class="sub">-</span>'; if ($f.Want) { $bw = '<b class="good">목표</b>' } elseif ($f.Rule -ge 0.5) { $bw = '<span class="mid">값 오름</span>' }
+            $o += "<tr><td>$(Esc ($f.Top.Text -replace "`n", ' / '))</td><td>$bw</td>"; foreach ($m in $meth) { $o += "<td>$(Format-Pct $f.P[$m.Min])</td>" }; $o += '</tr>'
+        }
+        $o += '</tbody></table>'
+        # 목표 옵션 중 가장 좋은 것으로 방법 비교
+        $tg = @($fams | Where-Object { $_.Want }) | Select-Object -First 1; if (-not $tg) { $tg = $fams[0] }
+        $best[$g] = $tg
+        $rows = @()
+        foreach ($m in $meth) {
+            $ids = @($m.Id); if (-not $isMagic) { $ids += $omen[$g] }
+            $c = Get-CraftCost $ids; $p = [double]$tg.P[$m.Min]
+            $avg = $null; if ($null -ne $c -and $p -gt 0) { $avg = $c / $p }
+            $rows += [pscustomobject]@{ M = $m; C = $c; P = $p; Avg = $avg }
+        }
+        $o += "<div class=""pwhy"">목표 <b>$(Esc (($tg.Top.Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#'))</b>:</div><ul class=""pmods"">"
+        $ok = @($rows | Where-Object { $null -ne $_.Avg } | Sort-Object Avg)
+        foreach ($r in $rows) {
+            $nm = $r.M.N; if (-not $isMagic) { $nm += " + $($CraftCur[$omen[$g]])" }
+            $mark = ''; if ($ok.Count -and $r -eq $ok[0]) { $mark = ' <b class="good">← 가장 쌈</b>' }
+            $o += "<li>$(Esc $nm): 1번 $(Format-CraftEx $r.C) · 성공 확률 $(Format-Pct $r.P)$(if ($null -ne $r.Avg) { ' · 성공 1번당 평균 ' + (Format-CraftEx $r.Avg) })$mark</li>"
+        }
+        $o += '</ul>'
+        $o += "<div class=""sub"">실패하면 그 자리에 다른 $($sideKo[$g]) 옵션이 붙어요. 가장 잘 나오는 건 $(Esc ((@($all0 | Group-Object Fam | Sort-Object { -($_.Group | Measure-Object W -Sum).Sum } | Select-Object -First 3 | ForEach-Object { (@($_.Group | Sort-Object Lv -Descending)[0].Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#' })) -join ' · '))예요.</div>"
+        # 훼손으로 노릴 수 있는 것
+        if (-not $isMagic) {
+            $dz = @($pool.Des | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and -not $have.ContainsKey($_.Fam) -and ((Test-CraftWant $_ $wants) -or (Get-CraftRule $_.Text) -gt 0) })
+            if ($dz.Count) {
+                $bone = 'preserved-rib'; if ($cat -like 'weapon.*' -or $cat -eq 'armour.quiver') { $bone = 'preserved-jawbone' } elseif ($cat -like 'accessory.*') { $bone = 'preserved-collarbone' }
+                $nec = @{ 1 = 'omen-of-sinistral-necromancy'; 2 = 'omen-of-dextral-necromancy' }[$g]
+                $o += "<div class=""sub"" style=""margin-top:4px"">훼손으로도 노릴 수 있어요: $($CraftCur[$bone]) + $($CraftCur[$nec]) (1번 $(Format-CraftEx (Get-CraftCost @($bone, $nec)))) → $(Esc ((@($dz | Select-Object -First 4 | ForEach-Object { $_.Text -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#' })) -join ' · ')) 등</div>"
+            }
+        }
+    }
+    if (-not $openP -and -not $openS) { $o += '<div class="pwhy" style="margin-top:10px">빈 자리가 없어요. 바꾸려면 쓸모없는 옵션을 지워야 해요 (아래).</div>' }
+
+    # 쓸모없는 옵션 지우고 다시 붙이기
+    if (-not $isMagic) {
+        $weak = @($found | Where-Object { -not $_.Frac -and -not $_.E.Fam.StartsWith('D:') -and -not (Test-CraftWant $_.E $wants) -and (Get-CraftRule $_.Text) -lt 0.4 })
+        $nonF = @($found | Where-Object { -not $_.Frac })
+        if ($weak.Count -and $nonF.Count) {
+            $low = @($nonF | Sort-Object { $_.E.Lv })[0]
+            $o += '<div class="zh" style="margin-top:12px">쓸모없는 옵션 바꾸기</div><ul class="pmods">'
+            if ($weak -contains $low -and @($nonF | Where-Object { $_.E.Lv -eq $low.E.Lv }).Count -eq 1) {
+                # 지운 뒤: 그 자리 + 원래 빈 자리 중 아무 곳에 새 옵션 하나
+                $h2 = @{}; foreach ($k in $have.Keys) { if ($k -ne $low.E.Fam) { $h2[$k] = 1 } }
+                $oP = $openP; $oS = $openS; if ($low.E.G -eq 1) { $oP++ } else { $oS++ }
+                $pz = @($pool.Ents | Where-Object { $_.Lv -le $il -and $_.W -gt 0 -and -not $h2.ContainsKey($_.Fam) -and (($_.G -eq 1 -and $oP -gt 0) -or ($_.G -eq 2 -and $oS -gt 0)) })
+                $tw = ($pz | Measure-Object W -Sum).Sum; $hw = ($pz | Where-Object { Test-CraftWant $_ $wants } | Measure-Object W -Sum).Sum
+                $o += "<li><b>절사의 징조 + 카오스 오브</b> (1번 $(Format-CraftEx (Get-CraftCost @('omen-of-whittling', 'chaos')))): 레벨이 가장 낮은 <b>$(Esc $low.Text)</b>가 확실히 지워지고 새 옵션 1개가 붙어요. 새 옵션이 목표 옵션일 확률 $(Format-Pct $(if ($tw) { [double]$hw / $tw } else { 0 })).</li>"
+            }
+            foreach ($g in 1, 2) {
+                $wg = @($weak | Where-Object { $_.E.G -eq $g }); if (-not $wg.Count) { continue }
+                $ng = @($nonF | Where-Object { $_.E.G -eq $g }).Count
+                $er = @{ 1 = 'omen-of-sinistral-erasure'; 2 = 'omen-of-dextral-erasure' }[$g]
+                $o += "<li><b>$($CraftCur[$er]) + 카오스 오브</b> (1번 $(Format-CraftEx (Get-CraftCost @($er, 'chaos')))): $($sideKo[$g]) $($ng)개 중 하나가 무작위로 지워져요. 쓸모없는 $(Esc ((@($wg | ForEach-Object { $_.Text })) -join ', '))가 지워질 확률 $(Format-Pct ([double]$wg.Count / [Math]::Max(1, $ng))).</li>"
+            }
+            $o += '</ul>'
+        }
+    }
+
+    # 처음부터 만들 때: 에센스로 확정되는 목표 옵션
+    $es = @(); $esN = @{}; foreach ($w in $wants) { $hit = @($pool.Ess | Where-Object { $w.A -contains $_.Key -and $_.Lv -le $il } | Sort-Object Lv -Descending | Select-Object -First 1); if ($hit.Count -and -not $esN.ContainsKey($hit[0].Name)) { $esN[$hit[0].Name] = 1; $es += "$(($hit[0].Text) -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#') → $($hit[0].Name)" } }
+    if ($es.Count) { $o += "<div class=""sub"" style=""margin-top:10px"">처음부터 만들 때: 일반/마법 기본템에 에센스를 쓰면 희귀가 되면서 그 옵션이 확정으로 붙어요. $(Esc ($es -join ' · '))</div>" }
+    if (-not $wants.Count) { $o += '<div class="sub" style="margin-top:6px">빌드 가이드에서 목표 빌드를 고르면 그 빌드에 필요한 옵션을 "목표"로 표시해요.</div>' }
     $o + '</div>'
 }
 
@@ -6100,6 +6431,7 @@ if ($Test) {
             $pb = Draw-PriceBitmap $script:PC; $pb.Save((Join-Path $TestOut ("price_" + [IO.Path]::GetFileNameWithoutExtension($pf) + ".png"))); $pb.Dispose()
         }
         $script:Cfg.Tab = 'price'
+        if ($env:PANEL_CRAFTTEST) { $script:CraftIt = Parse-ItemText ([IO.File]::ReadAllText($env:PANEL_CRAFTTEST, [Text.Encoding]::UTF8)) }   # [복사한 아이템으로 제작법 보기] 시험
         [IO.File]::WriteAllText((Join-Path $TestOut 'panel_price.html'), (Render-Page), (New-Object Text.UTF8Encoding($true)))
         return
     }
@@ -6343,6 +6675,18 @@ $cmdTimer.Add_Tick({
                 'scanlab' { $q = $arg -split ':'; if ($q.Count -eq 2) { Add-ScanRef ([int]$q[0]) $q[1]; Update-Overlay -Force } }
                 'mech'   { if (Test-EndMap) { if ($arg -eq 'clear') { Set-MechSeen @() } elseif ($Mech.Contains($arg)) { $l = @($script:MechSeen); if ($l -contains $arg) { $l = @($l | Where-Object { $_ -ne $arg }) } else { $l += $arg }; Set-MechSeen $l }; Update-Overlay -Force } }
                 'help'   { if ($script:HelpOpen.ContainsKey($arg)) { $script:HelpOpen.Remove($arg) } else { $script:HelpOpen[$arg] = 1 } }
+                'craft'  {
+                    $script:CraftMsg = $null
+                    if ($arg -eq 'clear') { $script:CraftIt = $null }
+                    else {
+                        $clip = ''; try { $clip = [Windows.Forms.Clipboard]::GetText() } catch {}
+                        $ci = $null; try { $ci = Parse-ItemText $clip } catch {}
+                        if (-not $ci) { $script:CraftMsg = '클립보드에 아이템 글이 없어요. 게임에서 아이템 위에 마우스를 두고 Ctrl+C를 누른 뒤 다시 눌러 주세요.' }
+                        elseif ($ci.Rarity -notin 'normal', 'magic', 'rare') { $script:CraftMsg = '일반·마법·희귀 아이템만 제작법을 볼 수 있어요 (고유 아이템은 옵션을 바꿀 수 없어요).' }
+                        elseif ($ci.Corrupted) { $script:CraftMsg = '타락한 아이템은 더 이상 옵션을 바꿀 수 없어요.' }
+                        else { $script:CraftIt = $ci }
+                    }
+                }
                 'price'  {
                     if ($arg -eq 'toggle') { $script:Cfg.PriceOn = -not $script:Cfg.PriceOn; $script:ClipSeq = [P2Clip]::GetClipboardSequenceNumber(); if ($script:Cfg.PriceOn) { Prefetch-TradeData } }
                     elseif ($arg -eq 'popup') { $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } }
