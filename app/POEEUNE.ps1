@@ -4850,14 +4850,32 @@ function Render-Craft($it) {
         }
         $o += '</ul>'
         $o += "<div class=""sub"">실패하면 그 자리에 다른 $($sideKo[$g]) 옵션이 붙어요. 가장 잘 나오는 건 $(Esc ((@($all0 | Group-Object Fam | Sort-Object { -($_.Group | Measure-Object W -Sum).Sum } | Select-Object -First 3 | ForEach-Object { (@($_.Group | Sort-Object Lv -Descending)[0].Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#' })) -join ' · '))예요.</div>"
-        # 훼손으로 노릴 수 있는 것
-        if (-not $isMagic) {
-            $dz = @($pool.Des | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and -not $have.ContainsKey($_.Fam) -and ((Test-CraftWant $_ $wants) -or (Get-CraftRule $_.Text) -gt 0) })
-            if ($dz.Count) {
-                $bone = 'preserved-rib'; if ($cat -like 'weapon.*' -or $cat -eq 'armour.quiver') { $bone = 'preserved-jawbone' } elseif ($cat -like 'accessory.*') { $bone = 'preserved-collarbone' }
-                $nec = @{ 1 = 'omen-of-sinistral-necromancy'; 2 = 'omen-of-dextral-necromancy' }[$g]
-                $o += "<div class=""sub"" style=""margin-top:4px"">훼손으로도 노릴 수 있어요: $($CraftCur[$bone]) + $($CraftCur[$nec]) (1번 $(Format-CraftEx (Get-CraftCost @($bone, $nec)))) → $(Esc ((@($dz | Select-Object -First 4 | ForEach-Object { $_.Text -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#' })) -join ' · ')) 등</div>"
+    }
+
+    # 심연(훼손) 옵션: 뼈로 숨은 옵션을 붙이고 액트 2 영혼의 우물에서 드러내며 고름
+    if (-not $isMagic -and $it.Rarity -eq 'rare' -and @($pool.Des).Count) {
+        $bone = 'preserved-rib'; $boneK = '방어구'; if ($cat -like 'weapon.*' -or $cat -eq 'armour.quiver') { $bone = 'preserved-jawbone'; $boneK = '무기·화살통' } elseif ($cat -like 'accessory.*') { $bone = 'preserved-collarbone'; $boneK = '목걸이·반지·허리띠' }
+        $boneKo = $CraftCur[$bone]; $boneSh = $boneKo -replace '^보존된 ', ''
+        $hasDes = @($found | Where-Object { $_.E.Fam.StartsWith('D:') }).Count
+        $o += "<div class=""zh"" style=""margin-top:12px"">심연 옵션 넣기 <span class=""sub"">(훼손 → 액트 2 영혼의 우물)</span></div>"
+        if ($hasDes) { $o += '<div class="pwhy y">이 아이템에는 이미 심연(훼손) 옵션이 있어요.</div>' }
+        $o += '<ol class="pmods" style="padding-left:20px">'
+        $o += "<li><b>$($boneKo)</b>($($boneK)용)를 희귀 아이템에 써요. 접두 자리를 원하면 <b>좌측 강령술의 징조</b>, 접미 자리를 원하면 <b>우측 강령술의 징조</b>를 소지품에 두고 쓰세요. 1번 $(Format-CraftEx (Get-CraftCost @($bone))), 징조까지 $(Format-CraftEx (Get-CraftCost @($bone, 'omen-of-dextral-necromancy')))<br><span class=""sub"">갉힌 $($boneSh) = 아이템 레벨 64 이하만 · 고대 $($boneSh) = 옵션 레벨 40 이상만 나옴</span></li>"
+        $o += '<li>아이템에 <b>드러나지 않은 옵션</b>이 생겨요. <b>액트 2 마스토돈 불모지 → 무광의 통로 → 영혼의 우물</b>로 가세요 (처음 한 번 가서 웨이포인트를 켜 두면 다음부터 바로 가요).</li>'
+        $o += '<li>영혼의 우물에서 드러내면 나온 <b>선택지 중 하나를 골라요</b>. 마음에 드는 게 없으면 <b>심연의 메아리의 징조</b>를 갖고 있을 때 선택지를 한 번 다시 뽑을 수 있어요' + $(if ((Get-CraftCost @('omen-of-abyssal-echoes'))) { " ($(Format-CraftEx (Get-CraftCost @('omen-of-abyssal-echoes'))))" }) + '.</li>'
+        if ($cat -like 'weapon.*' -or $cat -like 'accessory.*') { $o += '<li>무기·장신구는 <b>군주의 징조</b>(울라만) · <b>군왕의 징조</b>(아마나무) · <b>검은 피의 징조</b>(쿠르갈)로 어느 군주의 옵션이 나올지 정할 수 있어요.</li>' }
+        $o += '</ol>'
+        if (-not $openP -and -not $openS) { $o += '<div class="impmsg bad">빈 자리가 없으면 뼈를 쓸 때 <b>기존 옵션 하나가 무작위로 지워져요</b>. 좋은 옵션이 지워질 수 있으니 조심하세요.</div>' }
+        foreach ($g in 1, 2) {
+            $dz = @($pool.Des | Where-Object { $_.G -eq $g -and -not $have.ContainsKey($_.Fam) })
+            if (-not $dz.Count) { continue }
+            $open = $openP; if ($g -eq 2) { $open = $openS }
+            $o += "<div class=""sub"" style=""margin-top:6px"">$($sideKo[$g])에 나올 수 있는 심연 옵션$(if ($open -le 0) { ' (빈 자리 없음)' }):</div><table class=""cmptbl""><thead><tr><th>옵션</th><th>군주</th><th>빌드</th></tr></thead><tbody>"
+            foreach ($e in @($dz | Sort-Object { if (Test-CraftWant $_ $wants) { 0 } elseif ((Get-CraftRule $_.Text) -gt 0) { 1 } else { 2 } }, Who)) {
+                $wl = Test-CraftWant $e $wants; $bw = '<span class="sub">-</span>'; if ($wl) { $bw = '<b class="good">목표</b>' } elseif ((Get-CraftRule $e.Text) -ge 0.3) { $bw = '<span class="mid">값 오름</span>' }
+                $o += "<tr><td>$(Esc ($e.Text -replace "`n", ' / '))</td><td>$(Esc $e.Who)</td><td>$bw</td></tr>"
             }
+            $o += '</tbody></table>'
         }
     }
     if (-not $openP -and -not $openS) { $o += '<div class="pwhy" style="margin-top:10px">빈 자리가 없어요. 바꾸려면 쓸모없는 옵션을 지워야 해요 (아래).</div>' }
