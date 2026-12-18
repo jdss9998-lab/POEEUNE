@@ -6683,7 +6683,7 @@ $cmdTimer.Add_Tick({
                     elseif ($arg -eq 'alpha:-') { $script:Cfg.OvAlpha = [Math]::Round([Math]::Max(0.2, [double]$script:Cfg.OvAlpha - 0.1), 1); if ($script:PcOv -and $script:PcOv.Visible) { Show-PricePopup } }
                 }
                 'update' {
-                    $bat = Join-Path (Split-Path -Parent $PanelDir) 'POEEUNE.bat'
+                    $bat = Join-Path (Split-Path -Parent $PanelDir) 'POEEUNE.exe'; if (-not (Test-Path -LiteralPath $bat)) { $bat = Join-Path (Split-Path -Parent $PanelDir) 'POEEUNE.bat' }
                     if (Test-Path -LiteralPath $bat) { Start-Process -FilePath $bat -WorkingDirectory (Split-Path -Parent $bat); $form.Close() }
                 }
                 'helper' { Start-Helper }

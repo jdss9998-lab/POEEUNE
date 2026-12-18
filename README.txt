@@ -1,11 +1,11 @@
-﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.48)
+﻿POEEUNE - Path of Exile 2 게임 도우미 (v1.0.49)
 
 [받기]
 https://github.com/jdss9998-lab/POEEUNE 에서 초록색 [Code] 버튼 → [Download ZIP]
 
 [처음 쓰는 법]
 1. 받은 zip 파일을 오른쪽 클릭 → 속성 → 아래쪽 "차단 해제" 체크 → 확인 (없으면 넘어가도 돼요)
-2. 원하는 곳에 압축을 풀고 POEEUNE.bat 을 더블클릭
+2. 원하는 곳에 압축을 풀고 POEEUNE.exe 를 더블클릭 (POEEUNE.bat 으로 켜도 똑같아요)
    - "Windows의 PC 보호" 창이 뜨면 [추가 정보] → [실행]
 3. 게임 화면 설정은 "창 모드 전체 화면"으로 해 주세요 (게임 위 안내/시세 창이 보이려면 필요)
 
@@ -22,8 +22,9 @@ F2 시세 확인 · F4 오늘 획득에 기록 · F3 게임 위 안내 켜기/�
 지도 버전 그림: Exile-UI (https://github.com/Lailloken/Exile-UI, MIT License). 라이선스 전문은 app/map-variants.zip 안의 LICENSE.txt 에 있습니다.
 
 [업데이트]
-POEEUNE.bat 으로 켤 때마다 새 버전이 있으면 자동으로 받아요. 켜 둔 동안 새 버전이 나오면 오른쪽 위에 [새 버전 업데이트] 버튼이 떠요.
+POEEUNE.exe (또는 POEEUNE.bat) 로 켤 때마다 새 버전이 있으면 자동으로 받아요. 켜 둔 동안 새 버전이 나오면 오른쪽 위에 [새 버전 업데이트] 버튼이 떠요.
 설정과 넣어 둔 빌드는 업데이트해도 그대로예요.
+자동 업데이트는 app 폴더만 바꿔요. 예전에 받아서 POEEUNE.exe 가 없으면 GitHub 첫 화면의 POEEUNE.exe 를 눌러 [Download raw file]로 받은 뒤 POEEUNE.bat 옆에 두면 돼요.
 
 [안전]
 게임 파일은 로그만 읽어요. 게임 메모리를 읽지 않고, 로그인 정보도 쓰지 않아요.
