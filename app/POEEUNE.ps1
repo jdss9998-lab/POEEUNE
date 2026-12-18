@@ -901,7 +901,7 @@ function Get-GuideData([string]$name) {
     [pscustomobject]$d
 }
 
-# ---------------- 빌드 가져오기: POB 코드 / pobb.in·pastebin 주소 / poe.ninja(복사한 코드) → 목표빌드\<이름>.xml
+# ---------------- 빌드 가져오기: POB 코드 / pobb.in·pastebin·poe2db 주소 / poe.ninja(복사한 코드) → 목표빌드\<이름>.xml
 $script:ImportMsg = $null; $script:ImportOpen = $false
 function ConvertFrom-PobCode([string]$code) {
     $c = ($code -replace '\s', '').Replace('-', '+').Replace('_', '/')
@@ -934,6 +934,8 @@ function Import-Build([string]$text, [string]$fromClip = '') {
     try {
         if ($text -match '^https?://(?:www\.)?pobb\.in/(?:u/[^/\s]+/)?([\w-]+)') {
             $src = 'pobb.in'; $code = (Invoke-WebRequest -Uri "https://pobb.in/$($Matches[1])/raw" -UseBasicParsing -TimeoutSec 20).Content
+        } elseif ($text -match '^https?://(?:www\.)?poe2db\.tw/pob/([\w-]+)') {
+            $src = 'poe2db'; $rs = Invoke-WebRequest -Uri "https://poe2db.tw/pob/$($Matches[1])/raw" -UseBasicParsing -TimeoutSec 20 -UserAgent 'Mozilla/5.0 POEEUNE'; $code = [Text.Encoding]::UTF8.GetString($rs.RawContentStream.ToArray())
         } elseif ($text -match '^https?://(?:www\.)?pastebin\.com/(?:raw/)?(\w+)') {
             $src = 'pastebin'; $code = (Invoke-WebRequest -Uri "https://pastebin.com/raw/$($Matches[1])" -UseBasicParsing -TimeoutSec 20).Content
         } elseif ($text -match '^https?://(?:www\.)?poe\.ninja/') {
@@ -5806,10 +5808,10 @@ function Render-BuildTop {
     $impC = 'btn imp'; if ($script:ImportOpen) { $impC += ' on' }
     $o += "<span class=""bact""><a class=""$impC"" href=""javascript:go('app://importopen')"">+ 빌드 추가</a><a class=""btn"" href=""javascript:go('app://openfolder')"">목표빌드 폴더</a></span></div>"
     if ($script:ImportOpen) {
-        $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="Maxroll 빌드 주소, POB 코드, pobb.in 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
+        $o += '<div class="impwrap"><div class="impbox"><input id="imp" type="text" placeholder="Maxroll 빌드 주소, POB 코드, pobb.in·poe2db 주소, 또는 poe.ninja 캐릭터 주소를 붙여 넣으세요" onkeydown="if((event||window.event).keyCode==13){go(''app://import'');return false}">' +
               "<a class=""btn go"" href=""javascript:go('app://import')"">추가</a><a class=""btn"" href=""javascript:go('app://importclip')"">클립보드에서 가져오기</a><a class=""btn bf"" href=""javascript:go('app://importbuild')"">다운로드한 플래너 파일 넣기</a></div>" +
               (Help-Btn 'imp') + '</div>' +
-              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>Maxroll 빌드</b>: 빌드 가이드 페이지 주소를 위 칸에 붙여 넣고 [추가]만 누르면 돼요. 레벨별 단계로 나눠서 들어가요. 게임 안 빌드 플래너에서도 보려면 그 페이지의 <b>Download Build File</b>로 단계 파일을 모두 받아서 [다운로드한 플래너 파일 넣기]를 누르세요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
+              (Help-Box 'imp' '<ul><li><b>게임 빌드 플래너에서도 보려면</b>: poe.ninja 캐릭터 페이지 → <b>Export Build Planner file</b>로 파일 받기 → [다운로드한 플래너 파일 넣기]. 다운로드 폴더의 가장 최근 .build 파일을 게임 빌드 플래너 폴더로 복사해요.</li><li><b>Maxroll 빌드</b>: 빌드 가이드 페이지 주소를 위 칸에 붙여 넣고 [추가]만 누르면 돼요. 레벨별 단계로 나눠서 들어가요. 게임 안 빌드 플래너에서도 보려면 그 페이지의 <b>Download Build File</b>로 단계 파일을 모두 받아서 [다운로드한 플래너 파일 넣기]를 누르세요.</li><li><b>이 패널에서만 보려면</b>: poe.ninja의 <b>Import Code for Path of Building</b> 복사 → [클립보드에서 가져오기]. POB 코드, pobb.in·poe2db.tw/pob 주소도 위 칸에 붙여 넣으면 돼요.</li></ul>') + '</div>'
     }
     if ($script:ImportMsg) {
         $cls = 'impmsg'; if (-not $script:ImportMsg.Ok) { $cls += ' bad' }
