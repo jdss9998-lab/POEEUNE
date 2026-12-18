@@ -4531,7 +4531,16 @@ function Get-QuestUse([string]$name) {
 }
 function Show-PricePopup($pcShow, [switch]$Keep) {
     if (-not $pcShow) { $pcShow = $script:PC }
-    if (-not $script:Cfg.PricePopup -or -not $pcShow) { return }
+    if (-not $pcShow) { return }
+    if (-not $script:Cfg.PricePopup) {
+        # 시세 창을 꺼 둔 채 시세 키를 누르면 아무 반응이 없어 고장처럼 보임 → 한 번만 꺼져 있다고 알려 줌
+        if ($script:F2At -and $script:PcOffHint -ne $script:F2At) {
+            $script:PcOffHint = $script:F2At
+            $hint = [pscustomobject]@{ Item = [pscustomobject]@{ Name = '게임 위 시세 창이 꺼져 있어요'; Base = ''; Rarity = '' }; Msg = "$(Key-Label (Get-Key 'pop'))를 누르면 다시 켜져요 (시세는 패널 시세 탭에도 나와요)"; Stage = 'error'; Srv = (Get-TradeServer); League = (Get-TradeLeague); Result = $null; Started = (Get-Date) }
+            $script:Cfg.PricePopup = $true; try { Show-PricePopup $hint } finally { $script:Cfg.PricePopup = $false }
+        }
+        return
+    }
     try {
         if (-not $script:PcOv) { if (-not ('P2Overlay' -as [type])) { return }; $script:PcOv = New-Object P2Overlay; [void]$script:PcOv.Handle }
         $bmp = Draw-PriceBitmap $pcShow
