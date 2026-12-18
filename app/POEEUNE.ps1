@@ -4826,6 +4826,17 @@ function Get-CraftCost([string[]]$ids) { $s = 0.0; foreach ($id in $ids) { $v = 
 function Format-CraftEx($v) { if ($null -eq $v) { return '<span class="sub">시세 없음</span>' }; if ($v -ge 300) { $dv = Get-ExValue 'divine'; if ($dv -gt 0) { return "$(Format-Amt $v) 엑잘 <span class=""sub"">(≈ $(Format-Amt ($v / $dv)) 디바인)</span>" } }; "$(Format-Amt $v) 엑잘" }
 function Format-Pct([double]$p) { if ($p -le 0) { return '<span class="sub">불가</span>' }; if ($p -lt 0.01) { return ('{0:0.0#}%' -f ($p * 100)) }; ('{0:0.#}%' -f ($p * 100)) }
 
+# 젬 한국어 이름 → poe.ninja 값 (계보 보조 젬만 시세가 있음: Vorana's Siege → voranas-siege)
+$script:GemEnC = $null
+function Get-GemExValue([string]$ko) {
+    $n = ([string]$ko -replace '\s+[IVX]+$', '').Trim(); if (-not $n) { return $null }
+    if ($null -eq $script:GemEnC) {
+        $script:GemEnC = @{}
+        if ($script:Ko -and $script:Ko['names']) { foreach ($k in $script:Ko['names'].Keys) { $v = [string]$script:Ko['names'][$k]; if ($k -match "^[A-Z][A-Za-z'’]*( [A-Za-z'’]+)+$" -and -not $script:GemEnC.ContainsKey($v)) { $script:GemEnC[$v] = $k } } }
+    }
+    $en = [string]$script:GemEnC[$n]; if (-not $en) { return $null }
+    Get-ExValue ((($en.ToLower() -replace "['’]", '') -replace '[^a-z0-9]+', '-').Trim('-'))
+}
 # 에센스 한국어 이름 → poe.ninja 이름표 (번역 사전의 영어 이름: Greater Essence of the Body → greater-essence-of-the-body)
 $script:EssIdC = $null
 function Get-CraftEssId([string]$ko) {
@@ -5516,13 +5527,16 @@ function Render-Guide {
     $o += '</ol></div>'
 
     # 1단계 젬
-    $o += '<div class="card"><div class="zh">1단계 · 젬 바꾸기 <span class="sub">돈이 거의 안 들어요 · 지금 바로</span></div>'
     $gl = @($gemRows | Where-Object { $_.Score -gt 0 } | Sort-Object { -$_.Score })
+    # 계보(Lineage) 보조 젬은 거래소에서 비쌈 → poe.ninja 값 (일반 젬은 시세가 없어 싸다고 봄)
+    $gp = @{}; $gsum = 0.0; foreach ($g in $gl) { foreach ($a in $g.Add) { if (-not $gp.ContainsKey($a)) { $v = Get-GemExValue $a; $gp[$a] = $v; if ($null -ne $v -and $v -ge 5) { $gsum += $v } } } }
+    $gsub = '돈이 거의 안 들어요 · 지금 바로'; if ($gsum -gt 0) { $gsub = "일반 젬은 싸요 · <b class=""mid"">계보 젬은 비싸요</b> (값이 적힌 것, 모두 사면 약 $(Format-CraftEx $gsum))" }
+    $o += "<div class=""card""><div class=""zh"">1단계 · 젬 바꾸기 <span class=""sub"">$gsub</span></div>"
     if ($gl.Count) {
         $o += '<table class="cmptbl gdtbl"><thead><tr><th>스킬</th><th>지금 끼운 보조 젬</th><th>이렇게 바꾸기</th><th>중요</th></tr></thead><tbody>'
         foreach ($g in $gl) {
             $ch = @(); if ($g.New) { $ch += "<span class=""gdadd"">스킬 젬 새로 넣기</span>" }
-            foreach ($a in $g.Add) { $ch += "<span class=""gdadd"">+ $(Esc $a)</span>" }; foreach ($a in $g.Rem) { $ch += "<span class=""gdrem"">− $(Esc $a)</span>" }
+            foreach ($a in $g.Add) { $pv = $gp[$a]; $pt = ''; if ($null -ne $pv -and $pv -ge 5) { $pt = " <span class=""mid"">($(Format-CraftEx $pv))</span>" }; $ch += "<span class=""gdadd"">+ $(Esc $a)$pt</span>" }; foreach ($a in $g.Rem) { $ch += "<span class=""gdrem"">− $(Esc $a)</span>" }
             $mn = ''; if ($g.Main) { $mn = ' <span class="sub">메인</span>' }
             $o += "<tr><td><b>$(Esc $g.A)</b>$mn</td><td class=""sub"">$(Esc $g.Now)</td><td>$($ch -join ' ')</td><td class=""gdstar"">$(Get-StarTxt $g.Score)</td></tr>"
         }
