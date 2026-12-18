@@ -3686,6 +3686,10 @@ function Get-PricePlan($it, [int]$step, [int]$tight = 0) {
     $seen = @{}; $use = @($use | Where-Object { -not $seen.ContainsKey($_.Id) -and ($seen[$_.Id] = 1) })
     # I = 이 옵션이 값을 얼마나 올릴 수 있나(중요도), S = 내 수치가 보통 매물보다 좋은가
     $sc = @{}; $im = @{}; foreach ($m in $use) { $g = Get-ModScore $cat $m; $sc[$m.Text] = $g.S; $im[$m.Text] = $g.I }
+    $dirTxt = ''
+    if ($dpsItem -and $cat -match '^weapon\.(bow|crossbow|twomace)$' -and $it.Dps -gt 0 -and [double]$it.PDps -ge 0.6 * $it.Dps) {
+        foreach ($m in $use) { if ($m.Text -match '원소 피해 .*증가|(화염|냉기|번개) 피해 .*증가|increased (Elemental|Fire|Cold|Lightning) Damage') { $im[$m.Text] = 0.4 * [double]$im[$m.Text]; $sc[$m.Text] = 0.4 * [double]$sc[$m.Text]; $dirTxt = ' · 물리 위주 무기라 원소 피해 옵션은 덜 중요하게 봄' } }
+    }
     $kf = @(0.85, 0.8, 0.75)[[Math]::Min(2, $step)]; if ($tight -ge 1) { $kf = @(0.95, 1.0)[[Math]::Min(2, $tight) - 1] }
     # 거래소 합계로 묶는 옵션 (저항은 어느 원소든 합이 중요, 생명력·능력치도 합)
     $ps = [ordered]@{}; $pm = @{}; $merged = @()
@@ -3751,6 +3755,7 @@ function Get-PricePlan($it, [int]$step, [int]$tight = 0) {
     $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
     $left = @($use | Where-Object { $core -notcontains $_ }).Count; if ($left) { $wtxt += " · 값에 영향이 적은 옵션 $($left)개는 뺌" }
     if ($drop) { $wtxt += " · 매물이 적어 '$($drop.Text)'도 빼고 찾음" }
+    $wtxt += $dirTxt
     $ilv = 0; if ($tight -ge 1 -and [int]$it.Ilvl -ge 75) { $ilv = [Math]::Min([int]$it.Ilvl, 82) }
     if ($tight -ge 1) { $wtxt += " · 비슷한 매물이 많아 수치를 더 가깝게(내 수치의 $([int]($kf * 100))% 이상)$(if ($ilv) { ", 아이템 레벨 $ilv 이상" }) 맞춤" }
     @{ Cat = $cat; Must = $must; Rest = $rest; Need = $need; Dps = $dps; DpsKey = $dk; Def = $def; Ilvl = $ilv; Words = $wtxt; Core = $core; Drop = $drop; Weak = $weak; Score = $sc; Imp = $im }
@@ -3920,6 +3925,8 @@ function Send-TradeRequest($pc) {
     $pc.SentAt = Get-Date
 }
 function Get-Median($a) { $s = @($a | Sort-Object); if (-not $s.Count) { return $null }; $s[[int][Math]::Floor(($s.Count - 1) / 2)] }
+function Format-ExText($ex) { $dv = Get-ExValue 'divine'; if ($dv -and $ex -ge $dv) { @((Format-Amt ($ex / $dv)), (Get-CurText 'divine')) } else { @((Format-Amt $ex), (Get-CurText 'exalted')) } }
+function Format-ExRange($a, $b) { $x = Format-ExText $a; $y = Format-ExText $b; if ($x[1] -eq $y[1]) { "$($x[0]) ~ $($y[0]) $($y[1])" } else { "$($x[0]) $($x[1]) ~ $($y[0]) $($y[1])" } }
 function Format-Amt($v) { if ($null -eq $v) { return '' }; if ($v -ge 100) { '{0:N0}' -f $v } elseif ($v -ge 10) { '{0:0.#}' -f $v } elseif ($v -ge 0.1 -or $v -eq 0) { '{0:0.##}' -f $v } else { '{0:0.####}' -f $v } }
 function Get-CurText([string]$id) {
     foreach ($lang in 'ko', 'en') { if ($script:TD.ContainsKey($lang) -and $script:TD[$lang].Cur.ContainsKey($id)) { if ($lang -eq 'ko' -or (Get-TradeServer) -eq 'intl') { return $script:TD[$lang].Cur[$id] } } }
@@ -3960,6 +3967,8 @@ function Step-PriceCheck {
             $uc = $pc.Item.Rarity -eq 'unique' -and $pc.Item.Corrupted -and -not $pc.Item.Unid -and $pc.Try -le 1
             if ($ids.Count -lt 3 -and ($wide -or $uc)) { $pc.Try++; if ($uc -and -not ($pc.Plan -and @($pc.Plan.Must).Count)) { $pc.Try = 2 }; $pc.Stage = 'wait'; return $true }
             $pc.Acc = New-Object Collections.ArrayList; $pc.More = @($ids | Select-Object -Skip 10 -First 10)
+            $pc.NIds = $ids.Count; $pc.Rank = @{}; for ($q = 0; $q -lt $ids.Count; $q++) { $pc.Rank[[string]$ids[$q]] = $q }
+            if ($ids.Count -gt 20) { $sp = @(); for ($q = 1; $q -le 10; $q++) { $sp += $ids[10 + [int][Math]::Round(($ids.Count - 11) * $q / 10)] }; $pc.More = @($sp | Select-Object -Unique) }
             if (-not $ids.Count) { Finish-PriceCheck $pc @(); return $true }
             $take = @($ids | Select-Object -First 10)
             Add-RL 'fetch'; $pc.SentAt = Get-Date
@@ -3968,7 +3977,7 @@ function Step-PriceCheck {
         }
         'fetch-read' {
             if (-not $pc.Acc) { $pc.Acc = New-Object Collections.ArrayList }
-            foreach ($r in @($j['result'])) { try { $x = Read-Listing $r; if ($x) { [void]$pc.Acc.Add($x) } } catch {} }
+            foreach ($r in @($j['result'])) { try { $x = Read-Listing $r; if ($x) { if ($pc.Rank) { $x | Add-Member -NotePropertyName Rank -NotePropertyValue $pc.Rank[[string]$r['id']] -Force }; [void]$pc.Acc.Add($x) } } catch {} }
             if (@($pc.More).Count -and (Get-RLReady 'fetch') -le (Get-Date)) { $nx = @($pc.More); $pc.More = @(); Add-RL 'fetch'; $pc.SentAt = Get-Date; $pc.Task = (Get-Http).GetAsync("$($pc.Host)/api/trade2/fetch/$($nx -join ',')?query=$($pc.QueryId)"); $pc.Stage = 'fetch'; return $false }
             Finish-PriceCheck $pc @($pc.Acc); return $true
         }
@@ -4077,9 +4086,10 @@ function Finish-PriceCheck($pc, $prices) {
         }
     } elseif ($pr.Count) {
         # 같은 사람이 여러 개 올린 것은 하나로, 값이 터무니없이 싼 미끼는 뺌
-        $seen = @{}; $l = @($pr | Where-Object { $k = "$($_.Who)|$($_.Amt)|$($_.Cur)"; if ($seen.ContainsKey($k)) { $false } else { $seen[$k] = 1; $true } })
+        $seen = @{}; $l = @($pr | Where-Object { $k = "$($_.Who)|$($_.Amt)|$($_.Cur)"; if ($seen.ContainsKey($k)) { $false } else { $seen[$k] = 1; $true } }); $res.NRaw = @($pr).Count; $res.Dup = @($pr).Count - $l.Count; $res.Bait = 0
         $known = @($l | Where-Object { $null -ne $_.Ex }).Count -eq $l.Count
-        if ($known) { $l = @($l | Sort-Object Ex); if ($l.Count -ge 5) { $md = $l[[int][Math]::Floor(($l.Count - 1) / 2)].Ex; $l = @($l | Where-Object { $_.Ex -ge $md * 0.2 }) } }
+        if ($known) { $l = @($l | Sort-Object Ex); if ($l.Count -ge 5) { $md = $l[[int][Math]::Floor(($l.Count - 1) / 2)].Ex; $n0 = $l.Count; $l = @($l | Where-Object { $_.Ex -ge $md * 0.2 }); $res.Bait = $n0 - $l.Count } }
+        $res.Old = 0; $fresh = @($l | Where-Object { -not $_.At -or ((Get-Date) - $_.At).TotalHours -le 72 }); if ($fresh.Count -ge 6 -and $fresh.Count -lt $l.Count) { $res.Old = $l.Count - $fresh.Count; $l = $fresh }
         $cm = @{}; for ($i = 0; $i -lt $l.Count; $i++) { $c = Get-CompareRows $it $l[$i]; $l[$i].Same = $c.Same; $cm[$i] = $c }
         $score = { param($i) $l[$i].Same * 100 + $(if ($it.Base -and $l[$i].Base.Contains([string]$it.Base)) { 50 } else { 0 }) + @($cm[$i].Rows | Where-Object { $_.Ok -eq 2 }).Count * 10 - $cm[$i].More.Count }
         $mid = [int][Math]::Floor(($l.Count - 1) / 2); $pk = $mid; if ($known -and $l.Count -ge 4) { $pk = [int][Math]::Floor(($l.Count - 1) * 0.25) }; $res.Cur = $l[$pk].Cur; $res.Amt = $l[$pk].Amt; $res.Ex = $l[$pk].Ex
@@ -4090,17 +4100,40 @@ function Finish-PriceCheck($pc, $prices) {
         $res.Ref = $l[$ri]; $res.Cmp = $cm[$ri]
         $what = '같은 아이템'; if ($it.Rarity -in 'rare', 'magic') { $what = '핵심 옵션이 같은 매물' } elseif ($pc.Plan -and @($pc.Plan.Must).Count) { $what = '수치가 비슷한 같은 고유' }
         $lo = $l[[int][Math]::Floor(($l.Count - 1) * 0.25)]; $hi = $l[[int][Math]::Ceiling(($l.Count - 1) * 0.75)]; $res.Lo = $l[0]; $res.Hi = $l[$mid]
+        if ($known -and $l.Count -ge 4) {
+            $nA = [int]$pc.NIds; $rk = @($l | Where-Object { $null -ne $_.Rank } | Sort-Object Rank); $es = @($rk | ForEach-Object { [double]$_.Ex } | Sort-Object); $rk = @(for ($z = 0; $z -lt $rk.Count; $z++) { [pscustomobject]@{ Rank = $rk[$z].Rank; Ex = $es[$z] } })
+            $qv = { param($q) if ($nA -gt 20 -and $rk.Count -ge 6) { $tq = $q * ($nA - 1); if ($tq -le $rk[0].Rank) { return [double]$rk[0].Ex }; for ($z = 0; $z -lt $rk.Count - 1; $z++) { $u = $rk[$z]; $v = $rk[$z + 1]; if ($tq -ge $u.Rank -and $tq -le $v.Rank) { if ($v.Rank -eq $u.Rank) { return [double]$u.Ex }; return [double]$u.Ex + ($tq - $u.Rank) / ($v.Rank - $u.Rank) * ([double]$v.Ex - [double]$u.Ex) } }; return [double]$rk[$rk.Count - 1].Ex } else { return [double]$l[[int][Math]::Round(($l.Count - 1) * $q)].Ex } }
+            $q1 = & $qv 0.1; $q2 = & $qv 0.25; $q5 = & $qv 0.5; $q7 = & $qv 0.75; $q9 = & $qv 0.9
+            if ($q5 -gt 0) {
+                $res.Ex = $q5; $dv = Get-ExValue 'divine'; if ($dv -and $q5 -ge $dv) { $res.Cur = 'divine'; $res.Amt = [Math]::Round($q5 / $dv, 2) } else { $res.Cur = 'exalted'; $res.Amt = [Math]::Round($q5, $(if ($q5 -ge 10) { 1 } else { 2 })) }
+                $res.QLo = $q1; $res.QHi = $q9; $res.QL = $q2; $res.QH = $q7; $res.Mid = $true
+                $pk = 0; $bd = [double]::MaxValue; for ($z = 0; $z -lt $l.Count; $z++) { $dd = [Math]::Abs([double]$l[$z].Ex - $q5); if ($dd -lt $bd) { $bd = $dd; $pk = $z } }; $res.Ref = $l[$pk]; $res.Cmp = $cm[$pk]
+            }
+        }
+        if ($known -and $l.Count -ge 4 -and $lo.Ex -gt 0 -and $hi.Ex -ge $lo.Ex * 1.15) { $res.RLo = $lo.Ex; $res.RHi = $hi.Ex }
         $spread = 1.0; if ($known -and $lo.Ex -gt 0) { $spread = $hi.Ex / $lo.Ex }
         $res.Conf = '보통'; if ($res.Total -ge 8 -and $l.Count -ge 6 -and $spread -le 2.5 -and $pc.Try -eq 0) { $res.Conf = '높음' } elseif ($res.Total -lt 4 -or $l.Count -lt 3 -or $spread -gt 5 -or ($pc.Try -ge 2 -and $it.Rarity -ne 'unique')) { $res.Conf = '낮음' }
         $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교한 가운데 값"
         if ($pk -ne $mid) { $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교 · 싼 쪽 1/4 값 (이쯤이면 팔릴 만한 값)" }
+        if ($res.Mid) { $res.RLo = $null; $res.RHi = $null }
+        if ($res.RLo) { $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교 · 앞 값은 빨리 팔릴 값(싼 쪽 1/4), 뒤 값은 보통 부르는 값(3/4 지점)" }
+        if ($res.Mid) { $res.Why = "가운데 $((Format-ExText $res.Ex) -join ' ') · 비싸게 부른 매물은 $((Format-ExText $res.QHi) -join ' ')까지 · $what $('{0:N0}' -f $res.Total)개를 가격순으로 놓고 싼 쪽 10% 지점 ~ 가운데 값을 보통으로$(if ([int]$pc.NIds -lt $res.Total) { " (값 싼 쪽 $([int]$pc.NIds)개 안에서)" })" }
+        if ($res.Mid -and ($res.Bait -or $res.Old)) { $res.Why += " · 미끼(너무 싼 것) $([int]$res.Bait)개, 3일 넘은 매물 $([int]$res.Old)개는 뺌" }
         if ($res.Total -lt 5) { $res.Note = '매물이 적어서 실제와 많이 다를 수 있어요' }
+        if ($res.Mid) {
+            $spr = 99.0; if ($res.QLo -gt 0) { $spr = $res.QHi / $res.QLo }
+            $res.Conf = '보통'; if ($l.Count -ge 10 -and $res.Total -ge 10 -and $spr -le 4) { $res.Conf = '높음' } elseif ($l.Count -lt 6 -or $res.Total -lt 6 -or $spr -gt 10) { $res.Conf = '낮음' }
+            if ($res.Conf -eq '낮음') { $res.Note = (@('비슷한 매물이 적거나 값이 제각각이라 참고만 하세요', $res.Note) | Where-Object { $_ }) -join ' · ' }
+            if ($res.Total -ge 500 -and $it.Rarity -in 'rare', 'magic') { if ($res.Conf -eq '높음') { $res.Conf = '보통' }; $res.Note = (@('비슷한 매물이 아주 많아서 이 아이템만의 좋은 옵션은 덜 반영됐을 수 있어요. 좋은 옵션이 더 붙어 있으면 이 값보다 비쌀 수 있어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
+        }
         if ($it.Rarity -eq 'unique' -and $it.Corrupted -and $pc.Try -ge 2) { $res.Note = (@('타락한 매물이 거의 없어서 타락 안 된 것까지 넣어 비교했어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
     }
     if ($res.Amt) {
         $msg = "약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur)"; if ($pc.Kind -eq 'exchange') { $msg = "1개당 $msg" }
+        if ($res.RLo -and $res.RHi) { $msg = "약 $(Format-ExRange $res.RLo $res.RHi)" }
+        if ($res.Mid -and $res.QHi -gt $res.QLo * 1.1) { $x1 = Format-ExText $res.QLo; $x2 = Format-ExText $res.QHi; $msg = "약 $(Format-Amt $res.Amt) $(Get-CurText $res.Cur) (낮게 $($x1[0]) $($x1[1]) ~ 높게 $($x2[0]) $($x2[1]))"; if ($res.Ex -gt $res.QLo * 1.1) { $msg = "보통 $(Format-ExRange $res.QLo $res.Ex)" } }
     } else { $msg = '비슷한 매물이 없어요'; $res.Note = '아주 좋은 옵션이거나, 아무도 안 파는 아이템일 수 있어요' }
-    if ($pc.Plan -and $pc.Plan.Weak -and $it.Rarity -in 'rare', 'magic') { $res.Note = (@('값을 올리는 옵션이 거의 없어요. 상점에 파는 게 나을 수 있어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
+    if ($pc.Plan -and $pc.Plan.Weak -and -not $pc.Plan.Dps -and -not ($res.Ex -ge 2) -and $it.Rarity -in 'rare', 'magic') { $res.Note = (@('값을 올리는 옵션이 거의 없어요. 상점에 파는 게 나을 수 있어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
     Complete-PriceCheck $pc $res $msg
 }
 
