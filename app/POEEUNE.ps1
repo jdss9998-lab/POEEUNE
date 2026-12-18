@@ -733,7 +733,7 @@ function Split-MaxrollFiles($files) {
     }
     $out
 }
-$MaxSlotKo = @{ Offhand1 = 'Weapon 2'; Weapon2 = 'Weapon 1 Swap'; Offhand2 = 'Weapon 2 Swap' }
+$MaxSlotKo = @{ Offhand1 = 'Weapon 2'; Weapon2 = 'Weapon 1 Swap'; Offhand2 = 'Weapon 2 Swap'; Weapon3 = 'Weapon 1 Set 3'; Offhand3 = 'Weapon 2 Set 3' }
 # Maxroll 장비 줄 다듬기: 사이트 안에서만 쓰는 표시를 빼고 한글로
 function Convert-MaxLine([string]$t) {
     $t = ($t -replace '^\s*\d+\.\s+', '' -replace '\s*\(local\)', '').Trim()
@@ -796,18 +796,18 @@ function Get-PlannerStages($g) {
             $mods = @($modLines | ForEach-Object { [pscustomobject]@{ Text = ($_ -replace '^\s*\d+\.\s*', '').Trim(); Tag = '' } })
             $items += [pscustomobject]@{ Slot = $slot; Item = [pscustomobject]@{ Rarity = $rar; Name = $name; Base = $base; Mods = $mods; Corrupted = $false } }
         }
-        $pc = 0; $nodes = @(); $ws1 = @(); $ws2 = @(); $miss = 0
+        $pc = 0; $nodes = @(); $ws1 = @(); $ws2 = @(); $ws3 = @(); $miss = 0
         if ($j['passives']) {
             $pc = @($j['passives']).Count
             if ($script:Ko -and $script:Ko['passiveIds']) {
                 foreach ($x in @($j['passives'])) {
                     if (-not $x) { continue }
                     $k = ([string]$x['id']).ToLower()
-                    if ($script:Ko['passiveIds'].ContainsKey($k)) { $nid = [string]$script:Ko['passiveIds'][$k]; $nodes += $nid; if ([string]$x['weapon_set'] -eq '1') { $ws1 += $nid } elseif ([string]$x['weapon_set'] -eq '2') { $ws2 += $nid } } else { $miss++ }
+                    if ($script:Ko['passiveIds'].ContainsKey($k)) { $nid = [string]$script:Ko['passiveIds'][$k]; $nodes += $nid; if ([string]$x['weapon_set'] -eq '1') { $ws1 += $nid } elseif ([string]$x['weapon_set'] -eq '2') { $ws2 += $nid } elseif ([string]$x['weapon_set'] -eq '3') { $ws3 += $nid } } else { $miss++ }
                 }
             }
         }
-        $p = [pscustomobject]@{ Title = (Tr-Stage $f.Title); Range = (Parse-Range $f.Title); Skills = $skills; Items = $items; Nodes = $nodes; TreeVersion = ''; PlannerPassives = $pc; Class = ''; Ascend = [string]$j['ascendancy']; Sockets = @{}; WS1 = $ws1; WS2 = $ws2; Attr = @{}; Anoints = @(); Missing = $miss }
+        $p = [pscustomobject]@{ Title = (Tr-Stage $f.Title); Range = (Parse-Range $f.Title); Skills = $skills; Items = $items; Nodes = $nodes; TreeVersion = ''; PlannerPassives = $pc; Class = ''; Ascend = [string]$j['ascendancy']; Sockets = @{}; WS1 = $ws1; WS2 = $ws2; WS3 = $ws3; Attr = @{}; Anoints = @(); Missing = $miss }
         $stages += $p
     }
     @($stages | Sort-Object { if ($_.Range) { $_.Range[0] } else { 999 } }, { if ($_.Range) { -$_.Range[1] } else { 0 } })
@@ -853,16 +853,17 @@ function Get-GuideData([string]$name) {
                         }
                     }
                 }
-                $nodes = @(); $ver = ''; $sock = @{}; $ws1 = @(); $ws2 = @(); $attr = @{}
+                $nodes = @(); $ver = ''; $sock = @{}; $ws1 = @(); $ws2 = @(); $ws3 = @(); $attr = @{}
                 if ($sp) {
                     $ver = $sp.GetAttribute('treeVersion'); $nodes = @($sp.GetAttribute('nodes') -split ',' | Where-Object { $_ })
                     foreach ($so in $sp.SelectNodes('Sockets/Socket')) { $iid = $so.GetAttribute('itemId'); if ($iid -and $iid -ne '0' -and $itemsMap.ContainsKey($iid)) { $sock[$so.GetAttribute('nodeId')] = (Parse-PobItem $itemsMap[$iid]) } }
                     $w = $sp.SelectSingleNode('WeaponSet1'); if ($w) { $ws1 = @($w.GetAttribute('nodes') -split ',' | Where-Object { $_ }) }
                     $w = $sp.SelectSingleNode('WeaponSet2'); if ($w) { $ws2 = @($w.GetAttribute('nodes') -split ',' | Where-Object { $_ }) }
+                    $w = $sp.SelectSingleNode('WeaponSet3'); if ($w) { $ws3 = @($w.GetAttribute('nodes') -split ',' | Where-Object { $_ }) }
                     $ao = $sp.SelectSingleNode('Overrides/AttributeOverride'); if ($ao) { foreach ($ak in 'str', 'dex', 'int') { foreach ($x in ($ao.GetAttribute("$($ak)Nodes") -split ',')) { if ($x) { $attr[$x] = $ak } } } }
                 }
                 $bd = $r.SelectSingleNode('Build'); $cls = ''; $asc = ''; if ($bd) { $cls = $bd.GetAttribute('className'); $asc = $bd.GetAttribute('ascendClassName') }
-                $pob += [pscustomobject]@{ Title = $title; Range = (Parse-Range $title); Skills = @(Read-SkillGroups $sk); Items = $items; Nodes = $nodes; TreeVersion = $ver; Class = $cls; Ascend = $asc; Sockets = $sock; WS1 = $ws1; WS2 = $ws2; Attr = $attr; Anoints = $anoint }
+                $pob += [pscustomobject]@{ Title = $title; Range = (Parse-Range $title); Skills = @(Read-SkillGroups $sk); Items = $items; Nodes = $nodes; TreeVersion = $ver; Class = $cls; Ascend = $asc; Sockets = $sock; WS1 = $ws1; WS2 = $ws2; WS3 = $ws3; Attr = $attr; Anoints = $anoint }
             }
             $nt = $r.SelectSingleNode('Notes')
             if ($nt) { $d.Notes = (($nt.InnerText -replace '\^x[0-9A-Fa-f]{6}', '') -replace '\^\d', '').Trim() }
@@ -1283,7 +1284,7 @@ function ConvertFrom-MaxProfile($pp, $d) {
     [void](Load-BuildData)
     $uq = @{}; $stt = @{}; if ($script:BD) { $uq = $script:BD['uq']; $stt = $script:BD['st'] }
     $rev = @{}; if ($script:Ko -and $script:Ko['passiveIds']) { foreach ($k in $script:Ko['passiveIds'].Keys) { $rev[[string]$script:Ko['passiveIds'][$k]] = $k } }
-    $slots = @{ Weapon = 'Weapon1'; Offhand = 'Offhand1'; Weapon2 = 'Weapon2'; Offhand2 = 'Offhand2'; Helm = 'Helm1'; BodyArmour = 'BodyArmour1'; Gloves = 'Gloves1'; Boots = 'Boots1'; Belt = 'Belt1'; Amulet = 'Amulet1'; Ring = 'Ring1'; Ring2 = 'Ring2'; Ring3 = 'Ring3' }
+    $slots = @{ Weapon = 'Weapon1'; Offhand = 'Offhand1'; Weapon2 = 'Weapon2'; Offhand2 = 'Offhand2'; Weapon3 = 'Weapon3'; Offhand3 = 'Offhand3'; Helm = 'Helm1'; BodyArmour = 'BodyArmour1'; Gloves = 'Gloves1'; Boots = 'Boots1'; Belt = 'Belt1'; Amulet = 'Amulet1'; Ring = 'Ring1'; Ring2 = 'Ring2'; Ring3 = 'Ring3' }
     $profs = @($d['profiles'] | Where-Object { $_ -and -not $_['hidden'] }); if (-not $profs.Count) { $profs = @($d['profiles'] | Where-Object { $_ }) }
     $ac = @($profs | Where-Object { $_['ascendancy'] }); if ($ac.Count) { $cl = [string]$ac[0]['class']; $profs = @($profs | Where-Object { [string]$_['class'] -eq $cl }) }
     $bn = [string]$pp['name']; if ($bn.Length -gt 40) { $bn = $bn.Substring(0, 40) }
@@ -1716,7 +1717,7 @@ body.chaton #main{right:440px}
 .tasc{margin-top:8px;padding-top:7px;border-top:1px solid #3a3229;font-size:13px;line-height:1.6}.tasc .h{color:#ffc861;font-size:14px}.tasc .tph{display:block;margin-top:5px;color:#8fb4ff;font-size:12.5px}.tasc .tph.on{color:#f0b25e}.tasc .ts b{color:#ffc861;margin-right:6px}.tasc .ts.later{color:#a69b8a}.tasc .ts.later b{color:#8fb4ff}.tasc .pk{background:#ffc861;color:#15120f;border-radius:8px;padding:0 6px;font-weight:bold;font-size:12px}#ascov{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}#ascov svg{display:block}
 .tov .lg{font-size:12px;color:#bcb09e;margin-top:4px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 10px;vertical-align:-1px}
-.dot.a{background:#e2bd63;margin-left:0}.dot.w{background:#f0b25e}.dot.k{background:#ffb347}.dot.n{background:#5e5244}.dot.st{background:#7fd7ff}.dot.jw{background:#e0873a;transform:rotate(45deg);border-radius:1px}.dot.dc{background:#4fd1c5}.dot.an{background:#ff7ad9}.dot.w1{background:transparent;border:2px solid #ff9b5e}.dot.w2{background:transparent;border:2px solid #5ec8ff}
+.dot.a{background:#e2bd63;margin-left:0}.dot.w{background:#f0b25e}.dot.k{background:#ffb347}.dot.n{background:#5e5244}.dot.st{background:#7fd7ff}.dot.jw{background:#e0873a;transform:rotate(45deg);border-radius:1px}.dot.dc{background:#4fd1c5}.dot.an{background:#ff7ad9}.dot.w1{background:transparent;border:2px solid #ff9b5e}.dot.w2{background:transparent;border:2px solid #5ec8ff}.dot.w3{background:transparent;border:2px solid #c792ff}
 .tl2{margin-top:6px;font-size:12px;color:#bcb09e}
 .ttip{position:absolute;display:none;max-width:300px;background:#1b1814;border:1px solid #4c4236;border-radius:8px;padding:8px 10px;font-size:12px;color:#fff;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.5)}
 .hero b{display:block;font-size:20px;color:#efe7da;margin-bottom:8px}
@@ -4436,7 +4437,7 @@ function Get-PopupRows($pc) {
             $sub = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $sub = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and $r.Prices.Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { $q = "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))"; if ($sub) { $sub += "  ·  $q" } else { $sub = $q } }
             if ($sub) { [void]$rows.Add(@{ T = $sub; F = 'b'; C = $white; G = 1 }) }
-            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = $green; '보통' = $yel; '낮음' = $red }[[string]$r.Conf]; [void]$rows.Add(@{ T = "매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Get-CurText $r.Lo.Cur) · 보통 $(Format-Amt $r.Hi.Amt) $(Get-CurText $r.Hi.Cur)"; R = "믿을 만함: $($r.Conf)"; F = 'b'; C = $white; D = $cc; G = 2 }) }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = $green; '보통' = $yel; '낮음' = $red }[[string]$r.Conf]; [void]$rows.Add(@{ T = "매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Get-CurText $r.Lo.Cur) · 보통 $(Format-Amt $r.Hi.Amt) $(Get-CurText $r.Hi.Cur)"; R = "신뢰도: $($r.Conf)"; F = 'b'; C = $white; D = $cc; G = 2 }) }
         }
         if ($r.Note) { [void]$rows.Add(@{ T = $r.Note; F = 'b'; C = $yel; G = 2 }) }
         if ($r.Why) { [void]$rows.Add(@{ T = "근거: $($r.Why)"; F = 's'; C = $gray; G = 5 }) }
@@ -4576,7 +4577,7 @@ function Render-Price {
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
     $o += Help-Box 'price' ('<ul><li>게임에서 아이템 위에 마우스를 올리고 <b>' + (KL 'price') + '</b> → 마우스 옆에 대략적인 값이 떠요. 장착한 아이템, 보관함 아이템 모두 돼요. Ctrl+C로 직접 복사해도 돼요.</li>' +
-        '<li><b>값을 정하는 방법</b>: 아이템 옵션 중 <b>값을 올리는 핵심 옵션</b>만 골라(최대 4개) 그 옵션이 비슷한 매물을 찾고, 싼 쪽 20개를 모아 그중 싼 쪽 1/4 값을 보여 줘요 (부르는 값은 높게 걸린 게 많아서). 즉시 구매 매물과 직접 거래 매물을 모두 봐요. 아이템 희귀도·정확도처럼 값에 영향이 적은 옵션은 빼요. 무기는 초당 피해도 맞춰요.</li><li><b>핵심 옵션 판단</b>: 실제 거래소 매물로 "이 옵션이 있으면 값이 얼마나 오르나"를 배운 표(POE2WAY 옵션 모델, 이전 버전 매물 기준)를 쓰고, 표에 없으면 기본 규칙과 옵션 등급을 봐요. 매물이 적으면 핵심 옵션 수치를 낮추고, 그래도 적으면 가장 덜 중요한 핵심 옵션을 빼고 다시 찾아요.</li><li><b>매물·믿을 만함</b>: 비교한 매물 중 가장 싼 값과 보통(가운데) 값이에요. 타락한 고유는 타락 매물이 거의 없으면 타락 안 된 것까지 넣어 비교해요. 매물이 많고 값이 고르면 높음, 적거나 들쭉날쭉하면 낮음이에요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
+        '<li><b>값을 정하는 방법</b>: 아이템 옵션 중 <b>값을 올리는 핵심 옵션</b>만 골라(최대 4개) 그 옵션이 비슷한 매물을 찾고, 싼 쪽 20개를 모아 그중 싼 쪽 1/4 값을 보여 줘요 (부르는 값은 높게 걸린 게 많아서). 즉시 구매 매물과 직접 거래 매물을 모두 봐요. 아이템 희귀도·정확도처럼 값에 영향이 적은 옵션은 빼요. 무기는 초당 피해도 맞춰요.</li><li><b>핵심 옵션 판단</b>: 실제 거래소 매물로 "이 옵션이 있으면 값이 얼마나 오르나"를 배운 표(POE2WAY 옵션 모델, 이전 버전 매물 기준)를 쓰고, 표에 없으면 기본 규칙과 옵션 등급을 봐요. 매물이 적으면 핵심 옵션 수치를 낮추고, 그래도 적으면 가장 덜 중요한 핵심 옵션을 빼고 다시 찾아요.</li><li><b>매물·신뢰도</b>: 비교한 매물 중 가장 싼 값과 보통(가운데) 값이에요. 타락한 고유는 타락 매물이 거의 없으면 타락 안 된 것까지 넣어 비교해요. 매물이 많고 값이 고르면 높음, 적거나 들쭉날쭉하면 낮음이에요.</li><li>팔려고 <b>올려놓은 값</b>이에요. 실제로 팔린 값은 거래소가 알려 주지 않아요.</li><li><b>창 끄기</b>: 값이 나온 뒤 마우스를 옮기면 닫혀요. ' + (KL 'price') + '를 한 번 더 눌러도 바로 닫혀요.</li>' +
         '<li>' + (KL 'price') + '는 게임 창이 앞에 있을 때만 이 프로그램이 써요. 누르면 게임의 아이템 복사(Ctrl+C)를 한 번 대신 눌러 주고, 클립보드는 원래 내용으로 돌려놔요.</li>' +
         '<li>거래소 공개 검색만 써요 (로그인 정보 안 씀). 거래소가 <b>10초에 5번, 1분에 15번, 5분에 30번</b>까지만 찾게 해 줘요. 넘으면 남은 시간이 나오고, 시간이 되면 자동으로 찾아요. 방금 확인한 아이템과 화폐는 횟수를 쓰지 않아요.</li><li>화폐 시세는 poe.ninja에서 30분마다 받아와요.</li>' +
         '<li>카카오와 국제 거래소는 매물이 같아요. 서버는 아이템 이름 언어와 [거래소에서 보기] 주소만 달라져요.</li>' +
@@ -4625,7 +4626,7 @@ function Render-Price {
             $ln = ''; if ($r.Cur -ne 'exalted' -and $r.Ex) { $ln = "≈ $(Format-Amt $r.Ex) $(Get-CurText 'exalted')" }
             if ($r.Src -eq 'trade' -and $r.Kind -ne 'exchange' -and @($r.Prices).Count -ge 3 -and -not ($r.MinCur -eq $r.Cur -and $r.Min -eq $r.Amt)) { if ($ln) { $ln += ' · ' }; $ln += "빨리 팔려면 $(Format-Amt $r.Min) $(Get-CurText $(if ($r.MinCur) { $r.MinCur } else { $r.Cur }))" }
             if ($ln) { $o += "<div class=""pwhy"">$(Esc $ln)</div>" }
-            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = 'good'; '보통' = 'mid'; '낮음' = 'bad' }[[string]$r.Conf]; $o += "<div class=""pwhy"">매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Esc (Get-CurText $r.Lo.Cur)) · 보통 $(Format-Amt $r.Hi.Amt) $(Esc (Get-CurText $r.Hi.Cur)) · 믿을 만함 <b class=""$cc"">$(Esc $r.Conf)</b></div>" }
+            if ($r.Lo -and $r.Hi -and $r.Conf) { $cc = @{ '높음' = 'good'; '보통' = 'mid'; '낮음' = 'bad' }[[string]$r.Conf]; $o += "<div class=""pwhy"">매물: 가장 싼 $(Format-Amt $r.Lo.Amt) $(Esc (Get-CurText $r.Lo.Cur)) · 보통 $(Format-Amt $r.Hi.Amt) $(Esc (Get-CurText $r.Hi.Cur)) · 신뢰도 <b class=""$cc"">$(Esc $r.Conf)</b></div>" }
         }
         if ($r -and $r.Note) { $o += "<div class=""pwhy y"">$(Esc $r.Note)</div>" }
         if ($r -and $r.Why) { $o += "<div class=""sub"" style=""font-size:13px"">근거: $(Esc $r.Why)$(if ($pc.Plan -and $pc.Plan.Words) { "<br>찾은 조건: $(Esc $pc.Plan.Words)" })</div>" }
@@ -4962,8 +4963,8 @@ if ($script:P2WSearch.Count) { $script:Guide = Get-GuideData $script:Cfg.Target 
 
 # ---------------------------------------------------------------- 빌드 탭
 
-$SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '스왑 무기'; 'Weapon 2 Swap' = '스왑 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트'; 'Offhand2' = '스왑 보조'; 'Weapon2' = '스왑 무기' }
-$SlotOrder = @('Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Belt', 'Ring 1', 'Ring 2', 'Ring 3', 'Weapon 1 Swap', 'Weapon 2 Swap')
+$SlotKoShort = @{ 'Weapon 1' = '무기'; 'Weapon 2' = '보조 무기'; 'Weapon 1 Swap' = '2세트 무기'; 'Weapon 2 Swap' = '2세트 보조'; 'Weapon 1 Set 3' = '3세트 무기'; 'Weapon 2 Set 3' = '3세트 보조'; 'Helmet' = '투구'; 'Body Armour' = '갑옷'; 'Gloves' = '장갑'; 'Boots' = '신발'; 'Amulet' = '목걸이'; 'Ring 1' = '반지 1'; 'Ring 2' = '반지 2'; 'Ring 3' = '반지 3'; 'Belt' = '벨트'; 'Offhand2' = '2세트 보조'; 'Weapon2' = '2세트 무기' }
+$SlotOrder = @('Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Belt', 'Ring 1', 'Ring 2', 'Ring 3', 'Weapon 1 Swap', 'Weapon 2 Swap', 'Weapon 1 Set 3', 'Weapon 2 Set 3')
 
 # ---------------- 장비 방향: 빌드자료.zip 안의 bases.json (지금 게임에 나오는 기본 템 이름 · 종류 · 요구치) + 빌드마다 손으로 정리한 우선순위
 $script:BaseD = $null
@@ -6069,12 +6070,12 @@ function Get-TreeExtras($p, $lay, $alloc) {
         $cx = ($lay.Starts | Measure-Object X -Average).Average; $cy = ($lay.Starts | Measure-Object Y -Average).Average
         $tc = '{x:' + [Math]::Round($cx) + ',y:' + [Math]::Round($cy) + ',a:"' + ($ascKo -replace '"', '') + '",c:"' + ($clsKo -replace '"', '') + '"}'
     }
-    $js = 'var TSI=' + $(if ($startId) { $startId } else { 0 }) + ';var TC=' + $tc + ';var TD=[' + ($disc -join ',') + '];var TAN=[' + ($an -join ',') + '];var TW1=[' + (@($p.WS1) -join ',') + '];var TW2=[' + (@($p.WS2) -join ',') + '];var TJ={' + $tj.ToString().TrimEnd(',') + '};var TAT={' + $attr.ToString().TrimEnd(',') + '};var TSN="' + ($clsKo -replace '"', '') + '";'
+    $js = 'var TSI=' + $(if ($startId) { $startId } else { 0 }) + ';var TC=' + $tc + ';var TD=[' + ($disc -join ',') + '];var TAN=[' + ($an -join ',') + '];var TW1=[' + (@($p.WS1) -join ',') + '];var TW2=[' + (@($p.WS2) -join ',') + '];var TW3=[' + (@($p.WS3 | Where-Object { $_ }) -join ',') + '];var TJ={' + $tj.ToString().TrimEnd(',') + '};var TAT={' + $attr.ToString().TrimEnd(',') + '};var TSN="' + ($clsKo -replace '"', '') + '";'
     $lg = ''
     if ($tj.Length) { $lg += ' <span class="dot jw"></span>주얼' }
     if ($disc.Count) { $lg += " <span class=""dot dc""></span>연결 없이 찍은 노드 $($disc.Count)개" }
     if ($an.Count) { $lg += ' <span class="dot an"></span>목걸이 부여' }
-    if (@($p.WS1).Count -or @($p.WS2).Count) { $lg += ' <span class="dot w1"></span>무기 세트 I <span class="dot w2"></span>무기 세트 II' }
+    if (@($p.WS1).Count -or @($p.WS2).Count -or @($p.WS3 | Where-Object { $_ }).Count) { $lg += ' <span class="dot w1"></span>무기 세트 I <span class="dot w2"></span>무기 세트 II'; if (@($p.WS3 | Where-Object { $_ }).Count) { $lg += ' <span class="dot w3"></span>무기 세트 III' } }
     if ($p.Attr.Count) { $lg += ' · 속성 노드: <span style="color:#ff8a80">힘</span>/<span style="color:#7fdc8a">민첩</span>/<span style="color:#86a8ff">지능</span>' }
     $nt = ''
     [void](Get-AscData); $gone = @($p.Nodes | ForEach-Object { [string]$_ } | Where-Object { -not $nodes.ContainsKey($_) -and -not $script:AscIx.ContainsKey($_) })
@@ -6157,12 +6158,12 @@ $TreeJs
 
 $TreeJs = @'
 var cv,ctx,W,H,sc=0.05,ox=0,oy=0,A={},NW={},drag=null,hov=-1,saveT=null;
-var D={},AN={},W1={},W2={},AO=null;
+var D={},AN={},W1={},W2={},W3={},AO=null;
 function fitAsc(){if(!TC)return;var p=document.getElementById("tovb"),l=(p&&W>p.offsetWidth+460)?p.offsetWidth+20:0;sc=Math.min((W-l)/2900,H/2900);ox=l+(W-l)/2-TC.x*sc;oy=H/2-TC.y*sc;draw();saveView()}
 function placeAsc(){if(!AO||!TC)return;var z=3000*sc,e=document.getElementById("ascnm"),e2=document.getElementById("ascnm2"),fs=Math.round(Math.min(330,Math.max(104,13/sc)));AO.style.left=Math.round(TC.x*sc+ox-z/2)+"px";AO.style.top=Math.round(TC.y*sc+oy-z/2)+"px";AO.style.width=AO.style.height=Math.round(z)+"px";if(e){e.style.fontSize=e2.style.fontSize=fs+"px"}}
 function nodeColor(n,id,jw){if(NW[id])return '#f0b25e';if(D[id])return '#4fd1c5';if(AN[id])return '#ff7ad9';if(n[3]==3){if(!jw)return '#3a4a55';if(jw[1]=='UNIQUE')return '#e0873a';if(jw[1]=='RARE')return '#e8d36a';if(jw[1]=='MAGIC')return '#7fa2ff';return '#d9cfbf'}if(id==TSI)return '#7fd7ff';var at=TAT[id];if(at=='s')return '#e06c62';if(at=='d')return '#62c46f';if(at=='i')return '#6f93f2';if(n[3]==2)return '#ffb347';if(n[3]==1)return '#ffd27a';return '#e2bd63'}
 function initTree(){cv=document.getElementById('cv');if(!cv)return;AO=document.getElementById('ascov');ctx=cv.getContext('2d');for(var i=0;i<TA.length;i++)A[TA[i]]=1;for(i=0;i<TW.length;i++)NW[TW[i]]=1;
- for(i=0;i<TD.length;i++)D[TD[i]]=1;for(i=0;i<TAN.length;i++){AN[TAN[i]]=1;A[TAN[i]]=1}for(i=0;i<TW1.length;i++)W1[TW1[i]]=1;for(i=0;i<TW2.length;i++)W2[TW2[i]]=1;if(TSI)A[TSI]=1;
+ for(i=0;i<TD.length;i++)D[TD[i]]=1;for(i=0;i<TAN.length;i++){AN[TAN[i]]=1;A[TAN[i]]=1}for(i=0;i<TW1.length;i++)W1[TW1[i]]=1;for(i=0;i<TW2.length;i++)W2[TW2[i]]=1;for(i=0;i<TW3.length;i++)W3[TW3[i]]=1;if(TSI)A[TSI]=1;
  sizeTree();var ok=false;if(TV){var p=TV.split(',');if(p.length==3){ox=+p[0];oy=+p[1];sc=+p[2];ok=sc>0}}if(!ok)fitAlloc();else draw();
  cv.onmousedown=function(e){e=e||window.event;drag={x:e.clientX,y:e.clientY,ox:ox,oy:oy};cv.style.cursor='grabbing';return false};
  document.onmousemove=function(e){e=e||window.event;if(drag){ox=drag.ox+(e.clientX-drag.x);oy=drag.oy+(e.clientY-drag.y);draw();return false}hover(e)};
@@ -6191,7 +6192,7 @@ function draw(){if(!ctx)return;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W
   if(al){ctx.fillStyle=nodeColor(n,id,jw)}
   else{ctx.fillStyle=n[3]==2?'#6b4f2a':(n[3]==1?'#5e5244':(n[3]==3?'#2f5d5a':(n[3]==4?'#5b4b7a':'#2c3442')))}
   ctx.fill();if(al&&(n[3]>=1||jw)){ctx.lineWidth=2;ctx.strokeStyle=(n[3]==3&&!jw)?'#9fb4c4':'#fff';ctx.stroke()}
-  if(al&&(W1[id]||W2[id])){ctx.beginPath();ctx.arc(x,y,r+Math.max(2,5*sc)+1,0,6.2832);ctx.lineWidth=Math.max(1.5,6*sc);ctx.strokeStyle=W1[id]?'#ff9b5e':'#5ec8ff';ctx.stroke()}
+  if(al&&(W1[id]||W2[id]||W3[id])){ctx.beginPath();ctx.arc(x,y,r+Math.max(2,5*sc)+1,0,6.2832);ctx.lineWidth=Math.max(1.5,6*sc);ctx.strokeStyle=W1[id]?'#ff9b5e':(W2[id]?'#5ec8ff':'#c792ff');ctx.stroke()}
   if(id==TSI){ctx.beginPath();ctx.arc(x,y,r+Math.max(5,14*sc),0,6.2832);ctx.lineWidth=Math.max(2,8*sc);ctx.strokeStyle='#7fd7ff';ctx.stroke()}
   if(i==hov){ctx.beginPath();ctx.arc(x,y,r+2,0,6.2832);ctx.lineWidth=2;ctx.strokeStyle='#ffffff';ctx.stroke()}}}
  if(AO){placeAsc()}else if(TC){var cx=X(TC.x),cy=Y(TC.y),fs=Math.max(13,Math.min(46,520*sc));ctx.textAlign='center';ctx.fillStyle='rgba(127,215,255,0.10)';ctx.beginPath();ctx.arc(cx,cy,Math.max(30,1150*sc),0,6.2832);ctx.fill();
@@ -6211,7 +6212,7 @@ function hover(e){if(!cv)return;var r=cv.getBoundingClientRect(),mx=e.clientX-r.
  if(id==TSI){nm='시작 위치'+(TSN?' · '+TSN:'')}
  if(TN[best][3]==3){nm=jw?jw[0]:'주얼 슬롯';if(jw){st=(jw[2]?'<span style="color:#a09482">'+jw[2]+'</span><br>':'')+jw[3]}else if(A[id]){st='빈 주얼 슬롯'}}
  if(D[id])ex+='<div style="color:#4fd1c5;margin-top:3px">주얼·목걸이 효과로 연결 없이 찍은 노드</div>';if(AN[id])ex+='<div style="color:#ff7ad9;margin-top:3px">목걸이 부여로 찍힘</div>';
- if(W1[id])ex+='<div style="color:#ff9b5e;margin-top:3px">무기 세트 I 전용</div>';if(W2[id])ex+='<div style="color:#5ec8ff;margin-top:3px">무기 세트 II 전용</div>';
+ if(W1[id])ex+='<div style="color:#ff9b5e;margin-top:3px">무기 세트 I 전용</div>';if(W2[id])ex+='<div style="color:#5ec8ff;margin-top:3px">무기 세트 II 전용</div>';if(W3[id])ex+='<div style="color:#c792ff;margin-top:3px">무기 세트 III 전용</div>';
  if(TAT[id])ex+='<div style="margin-top:3px">속성 선택: '+({s:'힘',d:'민첩',i:'지능'})[TAT[id]]+'</div>';
  tip.innerHTML='<b>'+nm+'</b>'+(A[id]?(NW[id]?' <span style="color:#9aa6ff">· 이번 단계 새로</span>':' <span style="color:#ffd27a">· 찍음</span>'):'')+(st?'<div style="margin-top:3px;color:#d9cfbf">'+st+'</div>':'')+ex;
  tip.style.display='block';tip.style.left=Math.min(mx+16,W-300)+'px';tip.style.top=Math.min(my+16,H-80)+'px'}
