@@ -3545,7 +3545,7 @@ function Parse-ItemText([string]$text) {
     }
     $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1); $it.PDps = [Math]::Round($pdm * $aps, 1)
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
-    if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = $b; break } } }
+    if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = [string]$b; break } } }
     if ($it.Rarity -in 'normal', 'currency', 'gem', 'other' -and -not $it.Base) { $it.Base = $it.Name }
     if ($it.Rarity -eq 'rare' -and $it.Unid -and -not $it.Base) { $it.Base = $it.Name }
     [pscustomobject]$it
@@ -3561,7 +3561,7 @@ function Get-EnName([string]$ko) {
 
 # ---- 화폐 시세 (poe.ninja 공개 시세, 리그별로 30분마다 새로 받음). Ex = 그 화폐 1개가 엑잘티드 오브 몇 개인지
 $script:NinjaVal = $null; $script:NinjaKey = ''; $script:CurIcons = @{}
-$NinjaTypes = @('Currency', 'Ritual', 'Fragments', 'Essences', 'Runes', 'SoulCores', 'Idols', 'Abyss', 'Expedition', 'Delirium', 'Breach', 'UncutGems', 'LineageSupportGems', 'Verisium')
+$NinjaTypes = @('Currency', 'Ritual', 'Fragments', 'Essences', 'Runes', 'SoulCores', 'Idols', 'Abyss', 'Expedition', 'Delirium', 'Breach', 'UncutGems', 'LineageSupportGems', 'Verisium', 'Forgemarks')   # Forgemarks = 가죽·철·금·혈액병 같은 리그 재료
 function Get-Ninja {
     $lg = Get-TradeLeague
     $base = Join-Path $MapDir ('ninja-' + ($lg -replace '[^\w]', '_'))
@@ -3776,6 +3776,7 @@ function New-TradeQuery($it, [string]$srv, $plan) {
     $nm = $it.Name; $bs = $it.Base
     if ($srv -eq 'intl' -and $it.Lang -eq 'ko') { $nm = Get-EnName $nm; $bs = Get-EnName $bs }
     if ($srv -eq 'kakao' -and $it.Lang -eq 'en') { $nm = Tr $nm; $bs = Tr $bs }
+    $nm = [string]$nm; $bs = [string]$bs   # 포장된 글자는 거래소 요청 글로 못 바꿈
     $q = [ordered]@{ status = @{ option = 'available' } }
     $filters = [ordered]@{}
     $stats = @(@{ type = 'and'; filters = @() })
@@ -4574,7 +4575,7 @@ function Render-Settings {
 
 function Render-Price {
     $srv = Get-TradeServer; $auto = -not $script:Cfg.TradeServer -or $script:Cfg.TradeServer -eq 'auto'
-    $o = '<div class="col pricev">'
+    $o = '<div class="col pricev" id="cp">'
     $onC = 'btn'; $onT = '시세 확인 켜기'; if ($script:Cfg.PriceOn) { $onC = 'btn on'; $onT = '시세 확인 켜짐' }
     $ppC = 'btn'; $ppT = '게임 위 시세 창 켜짐'; if (-not $script:Cfg.PricePopup) { $ppT = '게임 위 시세 창 켜기' } else { $ppC = 'btn on' }
     $o += "<div class=""card""><div class=""zh"">시세 확인 <span class=""keyhint"">게임에서 아이템 위에 마우스 → <b>$(KL 'price')</b></span>$(Help-Btn 'price')</div>"
@@ -4876,7 +4877,8 @@ function Render-CraftEssence($it, $pool, $found, $wants, [int]$il, [int]$openP, 
         $aP = $nP + [int]($b.E.G -eq 1); $aS = $nS + [int]($b.E.G -eq 2)
         $o += "<div class=""pwhy"" style=""margin-top:6px""><b>추천 순서</b></div><ol class=""pmods"" style=""padding-left:20px"">"
         $o += "<li><b>$(Esc $b.E.Name)</b> 사용 → 희귀가 되고 <b>$(Esc (& $tpl $b.E.Text))</b>가 붙어요. (접두 $aP/3 · 접미 $aS/3)</li>"
-        $rest = @(); if (3 - $aP -gt 0) { $rest += "빈 접두 $(3 - $aP)칸은 엑잘티드 오브 + <b>좌측 찬미의 징조</b>" }; if (3 - $aS -gt 0) { $rest += "빈 접미 $(3 - $aS)칸은 엑잘티드 오브 + <b>우측 찬미의 징조</b>" }
+        $both = ((3 - $aP -gt 0) -and (3 - $aS -gt 0))
+        $rest = @(); if (3 - $aP -gt 0) { $rest += "빈 접두 $(3 - $aP)칸은 엑잘티드 오브$(if ($both) { ' + <b>좌측 찬미의 징조</b>' })" }; if (3 - $aS -gt 0) { $rest += "빈 접미 $(3 - $aS)칸은 엑잘티드 오브$(if ($both) { ' + <b>우측 찬미의 징조</b>' })" }
         if ($rest.Count) { $o += "<li>$($rest -join ', ')로 채워요. 희귀가 된 뒤 이 화면에서 F2로 다시 보면 자리마다 확률과 비용이 나와요.</li>" }
         if ($weak.Count) { $o += "<li>지금 붙어 있는 <b>$(Esc ((@($weak | ForEach-Object { $_.Text })) -join ', '))</b>는 빌드에 필요 없어요. 희귀가 된 뒤 <b>$(Esc $CraftCur[@{ 1 = 'omen-of-sinistral-crystallisation'; 2 = 'omen-of-dextral-crystallisation' }[$weak[0].E.G]])</b> + 완벽한 에센스로 그 쪽 옵션을 지우면서 좋은 옵션으로 바꿀 수 있어요.</li>" }
         $o += '</ol>'
@@ -4918,6 +4920,10 @@ function Render-Craft($it) {
     $wt = Get-CraftWants $slot; $wants = @($wt.W)
     $mx = 3; if ($it.Rarity -eq 'magic') { $mx = 1 }
     $nP = @($found | Where-Object { $_.E.G -eq 1 }).Count; $nS = @($found | Where-Object { $_.E.G -eq 2 }).Count
+    # 뼈를 쓰고 영혼의 우물에서 아직 안 드러낸 옵션('훼손된 접미어' 줄)도 자리를 차지함
+    $hidP = 0; $hidS = 0
+    foreach ($ln in @(([string]$it.Raw) -split "`r?`n")) { $t = $ln.Trim(); if ($t -match '^(훼손된\s*접두어|(Unrevealed\s+)?Desecrated\s+Prefix)') { $hidP++ } elseif ($t -match '^(훼손된\s*접미어|(Unrevealed\s+)?Desecrated\s+Suffix)') { $hidS++ } }
+    $nP += $hidP; $nS += $hidS
     $openP = [Math]::Max(0, $mx - $nP); $openS = [Math]::Max(0, $mx - $nS)
     $have = @{}; foreach ($f in $found) { $have[$f.E.Fam] = 1 }
     $sideKo = @{ 1 = '접두'; 2 = '접미' }
@@ -4925,7 +4931,7 @@ function Render-Craft($it) {
     $o = "<div class=""card""><div class=""zh"">제작 안내 <span class=""sub"">어떤 옵션이 붙으면 좋아지고, 어떻게 붙이나</span>$(Help-Btn 'craft')</div>"
     $o += Help-Box 'craft' ('<ul><li>희귀 아이템은 <b>접두 3개 + 접미 3개</b>까지 옵션이 붙어요. 아래에 지금 옵션이 접두인지 접미인지, 몇 등급인지(1등급이 가장 좋음), 빈 자리가 어디인지 나와요.</li>' +
         '<li><b>확률</b>은 게임 자료의 옵션 가중치(poe2db 한국어판에서 뽑음)로 계산했어요. 아이템 레벨이 낮으면 높은 등급 옵션은 나오지 않아요.</li>' +
-        '<li><b>좌측/우측 찬미의 징조</b>를 소지품에 두고 엑잘티드 오브를 쓰면 접두(좌측)/접미(우측)만 붙어요. <b>상위/완벽한 엑잘티드 오브</b>는 낮은 레벨 옵션(35/50 미만)이 안 나와서 높은 등급만 붙지만, 그 레벨보다 낮은 옵션(예: 근접 스킬 +1·+2)은 아예 못 붙여요.</li>' +
+        '<li><b>좌측/우측 찬미의 징조</b>를 소지품에 두고 엑잘티드 오브를 쓰면 접두(좌측)/접미(우측)만 붙어요. 징조는 확률을 올리는 게 아니라 <b>붙는 자리를 정해 줘요</b>. 빈 자리가 한쪽에만 있으면 엑잘티드 오브는 무조건 그쪽에 붙으니 징조가 필요 없어요. <b>상위/완벽한 엑잘티드 오브</b>는 낮은 레벨 옵션(35/50 미만)이 안 나와서 높은 등급만 붙지만, 그 레벨보다 낮은 옵션(예: 근접 스킬 +1·+2)은 아예 못 붙여요.</li>' +
         '<li>실패하면 그 빈 자리가 다른 옵션으로 채워져요. 다시 비우려면 소멸의 오브(무작위 하나 제거)나 카오스 오브(하나 지우고 하나 붙임)를 써야 해서 비용이 늘어요. 그래서 <b>성공 1번당 평균 비용</b>은 "몇 번 해야 한 번 성공하나 × 1회 비용"으로만 계산했어요(지우는 비용 제외).</li>' +
         '<li><b>절사의 징조</b> + 카오스 오브 = 옵션 중 <b>레벨이 가장 낮은 것</b>을 확실히 지우고 새 옵션 1개를 붙여요. 쓸모없는 옵션이 가장 낮은 레벨일 때 좋아요.</li>' +
         '<li><b>훼손</b>(보존된 갈비뼈·턱뼈·빗장뼈): 빈 자리에 숨은 옵션을 붙이고, 드러낼 때 나온 선택지 중에서 골라요. 좌측/우측 강령술의 징조로 접두/접미를 정할 수 있어요.</li>' +
@@ -4944,10 +4950,12 @@ function Render-Craft($it) {
         $o += "<tr><td>$(Esc $f.Text)$tg</td><td>$($sideKo[$f.E.G])</td><td>$tier</td><td>$jd</td></tr>"
     }
     foreach ($u in @($fm.Unknown)) { $o += "<tr><td>$(Esc $u)</td><td class=""sub"">?</td><td class=""sub"">표에 없음</td><td></td></tr>" }
+    foreach ($g in 1, 2) { $hn = $hidP; if ($g -eq 2) { $hn = $hidS }; for ($k = 0; $k -lt $hn; $k++) { $o += "<tr><td><b>숨은 심연 옵션</b> <span class=""sub"">(영혼의 우물에서 아직 안 드러냄 · 자리는 이미 차지함)</span></td><td>$($sideKo[$g])</td><td></td><td></td></tr>" } }
     for ($k = 0; $k -lt $openP; $k++) { $o += '<tr><td class="sub">(빈 자리)</td><td>접두</td><td></td><td></td></tr>' }
     for ($k = 0; $k -lt $openS; $k++) { $o += '<tr><td class="sub">(빈 자리)</td><td>접미</td><td></td><td></td></tr>' }
     $o += '</tbody></table>'
     if (@($fm.Unknown).Count) { $o += '<div class="sub">표에 없는 옵션은 접두/접미를 몰라서 빈 자리 수가 실제보다 많게 보일 수 있어요.</div>' }
+    if ($hidP + $hidS) { $o += '<div class="pwhy y">아직 드러내지 않은 <b>숨은 심연 옵션</b>이 있어요. 그 자리는 이미 찼으니 빈 자리에서 뺐어요. 액트 2 <b>영혼의 우물</b>에서 먼저 드러내고 F2로 다시 보세요.</div>' }
 
     # 자리마다 붙을 수 있는 옵션 (아이템 레벨 이하, 이미 있는 옵션 종류 제외)
     $poolOf = { param($g, $minLv) @($pool.Ents | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and $_.Lv -ge $minLv -and $_.W -gt 0 -and -not $have.ContainsKey($_.Fam) }) }
@@ -4956,6 +4964,8 @@ function Render-Craft($it) {
         @{ N = '엑잘티드 오브'; Min = 0; Id = 'exalted' }, @{ N = '상위 엑잘티드 오브'; Min = 35; Id = 'greater-exalted-orb' }, @{ N = '완벽한 엑잘티드 오브'; Min = 50; Id = 'perfect-exalted-orb' })
     if ($isMagic) { $meth = @(@{ N = '제왕의 오브'; Min = 0; Id = 'regal' }) }
     $omen = @{ 1 = 'omen-of-sinistral-exaltation'; 2 = 'omen-of-dextral-exaltation' }
+    # 징조는 반대쪽에도 빈 자리가 있을 때만 의미가 있음 (한쪽만 비면 엑잘은 무조건 그쪽에 붙음)
+    $useOmen = @{ 1 = (-not $isMagic -and $openS -gt 0); 2 = (-not $isMagic -and $openP -gt 0) }
     $best = @{}
     foreach ($g in 1, 2) {
         $open = $openP; if ($g -eq 2) { $open = $openS }
@@ -4964,17 +4974,17 @@ function Render-Craft($it) {
         $fams = @($all0 | Group-Object Fam | ForEach-Object {
                 $gr = @($_.Group | Sort-Object Lv -Descending); $top = $gr[0]
                 $wl = Test-CraftWant $top $wants; $rw = Get-CraftRule $top.Text
-                $pp = @{}; foreach ($m in $meth) { $w = ($gr | Where-Object { $_.Lv -ge $m.Min } | Measure-Object W -Sum).Sum; $pp[$m.Min] = $(if ($tot[$m.Min]) { [double]$w / $tot[$m.Min] } else { 0 }) }
-                [pscustomobject]@{ Top = $top; Want = $wl; Rule = $rw; P = $pp; Score = $(if ($wl) { 10 } else { 0 }) + $rw }
+                $pp = @{}; $pt = @{}; foreach ($m in $meth) { $w = ($gr | Where-Object { $_.Lv -ge $m.Min } | Measure-Object W -Sum).Sum; $pp[$m.Min] = $(if ($tot[$m.Min]) { [double]$w / $tot[$m.Min] } else { 0 }); $pt[$m.Min] = $(if ($tot[$m.Min] -and $top.Lv -ge $m.Min) { [double]$top.W / $tot[$m.Min] } else { 0 }) }
+                [pscustomobject]@{ Top = $top; Want = $wl; Rule = $rw; P = $pp; PT = $pt; Score = $(if ($wl) { 10 } else { 0 }) + $rw }
             } | Where-Object { $_.Want -or $_.Rule -gt 0 } | Sort-Object Score, { $_.P[0] } -Descending | Select-Object -First 7)
         if (-not $fams.Count) { continue }
-        $o += "<div class=""zh"" style=""margin-top:12px"">빈 $($sideKo[$g]) 자리에 붙일 옵션 <span class=""sub"">($($open)칸 · 이 아이템 레벨에서 나올 수 있는 가장 높은 등급)</span></div>"
+        $o += "<div class=""zh"" style=""margin-top:12px"">빈 $($sideKo[$g]) 자리에 붙일 옵션 <span class=""sub"">($($open)칸 · 이 아이템 레벨에서 나올 수 있는 가장 높은 등급 · 확률은 그 최고 등급이 붙을 확률, 작은 글씨는 등급 상관없이 그 옵션이 붙을 확률)</span></div>"
         $o += '<table class="cmptbl"><thead><tr><th>옵션</th><th>빌드</th>'
-        foreach ($m in $meth) { $o += "<th>$(Esc $m.N)$(if (-not $isMagic) { ' + ' + $(if ($g -eq 1) { '좌측' } else { '우측' }) + ' 찬미 징조' })</th>" }
+        foreach ($m in $meth) { $o += "<th>$(Esc $m.N)$(if ($useOmen[$g]) { ' + ' + $(if ($g -eq 1) { '좌측' } else { '우측' }) + ' 찬미 징조' })</th>" }
         $o += '</tr></thead><tbody>'
         foreach ($f in $fams) {
             $bw = '<span class="sub">-</span>'; if ($f.Want) { $bw = '<b class="good">목표</b>' } elseif ($f.Rule -ge 0.5) { $bw = '<span class="mid">값 오름</span>' }
-            $o += "<tr><td>$(Esc ($f.Top.Text -replace "`n", ' / '))</td><td>$bw</td>"; foreach ($m in $meth) { $o += "<td>$(Format-Pct $f.P[$m.Min])</td>" }; $o += '</tr>'
+            $o += "<tr><td>$(Esc ($f.Top.Text -replace "`n", ' / '))</td><td>$bw</td>"; foreach ($m in $meth) { $o += "<td>$(Format-Pct $f.PT[$m.Min])<br><span class=""sub"">등급 무관 $(Format-Pct $f.P[$m.Min])</span></td>" }; $o += '</tr>'
         }
         $o += '</tbody></table>'
         # 목표 옵션 중 가장 좋은 것으로 방법 비교
@@ -4982,19 +4992,28 @@ function Render-Craft($it) {
         $best[$g] = $tg
         $rows = @()
         foreach ($m in $meth) {
-            $ids = @($m.Id); if (-not $isMagic) { $ids += $omen[$g] }
-            $c = Get-CraftCost $ids; $p = [double]$tg.P[$m.Min]
+            $ids = @($m.Id); if ($useOmen[$g]) { $ids += $omen[$g] }
+            $c = Get-CraftCost $ids; $p = [double]$tg.P[$m.Min]; $pt = [double]$tg.PT[$m.Min]; $avgT = $null; if ($null -ne $c -and $pt -gt 0) { $avgT = $c / $pt }
             $avg = $null; if ($null -ne $c -and $p -gt 0) { $avg = $c / $p }
-            $rows += [pscustomobject]@{ M = $m; C = $c; P = $p; Avg = $avg }
+            $rows += [pscustomobject]@{ M = $m; C = $c; P = $p; Avg = $avg; PT = $pt; AvgT = $avgT }
         }
-        $o += "<div class=""pwhy"">목표 <b>$(Esc (($tg.Top.Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#'))</b>:</div><ul class=""pmods"">"
-        $ok = @($rows | Where-Object { $null -ne $_.Avg } | Sort-Object Avg)
+        $o += "<div class=""pwhy"">목표 <b>$(Esc (($tg.Top.Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#'))</b> <span class=""sub"">(최고 등급: $(Esc ($tg.Top.Text -replace "`n", ' / ')))</span>:</div><ul class=""pmods"">"
+        $ok = @($rows | Where-Object { $null -ne $_.AvgT } | Sort-Object AvgT)
         foreach ($r in $rows) {
-            $nm = $r.M.N; if (-not $isMagic) { $nm += " + $($CraftCur[$omen[$g]])" }
+            $nm = $r.M.N; if ($useOmen[$g]) { $nm += " + $($CraftCur[$omen[$g]])" }
             $mark = ''; if ($ok.Count -and $r -eq $ok[0]) { $mark = ' <b class="good">← 가장 쌈</b>' }
-            $o += "<li>$(Esc $nm): 1번 $(Format-CraftEx $r.C) · 성공 확률 $(Format-Pct $r.P)$(if ($null -ne $r.Avg) { ' · 성공 1번당 평균 ' + (Format-CraftEx $r.Avg) })$mark</li>"
+            $o += "<li>$(Esc $nm): 1번 $(Format-CraftEx $r.C) · <b>최고 등급 확률 $(Format-Pct $r.PT)</b>$(if ($null -ne $r.AvgT) { ' · 성공 1번당 평균 ' + (Format-CraftEx $r.AvgT) })$mark<br><span class=""sub"">등급 상관없이 이 옵션이 붙을 확률 $(Format-Pct $r.P)$(if ($null -ne $r.Avg) { ' · 1번당 평균 ' + (Format-CraftEx $r.Avg) })</span></li>"
         }
         $o += '</ul>'
+        if (-not $isMagic) {
+            $og = 3 - $g
+            if ($useOmen[$g]) {
+                $totO = ((& $poolOf $og 0) | Measure-Object W -Sum).Sum; $pNo = $null; if ($tot[0] + $totO) { $pNo = [double]$tg.Top.W / ($tot[0] + $totO) }
+                $o += "<div class=""pwhy"">왜 징조를 쓰나: 빈 자리가 <b>접두·접미 양쪽에</b> 있어서, 엑잘티드 오브만 바르면 $($sideKo[$og])에 붙을 수도 있어요. 징조는 확률을 직접 올리는 게 아니라 <b>붙는 자리를 $($sideKo[$g])로 정해 줘요</b>.$(if ($null -ne $pNo -and $tg.Top.Lv -le $il) { " 징조 없이 엑잘티드 오브만 쓰면 최고 등급 확률이 약 <b>$(Format-Pct $pNo)</b>로 떨어져요." })</div>"
+            } else {
+                $o += "<div class=""pwhy"">$($sideKo[$og]) 자리는 꽉 찼어요. 그래서 엑잘티드 오브만 발라도 <b>무조건 $($sideKo[$g])에 붙어요</b>. 징조는 필요 없어요.</div>"
+            }
+        }
         $o += "<div class=""sub"">실패하면 그 자리에 다른 $($sideKo[$g]) 옵션이 붙어요. 가장 잘 나오는 건 $(Esc ((@($all0 | Group-Object Fam | Sort-Object { -($_.Group | Measure-Object W -Sum).Sum } | Select-Object -First 3 | ForEach-Object { (@($_.Group | Sort-Object Lv -Descending)[0].Text -replace "`n", ' / ') -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#' })) -join ' · '))예요.</div>"
     }
 
@@ -5004,9 +5023,10 @@ function Render-Craft($it) {
         $boneKo = $CraftCur[$bone]; $boneSh = $boneKo -replace '^보존된 ', ''
         $hasDes = @($found | Where-Object { $_.E.Fam.StartsWith('D:') }).Count
         $o += "<div class=""zh"" style=""margin-top:12px"">심연 옵션 넣기 <span class=""sub"">(훼손 → 액트 2 영혼의 우물)</span></div>"
-        if ($hasDes) { $o += '<div class="pwhy y">이 아이템에는 이미 심연(훼손) 옵션이 있어요.</div>' }
+        if ($hidP + $hidS) { $o += '<div class="pwhy y">이 아이템에는 아직 드러내지 않은 심연(훼손) 옵션이 있어요. 영혼의 우물에서 먼저 드러내세요.</div>' }
+        elseif ($hasDes) { $o += '<div class="pwhy y">이 아이템에는 이미 심연(훼손) 옵션이 있어요.</div>' }
         $o += '<ol class="pmods" style="padding-left:20px">'
-        $o += "<li><b>$($boneKo)</b>($($boneK)용)를 희귀 아이템에 써요. 접두 자리를 원하면 <b>좌측 강령술의 징조</b>, 접미 자리를 원하면 <b>우측 강령술의 징조</b>를 소지품에 두고 쓰세요. 1번 $(Format-CraftEx (Get-CraftCost @($bone))), 징조까지 $(Format-CraftEx (Get-CraftCost @($bone, 'omen-of-dextral-necromancy')))<br><span class=""sub"">갉힌 $($boneSh) = 아이템 레벨 64 이하만 · 고대 $($boneSh) = 옵션 레벨 40 이상만 나옴</span></li>"
+        $o += "<li><b>$($boneKo)</b>($($boneK)용)를 희귀 아이템에 써요. $(if ($openP -gt 0 -and $openS -gt 0) { '빈 자리가 양쪽에 있으니, 접두 자리를 원하면 <b>좌측 강령술의 징조</b>, 접미 자리를 원하면 <b>우측 강령술의 징조</b>를 소지품에 두고 쓰세요.' } elseif ($openP -gt 0) { '빈 자리가 <b>접두에만</b> 있어서 징조 없이도 접두에 붙어요.' } elseif ($openS -gt 0) { '빈 자리가 <b>접미에만</b> 있어서 징조 없이도 접미에 붙어요.' } else { '' }) 1번 $(Format-CraftEx (Get-CraftCost @($bone))), 징조까지 $(Format-CraftEx (Get-CraftCost @($bone, 'omen-of-dextral-necromancy')))<br><span class=""sub"">갉힌 $($boneSh) = 아이템 레벨 64 이하만 · 고대 $($boneSh) = 옵션 레벨 40 이상만 나옴</span></li>"
         $o += '<li>아이템에 <b>드러나지 않은 옵션</b>이 생겨요. <b>액트 2 마스토돈 불모지 → 무광의 통로 → 영혼의 우물</b>로 가세요 (처음 한 번 가서 웨이포인트를 켜 두면 다음부터 바로 가요).</li>'
         $o += '<li>영혼의 우물에서 드러내면 나온 <b>선택지 중 하나를 골라요</b>. 마음에 드는 게 없으면 <b>심연의 메아리의 징조</b>를 갖고 있을 때 선택지를 한 번 다시 뽑을 수 있어요' + $(if ((Get-CraftCost @('omen-of-abyssal-echoes'))) { " ($(Format-CraftEx (Get-CraftCost @('omen-of-abyssal-echoes'))))" }) + '.</li>'
         if ($cat -like 'weapon.*' -or $cat -like 'accessory.*') { $o += '<li>무기·장신구는 <b>군주의 징조</b>(울라만) · <b>군왕의 징조</b>(아마나무) · <b>검은 피의 징조</b>(쿠르갈)로 어느 군주의 옵션이 나올지 정할 수 있어요.</li>' }
@@ -6690,7 +6710,9 @@ $form.Controls.Add($wb)
 # 다시 그릴 때 각 칸의 스크롤 위치 유지
 $script:Scroll = @{}
 function Update-View {
-    try { foreach ($id in 'main', 'c0', 'cm', 'c1', 'c2', 'c3') { $el = $wb.Document.GetElementById($id); if ($el) { $script:Scroll[$id] = $el.ScrollTop } } } catch {}
+    try { foreach ($id in 'main', 'c0', 'cm', 'c1', 'c2', 'c3', 'cp') { $el = $wb.Document.GetElementById($id); if ($el) { $script:Scroll[$id] = $el.ScrollTop } } } catch {}
+    # 시세 칸: 새 아이템을 확인했거나 제작법을 새로 열었을 때만 맨 위로 (시세 갱신 중 다시 그릴 땐 보던 위치 유지)
+    if (-not [object]::ReferenceEquals($script:PC, $script:ScrollPC) -or -not [object]::ReferenceEquals($script:CraftIt, $script:ScrollCI)) { $script:ScrollPC = $script:PC; $script:ScrollCI = $script:CraftIt; $script:Scroll['cp'] = 0; if ($script:Cfg.Tab -eq 'price') { $script:Scroll['main'] = 0 } }
     # 질문 입력 중이던 글자와 커서 위치 보존
     try { if ($wb.Document -and $wb.Document.GetElementById('q')) { $d = [string]$wb.Document.InvokeScript('getDraft'); if ($d) { $script:QFocus = ($d[0] -eq '1'); $script:Draft = $d.Substring(1) } } } catch {}
     $wb.DocumentText = Render-Page
