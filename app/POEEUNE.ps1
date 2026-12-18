@@ -4691,7 +4691,7 @@ $CraftPageByCat = @{ 'armour.buckler' = 'Bucklers'; 'armour.focus' = 'Foci'; 'ar
 $CraftSlotByCat = @{ 'armour.gloves' = 'Gloves'; 'armour.helmet' = 'Helmet'; 'armour.chest' = 'Body Armour'; 'armour.boots' = 'Boots'; 'accessory.amulet' = 'Amulet'; 'accessory.ring' = 'Ring'; 'accessory.belt' = 'Belt'; 'armour.shield' = 'Weapon 2'; 'armour.buckler' = 'Weapon 2'; 'armour.focus' = 'Weapon 2'; 'armour.quiver' = 'Weapon 2' }
 $CraftCur = [ordered]@{ 'exalted' = '엑잘티드 오브'; 'greater-exalted-orb' = '상위 엑잘티드 오브'; 'perfect-exalted-orb' = '완벽한 엑잘티드 오브'; 'chaos' = '카오스 오브'; 'regal' = '제왕의 오브'
     'omen-of-sinistral-exaltation' = '좌측 찬미의 징조'; 'omen-of-dextral-exaltation' = '우측 찬미의 징조'; 'omen-of-whittling' = '절사의 징조'; 'omen-of-sinistral-erasure' = '좌측 말소의 징조'; 'omen-of-dextral-erasure' = '우측 말소의 징조'
-    'omen-of-sinistral-necromancy' = '좌측 강령술의 징조'; 'omen-of-dextral-necromancy' = '우측 강령술의 징조'; 'preserved-rib' = '보존된 갈비뼈'; 'preserved-jawbone' = '보존된 턱뼈'; 'preserved-collarbone' = '보존된 빗장뼈' }
+    'omen-of-sinistral-necromancy' = '좌측 강령술의 징조'; 'omen-of-dextral-necromancy' = '우측 강령술의 징조'; 'preserved-rib' = '보존된 갈비뼈'; 'preserved-jawbone' = '보존된 턱뼈'; 'preserved-collarbone' = '보존된 빗장뼈'; 'omen-of-sinistral-crystallisation' = '좌측 결정화의 징조'; 'omen-of-dextral-crystallisation' = '우측 결정화의 징조'; 'alt' = '변화의 오브' }
 function Get-CraftPage($it) {
     $cat = [string](Get-PriceCat $it); if (-not $cat) { return $null }
     if ($CraftPageByCat.ContainsKey($cat)) { return $CraftPageByCat[$cat] }
@@ -4767,7 +4767,24 @@ function Find-CraftMods($it, $pool) {
         $cand = @($all | Where-Object { $_.Lines.Count -eq 1 -and (Test-CraftLine $_.Lines[0] $lines[$i]) } | Sort-Object Lv -Descending)
         $cand = @($cand | Where-Object { $f = $_.Fam; -not @($found | Where-Object { $_.E.Fam -eq $f }).Count })
         if (-not $cand.Count) { continue }
-        $used[$i] = $true; $found += [pscustomobject]@{ E = $cand[0]; Text = $lines[$i]; Frac = [bool]$fr[$i] }
+        $used[$i] = $true; $found += [pscustomobject]@{ E = $cand[0]; Text = $lines[$i]; Frac = [bool]$fr[$i]; Alts = $cand }
+    }
+    # 접두에도 접미에도 있는 옵션(예: 아이템 희귀도)은 자리 수에 맞게 옮김. 마법 아이템은 이름으로 접두/접미가 있는지 봄
+    $cap = @{ 1 = 3; 2 = 3 }
+    if ($it.Rarity -eq 'magic') {
+        $cap = @{ 1 = 1; 2 = 1 }; $nm = [string]$it.Name; $bs = [string]$it.Base
+        if ($bs -and $nm -ne $bs -and $nm.Contains($bs)) { $ix = $nm.IndexOf($bs); if (-not $nm.Substring(0, $ix).Trim()) { $cap[1] = 0 }; if (-not $nm.Substring($ix + $bs.Length).Trim(' -')) { $cap[2] = 0 } }
+    }
+    foreach ($g in 1, 2, 1, 2) {
+        $og = 3 - $g
+        while (@($found | Where-Object { $_.E.G -eq $g }).Count -gt $cap[$g] -and @($found | Where-Object { $_.E.G -eq $og }).Count -lt [Math]::Max(1, $cap[$og])) {
+            $sw = $null
+            foreach ($f in @($found | Where-Object { $_.E.G -eq $g -and $_.PSObject.Properties['Alts'] })) {
+                $alt = @($f.Alts | Where-Object { $a = $_.Fam; $_.G -eq $og -and -not @($found | Where-Object { $_.E.Fam -eq $a }).Count })
+                if ($alt.Count) { $sw = $f; $sw.E = $alt[0]; break }
+            }
+            if (-not $sw) { break }
+        }
     }
     # 등급: 같은 옵션 중 레벨이 높은 순서 (1등급이 가장 좋음)
     foreach ($f in $found) {
@@ -4809,6 +4826,77 @@ function Get-CraftCost([string[]]$ids) { $s = 0.0; foreach ($id in $ids) { $v = 
 function Format-CraftEx($v) { if ($null -eq $v) { return '<span class="sub">시세 없음</span>' }; if ($v -ge 300) { $dv = Get-ExValue 'divine'; if ($dv -gt 0) { return "$(Format-Amt $v) 엑잘 <span class=""sub"">(≈ $(Format-Amt ($v / $dv)) 디바인)</span>" } }; "$(Format-Amt $v) 엑잘" }
 function Format-Pct([double]$p) { if ($p -le 0) { return '<span class="sub">불가</span>' }; if ($p -lt 0.01) { return ('{0:0.0#}%' -f ($p * 100)) }; ('{0:0.#}%' -f ($p * 100)) }
 
+# 에센스 한국어 이름 → poe.ninja 이름표 (번역 사전의 영어 이름: Greater Essence of the Body → greater-essence-of-the-body)
+$script:EssIdC = $null
+function Get-CraftEssId([string]$ko) {
+    if ($null -eq $script:EssIdC) {
+        $script:EssIdC = @{}
+        if ($script:Ko -and $script:Ko['names']) { foreach ($k in $script:Ko['names'].Keys) { $v = [string]$script:Ko['names'][$k]; if ($v -match '에센스$' -and $k -match '^[A-Z][a-z]+ ' -and -not $script:EssIdC.ContainsKey($v)) { $script:EssIdC[$v] = ((([string]$k).ToLower() -replace "['’]", '') -replace '[^a-z0-9]+', '-').Trim('-') } } }
+    }
+    [string]$script:EssIdC[$ko]
+}
+# 에센스로 만들기: 마법 → (하위/보통/상위 에센스) 희귀 + 옵션 1개 확정 / 희귀 → (완벽한 에센스 + 결정화의 징조) 한쪽 옵션 하나 지우고 확정 옵션
+function Render-CraftEssence($it, $pool, $found, $wants, [int]$il, [int]$openP, [int]$openS) {
+    if ($it.Rarity -notin 'magic', 'rare' -or -not @($pool.Ess).Count) { return '' }
+    $sideKo = @{ 1 = '접두'; 2 = '접미' }
+    $haveK = @{}; foreach ($f in @($found)) { foreach ($x in @($pool.Ents | Where-Object { $_.Fam -eq $f.E.Fam })) { $haveK[$x.Key] = 1 }; $haveK[$f.E.Key] = 1 }
+    $rate = { param($e) $wl = ''; foreach ($w in $wants) { if ($w.A -contains $e.Key) { $wl = $w.L; break } }; $rw = Get-CraftRule $e.Text; [pscustomobject]@{ E = $e; Want = $wl; Rule = $rw; Score = $(if ($wl) { 10 } else { 0 }) + $rw } }
+    $bw = { param($c) if ($c.Want) { '<b class="good">목표</b>' } elseif ($c.Rule -ge 0.4) { '<span class="mid">값 오름</span>' } else { '<span class="sub">-</span>' } }
+    $tpl = { param($t) (($t -replace "`n", ' / ') -replace '\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)', '($1-$2)') }
+    $nonF = @($found | Where-Object { -not $_.Frac -and -not $_.E.Fam.StartsWith('D:') })
+    $weak = @($nonF | Where-Object { -not (Test-CraftWant $_.E $wants) -and (Get-CraftRule $_.Text) -lt 0.4 })
+    $nP = @($found | Where-Object { $_.E.G -eq 1 }).Count; $nS = @($found | Where-Object { $_.E.G -eq 2 }).Count
+    $o = ''
+    if ($it.Rarity -eq 'magic') {
+        $cands = @($pool.Ess | Where-Object { $_.Name -notmatch '^완벽한|합금$|^심연의' -and $_.Lv -le $il -and -not $haveK.ContainsKey($_.Key) } | Group-Object Key | ForEach-Object { @($_.Group | Sort-Object Lv -Descending)[0] } | ForEach-Object { & $rate $_ } | Sort-Object Score -Descending)
+        $show = @($cands | Where-Object { $_.Want -or $_.Rule -gt 0 } | Select-Object -First 8); if (-not $show.Count) { $show = @($cands | Select-Object -First 5) }
+        if (-not $show.Count) { return '' }
+        $o += '<div class="zh" style="margin-top:12px">에센스로 희귀 만들기 <span class="sub">(제왕의 오브 대신 · 원하는 옵션 1개 확정)</span></div>'
+        $o += '<div class="pwhy">마법 아이템에 에센스를 쓰면 <b>지금 옵션은 그대로 두고 희귀가 되면서, 에센스 옵션이 확정으로 붙어요.</b> 제왕의 오브는 아무 옵션이나 붙지만 에센스는 붙을 옵션을 내가 골라요. (완벽한 에센스는 희귀 아이템에만 써요)</div>'
+        $o += '<table class="cmptbl"><thead><tr><th>에센스</th><th>확정으로 붙는 옵션</th><th>자리</th><th>빌드</th><th>1개 값</th></tr></thead><tbody>'
+        foreach ($c in $show) { $id = Get-CraftEssId $c.E.Name; $v = $null; if ($id) { $v = Get-CraftCost @($id) }; $o += "<tr><td>$(Esc $c.E.Name)</td><td>$(Esc (& $tpl $c.E.Text))</td><td>$($sideKo[$c.E.G])</td><td>$(& $bw $c)</td><td>$(Format-CraftEx $v)</td></tr>" }
+        $o += '</tbody></table>'
+        # 추천: 빌드 목표 옵션 > 저항(누구에게나 쓸모) 중 싼 것 > 값 오르는 옵션 중 50엑잘 이하
+        $ecost = { param($c) $id = Get-CraftEssId $c.E.Name; if ($id) { Get-CraftCost @($id) } else { $null } }
+        $b = @($show | Where-Object { $_.Want })[0]
+        if (-not $b) { $b = @($show | Where-Object { $_.E.Text -match '저항' -and $null -ne (& $ecost $_) } | Sort-Object { & $ecost $_ })[0] }
+        if (-not $b) { $b = @($show | Where-Object { $v = & $ecost $_; $null -ne $v -and $v -le 50 })[0] }
+        if (-not $b) { $b = $show[0] }
+        $aP = $nP + [int]($b.E.G -eq 1); $aS = $nS + [int]($b.E.G -eq 2)
+        $o += "<div class=""pwhy"" style=""margin-top:6px""><b>추천 순서</b></div><ol class=""pmods"" style=""padding-left:20px"">"
+        $o += "<li><b>$(Esc $b.E.Name)</b> 사용 → 희귀가 되고 <b>$(Esc (& $tpl $b.E.Text))</b>가 붙어요. (접두 $aP/3 · 접미 $aS/3)</li>"
+        $rest = @(); if (3 - $aP -gt 0) { $rest += "빈 접두 $(3 - $aP)칸은 엑잘티드 오브 + <b>좌측 찬미의 징조</b>" }; if (3 - $aS -gt 0) { $rest += "빈 접미 $(3 - $aS)칸은 엑잘티드 오브 + <b>우측 찬미의 징조</b>" }
+        if ($rest.Count) { $o += "<li>$($rest -join ', ')로 채워요. 희귀가 된 뒤 이 화면에서 F2로 다시 보면 자리마다 확률과 비용이 나와요.</li>" }
+        if ($weak.Count) { $o += "<li>지금 붙어 있는 <b>$(Esc ((@($weak | ForEach-Object { $_.Text })) -join ', '))</b>는 빌드에 필요 없어요. 희귀가 된 뒤 <b>$(Esc $CraftCur[@{ 1 = 'omen-of-sinistral-crystallisation'; 2 = 'omen-of-dextral-crystallisation' }[$weak[0].E.G]])</b> + 완벽한 에센스로 그 쪽 옵션을 지우면서 좋은 옵션으로 바꿀 수 있어요.</li>" }
+        $o += '</ol>'
+        if (-not @($found | Where-Object { Test-CraftWant $_.E $wants }).Count) { $o += "<div class=""sub"">지금 마법 옵션이 하나도 필요 없으면, 에센스 전에 <b>변화의 오브</b>(1개 $(Format-CraftEx (Get-CraftCost @('alt'))))로 마법 옵션을 다시 굴려 좋은 옵션이 나왔을 때 에센스를 쓰는 게 싸요.</div>" }
+        return $o
+    }
+    # 희귀: 완벽한 에센스
+    $perf = @($pool.Ess | Where-Object { $_.Name -match '^완벽한' -and $_.Lv -le $il -and -not $haveK.ContainsKey($_.Key) } | ForEach-Object { & $rate $_ } | Sort-Object Score -Descending | Select-Object -First 8)
+    if (-not $perf.Count) { return '' }
+    $omen = @{ 1 = 'omen-of-sinistral-crystallisation'; 2 = 'omen-of-dextral-crystallisation' }; $open = @{ 1 = $openP; 2 = $openS }
+    $o += '<div class="zh" style="margin-top:12px">완벽한 에센스로 바꾸기 <span class="sub">(희귀 · 옵션 하나 지우고 확정 옵션)</span></div>'
+    $o += '<div class="pwhy">완벽한 에센스는 희귀 아이템의 <b>옵션 하나를 무작위로 지우고</b> 에센스 옵션을 확정으로 붙여요. <b>좌측 결정화의 징조</b>를 소지품에 두면 접두에서만, <b>우측 결정화의 징조</b>면 접미에서만 지워요. 쓸모없는 옵션이 있는 쪽을 고르면 좋은 옵션이 지워질 걱정이 줄어요.</div>'
+    $o += '<table class="cmptbl"><thead><tr><th>완벽한 에센스</th><th>확정으로 붙는 옵션</th><th>자리</th><th>빌드</th><th>같이 쓸 징조</th><th>쓸모없는 옵션이 지워질 확률</th><th>1번 값</th></tr></thead><tbody>'
+    foreach ($c in $perf) {
+        $g = $c.E.G; $bestR = 0; $bestP = -1.0
+        foreach ($r in 1, 2) {
+            if ($r -ne $g -and $open[$g] -le 0) { continue }   # 에센스 옵션이 들어갈 자리가 있어야 함
+            $nr = @($nonF | Where-Object { $_.E.G -eq $r }).Count; if (-not $nr) { continue }
+            $pr = [double]@($weak | Where-Object { $_.E.G -eq $r }).Count / $nr; if ($pr -gt $bestP) { $bestP = $pr; $bestR = $r }
+        }
+        $id = Get-CraftEssId $c.E.Name
+        if (-not $bestR) { $om = '<span class="sub">-</span>'; $pp = '<span class="sub">넣을 자리 없음</span>'; $v = $null; if ($id) { $v = Get-CraftCost @($id) } }
+        else { $om = Esc $CraftCur[$omen[$bestR]]; $pp = Format-Pct $bestP; if ($bestP -le 0) { $pp = '<span class="bad">0% (좋은 옵션만 지워짐)</span>' }; $v = $null; if ($id) { $v = Get-CraftCost @($id, $omen[$bestR]) } }
+        $o += "<tr><td>$(Esc $c.E.Name)</td><td>$(Esc (& $tpl $c.E.Text))</td><td>$($sideKo[$g])</td><td>$(& $bw $c)</td><td>$om</td><td>$pp</td><td>$(Format-CraftEx $v)</td></tr>"
+    }
+    $o += '</tbody></table>'
+    if ($weak.Count) { $o += "<div class=""sub"">쓸모없는 옵션: $(Esc ((@($weak | ForEach-Object { "$($_.Text) ($($sideKo[$_.E.G]))" })) -join ', '))</div>" }
+    else { $o += '<div class="sub">지금 옵션이 다 쓸모 있어서, 완벽한 에센스를 쓰면 좋은 옵션이 지워져요. 빈 자리를 엑잘티드 오브로 채우는 게 나아요.</div>' }
+    $o
+}
+
 function Render-Craft($it) {
     $pg = Get-CraftPage $it; if (-not $pg) { return '' }
     $pool = Get-CraftPool $pg; if (-not $pool) { return '' }
@@ -4831,7 +4919,7 @@ function Render-Craft($it) {
         '<li><b>절사의 징조</b> + 카오스 오브 = 옵션 중 <b>레벨이 가장 낮은 것</b>을 확실히 지우고 새 옵션 1개를 붙여요. 쓸모없는 옵션이 가장 낮은 레벨일 때 좋아요.</li>' +
         '<li><b>훼손</b>(보존된 갈비뼈·턱뼈·빗장뼈): 빈 자리에 숨은 옵션을 붙이고, 드러낼 때 나온 선택지 중에서 골라요. 좌측/우측 강령술의 징조로 접두/접미를 정할 수 있어요.</li>' +
         '<li>목표 옵션은 빌드 가이드에서 고른 목표 빌드의 같은 칸 메모예요. 비용은 poe.ninja 화폐 시세(엑잘 기준)예요.</li></ul>')
-    if ($it.Rarity -eq 'normal') { $o += '<div class="pwhy y">일반(흰색) 기본템이에요. 먼저 에센스(옵션 하나 확정 + 희귀)나 연금술의 오브로 희귀로 만든 뒤, 아래처럼 엑잘티드 오브로 빈 자리를 채워요.</div>' }
+    if ($it.Rarity -eq 'normal') { $o += '<div class="pwhy y">일반(흰색) 기본템이에요. 진화의 오브로 마법을 만든 뒤 에센스(옵션 하나 확정 + 희귀)를 쓰거나, 연금술의 오브로 바로 희귀로 만든 뒤 아래처럼 엑잘티드 오브로 빈 자리를 채워요.</div>' }
     $o += "<div class=""sub"">$(Esc $it.Base) · 아이템 레벨 $il$ilNote · 접두 <b>$nP/$mx</b> · 접미 <b>$nS/$mx</b>$(if ($wt.Src) { " · 목표: $(Esc $script:Cfg.Target) $(Esc $wt.Src)" })</div>"
 
     # 지금 옵션
@@ -4840,7 +4928,7 @@ function Render-Craft($it) {
         $wl = Test-CraftWant $f.E $wants; $rw = Get-CraftRule $f.Text
         $jd = '<span class="sub">필요 없음</span>'; if ($wl) { $jd = '<b class="good">필요</b>' } elseif ($rw -ge 0.4) { $jd = '<span class="mid">값 오름</span>' }
         $tc = ''; if ($f.Tier -le 1) { $tc = ' class="good"' } elseif ($f.Tier -ge 4) { $tc = ' class="bad"' }
-        $tg = ''; if ($f.E.Fam.StartsWith('D:')) { $tg = ' <span class="sub">(훼손)</span>' }; if ($f.Frac) { $tg += ' <span class="sub">(분열 · 안 지워짐)</span>' }
+        $tg = ''; if ($f.E.Fam.StartsWith('D:')) { $tg = ' <span class="sub">(훼손)</span>' }; if ($f.Frac) { $tg += ' <span class="sub">(분열 · 안 지워짐)</span>' }; if ($it.Rarity -ne 'magic' -and $f.PSObject.Properties['Alts'] -and @($f.Alts | Where-Object { $_.G -ne $f.E.G }).Count) { $tg += " <span class=""sub"">($($sideKo[3 - $f.E.G])일 수도 있음)</span>" }
         $tier = "<span$tc>$($f.Tier)등급</span> <span class=""sub"">/ $($f.Tiers) · 옵션 레벨 $($f.E.Lv)</span>"; if ($f.E.Fam.StartsWith('D:')) { $tier = '<span class="sub">-</span>' }
         $o += "<tr><td>$(Esc $f.Text)$tg</td><td>$($sideKo[$f.E.G])</td><td>$tier</td><td>$jd</td></tr>"
     }
@@ -4925,7 +5013,7 @@ function Render-Craft($it) {
             $o += '</tbody></table>'
         }
     }
-    if (-not $openP -and -not $openS) { $o += '<div class="pwhy" style="margin-top:10px">빈 자리가 없어요. 바꾸려면 쓸모없는 옵션을 지워야 해요 (아래).</div>' }
+    if (-not $openP -and -not $openS -and -not $isMagic) { $o += '<div class="pwhy" style="margin-top:10px">빈 자리가 없어요. 바꾸려면 쓸모없는 옵션을 지워야 해요 (아래).</div>' }
 
     # 쓸모없는 옵션 지우고 다시 붙이기
     if (-not $isMagic) {
@@ -4952,9 +5040,11 @@ function Render-Craft($it) {
         }
     }
 
-    # 처음부터 만들 때: 에센스로 확정되는 목표 옵션
-    $es = @(); $esN = @{}; foreach ($w in $wants) { $hit = @($pool.Ess | Where-Object { $w.A -contains $_.Key -and $_.Lv -le $il } | Sort-Object Lv -Descending | Select-Object -First 1); if ($hit.Count -and -not $esN.ContainsKey($hit[0].Name)) { $esN[$hit[0].Name] = 1; $es += "$(($hit[0].Text) -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#') → $($hit[0].Name)" } }
-    if ($es.Count) { $o += "<div class=""sub"" style=""margin-top:10px"">처음부터 만들 때: 일반/마법 기본템에 에센스를 쓰면 희귀가 되면서 그 옵션이 확정으로 붙어요. $(Esc ($es -join ' · '))</div>" }
+    $o += Render-CraftEssence $it $pool $found $wants $il $openP $openS
+    if ($it.Rarity -eq 'normal') {
+        $es = @(); $esN = @{}; foreach ($w in $wants) { $hit = @($pool.Ess | Where-Object { $w.A -contains $_.Key -and $_.Lv -le $il -and $_.Name -notmatch '^완벽한|합금$' } | Sort-Object Lv -Descending | Select-Object -First 1); if ($hit.Count -and -not $esN.ContainsKey($hit[0].Name)) { $esN[$hit[0].Name] = 1; $es += "$(($hit[0].Text) -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#') → $($hit[0].Name)" } }
+        if ($es.Count) { $o += "<div class=""sub"" style=""margin-top:10px"">에센스는 <b>마법</b> 아이템에만 써요. 흰색 기본템은 먼저 진화의 오브로 마법으로 만든 다음 에센스를 쓰세요. 목표 옵션이 확정되는 에센스: $(Esc ($es -join ' · '))</div>" }
+    }
     if (-not $wants.Count) { $o += '<div class="sub" style="margin-top:6px">빌드 가이드에서 목표 빌드를 고르면 그 빌드에 필요한 옵션을 "목표"로 표시해요.</div>' }
     $o + '</div>'
 }
