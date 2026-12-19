@@ -1921,6 +1921,37 @@ function Render-JewelCard($g, $p, $prev) {
 # ---------------------------------------------------------------- 엔드게임 탭 (엔드게임안내.txt를 읽어 보여 줌)
 $EndFile = Join-Path $PanelDir '엔드게임안내.txt'
 function Fmt-End([string]$s) { [regex]::Replace((Format-P2W $s), '\*\*(.+?)\*\*', '<b>$1</b>') }
+# 요새 퀘스트 위치 지도 (엔드게임안내.txt의 [요새지도] 줄 자리). 장소 좌표: PoExile 아틀라스 지도의 게임 자료 값 → X=(동+12700)*0.0725, Y=(11900-북)*0.0587+30
+function Get-FortMap {
+    $sb = New-Object Text.StringBuilder
+    $txt = { param($x, $y, $t, $size, $fill, $anchor) "<text x=""$x"" y=""$y"" font-size=""$size"" font-weight=""bold"" text-anchor=""$anchor"" fill=""#000"" stroke=""#0d0b09"" stroke-width=""6"" stroke-linejoin=""round"">$t</text><text x=""$x"" y=""$y"" font-size=""$size"" font-weight=""bold"" text-anchor=""$anchor"" fill=""$fill"">$t</text>" }
+    [void]$sb.Append('<div style="position:relative;overflow:hidden;width:100%;padding-bottom:80.2%;margin:8px 0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 850" preserveAspectRatio="xMidYMid meet" style="position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:#0f0e0c;border-radius:6px">')
+    # 성벽 안 네 구역: 앞마당 · 서쪽 · 가운데 · 동쪽
+    foreach ($r in @(@('466,825 280,675 846,224 1033,371', '#232b1c'), @('31,481 218,330 460,522 272,675', '#1f2a2c'), @('229,327 411,173 675,389 493,538', '#2b2233'), @('414,167 600,18 845,213 660,362', '#1f2a2c'))) { [void]$sb.Append("<polygon points=""$($r[0])"" fill=""$($r[1])"" stroke=""#8a5a3c"" stroke-width=""9"" stroke-linejoin=""round""/><polygon points=""$($r[0])"" fill=""none"" stroke=""#3a2418"" stroke-width=""3"" stroke-dasharray=""7,7""/>") }
+    foreach ($z in @(@(890, 400, '앞마당'), @(225, 560, '서쪽 구역'), @(540, 325, '안쪽 성벽'), @(690, 190, '동쪽 구역'))) { [void]$sb.Append("<text x=""$($z[0])"" y=""$($z[1])"" font-size=""20"" text-anchor=""middle"" fill=""#7d7364"">$($z[2])</text>") }
+    # 가는 길
+    foreach ($p in @(@('M921,728 L811,707 L760,604 L606,480', '#f0c27e'), @('M606,480 L396,612 L158,446', '#6fb7ff'), @('M606,480 L770,309 L555,128', '#6fb7ff'), @('M606,480 Q440,470 352,326 L426,269 L486,383', '#d79bff'))) { [void]$sb.Append("<path d=""$($p[0])"" fill=""none"" stroke=""#0d0b09"" stroke-width=""9""/><path d=""$($p[0])"" fill=""none"" stroke=""$($p[1])"" stroke-width=""4"" stroke-dasharray=""12,8""/>") }
+    # 시작 쪽
+    [void]$sb.Append('<rect x="905" y="713" width="32" height="32" fill="#f0c27e" stroke="#0d0b09" stroke-width="3"/><circle cx="811" cy="707" r="11" fill="#f0c27e" stroke="#0d0b09" stroke-width="3"/>')
+    [void]$sb.Append((& $txt 921 776 '지구라트 피난처' 25 '#ffffff' 'middle') + (& $txt 921 802 '시작하는 곳' 20 '#a89c8a' 'middle') + (& $txt 790 716 '선도자 탑' 22 '#d9cfbf' 'end'))
+    # 번호 · 이름 (번호가 2개면 두 번 가는 곳)
+    foreach ($m in @(
+        @(760, 604, '1', '#f0c27e', '고대 관문', '성벽으로 들어가는 문', 792, 606, 'start'),
+        @(396, 612, '3', '#6fb7ff', '서쪽 관문', '', 426, 628, 'start'),
+        @(158, 446, '4', '#6fb7ff', '서쪽 수수께끼 석실', '지오너 백작', 158, 496, 'middle'),
+        @(770, 309, '5', '#6fb7ff', '동쪽 관문', '', 802, 317, 'start'),
+        @(555, 128, '6', '#6fb7ff', '동쪽 수수께끼 석실', '도리아니', 587, 126, 'start'),
+        @(352, 326, '8', '#d79bff', '가부장의 전당', '', 345, 374, 'middle'),
+        @(426, 269, '9', '#d79bff', '가모장의 전당', '', 426, 237, 'middle'),
+        @(486, 383, '10', '#d79bff', '기원의 탑', '신성의 중재자', 518, 384, 'start'))) {
+        [void]$sb.Append("<circle cx=""$($m[0])"" cy=""$($m[1])"" r=""22"" fill=""$($m[3])"" stroke=""#0d0b09"" stroke-width=""4""/><text x=""$($m[0])"" y=""$($m[1] + 9)"" font-size=""25"" font-weight=""bold"" text-anchor=""middle"" fill=""#17120d"">$($m[2])</text>")
+        [void]$sb.Append((& $txt $m[6] $m[7] $m[4] 25 '#ffffff' $m[8])); if ($m[5]) { [void]$sb.Append((& $txt $m[6] ($m[7] + 25) $m[5] 20 $m[3] $m[8])) }
+    }
+    [void]$sb.Append('<circle cx="588" cy="480" r="22" fill="#f0c27e" stroke="#0d0b09" stroke-width="4"/><text x="588" y="489" font-size="25" font-weight="bold" text-anchor="middle" fill="#17120d">2</text><circle cx="630" cy="480" r="22" fill="#ff7a66" stroke="#0d0b09" stroke-width="4"/><text x="630" y="489" font-size="25" font-weight="bold" text-anchor="middle" fill="#17120d">7</text>')
+    [void]$sb.Append((& $txt 609 530 '불타는 거석' 25 '#ffffff' 'middle') + (& $txt 609 555 '재의 중재자' 20 '#ff9a88' 'middle'))
+    [void]$sb.Append('<text x="24" y="40" font-size="20" fill="#a89c8a">위쪽 = 북쪽 (게임 아틀라스 화면과 같은 방향)</text></svg></div>')
+    $sb.ToString()
+}
 function Render-End {
     if (-not (Test-Path -LiteralPath $EndFile)) { return '<div class="col"><div class="hero"><b>엔드게임안내.txt 파일이 없어요</b>프로그램 폴더에 엔드게임안내.txt가 있어야 해요.</div></div>' }
     $lines = @([IO.File]::ReadAllLines($EndFile, [Text.Encoding]::UTF8)) + @('[끝]')
@@ -1946,6 +1977,7 @@ function Render-End {
             [void]$b.Append('<tr>' + (($cells | ForEach-Object { "<$tag>$(Fmt-End $_)</$tag>" }) -join '') + '</tr>'); continue
         }
         if ($l -match '^### (.+)$') { $hd = $Matches[1]; $ic = ''; foreach ($mk in $Mech.Keys) { if ($hd -match ("^\{@\w+\." + $Mech[$mk][0] + "\}")) { $ic = Get-MechImgTag $mk 44 } }; [void]$b.Append("<div class=""egh"">$ic$(Fmt-End $hd)</div>"); continue }
+        if ($l -eq '[요새지도]') { [void]$b.Append((Get-FortMap)); continue }
         if ($l -match '^- (.+)$') { [void]$b.Append("<div class=""egl"">· $(Fmt-End $Matches[1])</div>"); continue }
         if ($l -match '^! (.+)$') { [void]$b.Append("<div class=""egw"">⚠ $(Fmt-End $Matches[1])</div>"); continue }
         if ($l -match '^@ (.+)$') { [void]$b.Append("<div class=""sub"" style=""margin-top:6px;line-height:1.6"">$(Fmt-End $Matches[1])</div>"); continue }
@@ -3488,7 +3520,7 @@ function Parse-ItemText([string]$text) {
     $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() })
     if ($lines.Count -lt 3) { return $null }
     if ($lines[0] -notmatch '^(아이템 종류|Item Class):\s*(.+)$') { return $null }
-    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Dps = 0.0; PDps = 0.0; Ar = 0; Ev = 0; Es = 0; Mods = @(); Raw = $text }
+    $it = [ordered]@{ Lang = 'en'; Class = $Matches[2]; Rarity = ''; RarityText = ''; Name = ''; Base = ''; Ilvl = 0; Quality = 0; Stack = 0; GemLevel = 0; Corrupted = $false; Unid = $false; Dps = 0.0; PDps = 0.0; Aps = 0.0; Ar = 0; Ev = 0; Es = 0; Mods = @(); Raw = $text }
     if ($Matches[1] -eq '아이템 종류') { $it.Lang = 'ko' }
     $i = 1
     if ($lines[1] -match '^(아이템 희귀도|Rarity):\s*(.+)$') {
@@ -3551,7 +3583,7 @@ function Parse-ItemText([string]$text) {
         }
         $mods += [pscustomobject]@{ Text = $l; Id = $pick.Id; Type = $tp; Value = $v; Tier = $htier; Roll = $roll; Local = [bool]$pick.Local; N1 = ($nums.Count -eq 1) }
     }
-    $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1); $it.PDps = [Math]::Round($pdm * $aps, 1)
+    $it.Mods = $mods; $it.Dps = [Math]::Round($dm * $aps, 1); $it.PDps = [Math]::Round($pdm * $aps, 1); $it.Aps = $aps
     # 마법 아이템은 이름 안에서 기본 종류를 찾음
     if ($it.Rarity -eq 'magic' -and $td) { foreach ($b in $td.Bases) { if ($it.Name.Contains($b)) { $it.Base = [string]$b; break } } }
     if ($it.Rarity -in 'normal', 'currency', 'gem', 'other' -and -not $it.Base) { $it.Base = $it.Name }
@@ -3758,9 +3790,9 @@ function Get-PricePlan($it, [int]$step, [int]$tight = 0) {
     $dk = 'dps'
     if ($dpsItem) {
         $kd = @(0.9, 0.85, 0.8)[[Math]::Min(2, $step)]; if ($tight -ge 1) { $kd = @(0.95, 1.0)[[Math]::Min(2, $tight) - 1] }; $pd = [double]$it.PDps; $ed = [double]$it.Dps - $pd
-        if ($pd -ge 0.6 * $it.Dps) { $dk = 'pdps'; $dps = [Math]::Floor($pd * $kd); $words = @("물리 초당 피해 $([int]$dps) 이상") + $words }
-        elseif ($ed -ge 0.6 * $it.Dps) { $dk = 'edps'; $dps = [Math]::Floor($ed * $kd); $words = @("원소 초당 피해 $([int]$dps) 이상") + $words }
-        else { $dps = [Math]::Floor($it.Dps * $kd); $words = @("초당 피해 $([int]$dps) 이상") + $words }
+        if ($pd -ge 0.6 * $it.Dps) { $dk = 'pdps'; $dps = [Math]::Floor($pd * $kd); $words = @("물리 초당 피해 $([int]$dps) 이상(공격 속도 포함)") + $words }
+        elseif ($ed -ge 0.6 * $it.Dps) { $dk = 'edps'; $dps = [Math]::Floor($ed * $kd); $words = @("원소 초당 피해 $([int]$dps) 이상(공격 속도 포함)") + $words }
+        else { $dps = [Math]::Floor($it.Dps * $kd); $words = @("초당 피해 $([int]$dps) 이상(공격 속도 포함)") + $words }
     }
     if ($defW.Count) { $words = @($defW) + $words }
     $wtxt = '값을 올리는 핵심 옵션이 없어서 같은 종류의 싼 매물과 비교'; if ($words.Count) { $wtxt = '핵심 옵션: ' + ($words -join ' · ') }
@@ -4029,13 +4061,16 @@ function Read-Listing($r) {
     $at = $null; try { $at = [DateTimeOffset]::Parse([string]$l['indexed'], [Globalization.CultureInfo]::InvariantCulture).LocalDateTime } catch {}
     $who = ''; try { $who = [string]$l['account']['name'] } catch {}
     $cur = [string]$p['currency']; $ev = Get-ExValue $cur; $ex = $null; if ($null -ne $ev) { $ex = $ev * [double]$p['amount'] }
-    [pscustomobject]@{ Amt = [double]$p['amount']; Cur = $cur; Ex = $ex; Who = $who.GetHashCode(); At = $at; Base = (Clear-TradeText ([string]$i['typeLine'])); Mods = $mods; Dps = (& $num 'dps'); Ar = (& $num 'ar'); Ev = (& $num 'ev'); Es = (& $num 'es'); Same = 0 }
+    $aps = 0.0; foreach ($pr in @($i['properties'])) { try { if ((Clear-TradeText ([string]$pr['name'])) -match '^(초당 공격 횟수|Attacks per Second)$') { $aps = [double]$pr['values'][0][0] } } catch {} }
+    [pscustomobject]@{ Aps = $aps; Amt = [double]$p['amount']; Cur = $cur; Ex = $ex; Who = $who.GetHashCode(); At = $at; Base = (Clear-TradeText ([string]$i['typeLine'])); Mods = $mods; Dps = (& $num 'dps'); Ar = (& $num 'ar'); Ev = (& $num 'ev'); Es = (& $num 'es'); Same = 0 }
 }
 function Format-Ago($t) { if (-not $t) { return '' }; $m = ((Get-Date) - $t).TotalMinutes; if ($m -lt 1) { '방금' } elseif ($m -lt 60) { "$([int]$m)분 전" } elseif ($m -lt 1440) { "$([int][Math]::Floor($m / 60))시간 전" } else { "$([int][Math]::Floor($m / 1440))일 전" } }
 # 내 아이템과 매물을 한 줄씩 비교. Ok: 2 비슷하거나 좋음 · 1 낮음 · 0 없음
 function Get-CompareRows($it, $x) {
     $rows = @()
     if ($it.Dps -gt 0 -and $x.Dps -gt 0) { $rows += [pscustomobject]@{ Mine = "초당 피해 $([int]$it.Dps)"; His = "$([int]$x.Dps)"; Ok = $(if ($x.Dps -ge $it.Dps * 0.9) { 2 } else { 1 }); Stat = $false } }
+    # 공격 속도는 초당 피해에 이미 들어 있어서 아래 옵션 줄에는 안 나옴 → 초당 공격 횟수로 따로 보여 줌
+    if ($it.Aps -gt 0 -and $x.Aps -gt 0 -and $x.Dps -gt 0 -and (Test-DpsItem $it)) { $as = @($it.Mods | Where-Object { $_.Text -match '^공격 속도 (\d+)% 증가$|^(\d+)% increased Attack Speed$' } | ForEach-Object { [regex]::Match($_.Text, '\d+').Value })[0]; $rows += [pscustomobject]@{ Mine = "초당 공격 $($it.Aps.ToString('0.00'))회$(if ($as) { " (공격 속도 $as%)" })"; His = "$($x.Aps.ToString('0.00'))회"; Ok = $(if ($x.Aps -ge $it.Aps * 0.95) { 2 } else { 1 }); Stat = $false } }
     foreach ($d in @(@('방어도', $it.Ar, $x.Ar), @('회피', $it.Ev, $x.Ev), @('에너지 보호막', $it.Es, $x.Es))) { if ($d[1] -gt 0) { $rows += [pscustomobject]@{ Mine = "$($d[0]) $($d[1])"; His = $(if ($d[2] -gt 0) { "$([int]$d[2])" } else { '없음' }); Ok = $(if ($d[2] -ge $d[1] * 0.85) { 2 } elseif ($d[2] -gt 0) { 1 } else { 0 }); Stat = $false } } }
     $mine = @{}; $dw = $it.Rarity -in 'rare', 'magic' -and $x.Dps -gt 0 -and (Test-DpsItem $it)
     foreach ($m in @($it.Mods | Where-Object { $_.Type -notin 'rune', 'enchant' -and -not ($dw -and (Test-DpsMod $_.Text)) })) {
