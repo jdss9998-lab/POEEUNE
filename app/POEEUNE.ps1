@@ -1868,7 +1868,7 @@ function Render-Top {
     $extra = ''; if ($script:Cfg.Tab -eq 'build') { $extra = Render-BuildTop }
     "<div id=""top""><div class=""hud""><div class=""char""><div class=""lbl"">캐릭터</div><div class=""lvl"">$lvTxt$manual</div><div class=""who"">$who</div></div>" +
     "<div class=""zone"">$zone</div><div class=""time"">$time</div><div class=""ctl"">$ctl</div></div>" +
-    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임</a>$(Render-Rates)</div>$(Render-HelperBar)$(Render-MechBar)$extra</div>"
+    "<div class=""tabs""><a class=""$tabA"" href=""javascript:go('app://tab/act')"">액트 가이드</a><a class=""$tabE"" href=""javascript:go('app://tab/end')"">엔드게임 가이드</a><a class=""$tabB"" href=""javascript:go('app://tab/build')"">빌드 가이드</a><a class=""$tabC"" href=""javascript:go('app://tab/price')"">시세 확인$pcBadge</a><a class=""$tabD"" href=""javascript:go('app://tab/loot')"">오늘 획득$ldBadge</a>$(Render-Rates)</div>$(Render-HelperBar)$(Render-MechBar)$extra</div>"
 }
 
 # 빌드별 주얼 추천 (POEEUNE가 고른 것. 빌드 원작자 추천이 아님). 키 = 빌드 링크에 들어 있는 글자
@@ -2467,7 +2467,7 @@ function Start-Fetch([string]$url, [string]$path) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $wc = New-Object Net.WebClient
         $wc.Headers['User-Agent'] = 'POEEUNE'
-        $tmp = "$path.part"
+        $tmp = "$path.part"; if ([IO.Path]::GetFileName($path) -like 'ninja-*') { $script:NinjaStartAt = Get-Date }
         $script:Fetch[$path] = @{ Task = $wc.DownloadFileTaskAsync([Uri]$url, $tmp); Tmp = $tmp; Client = $wc; Start = (Get-Date) }
     } catch { $script:FetchFail[$path] = Get-Date }
 }
@@ -2502,6 +2502,14 @@ function Get-NewVersion {
 }
 
 # 다 받은 것 정리. 새로 받은 게 있으면 $true
+# 시세 15종류를 차례로 받는 동안에는 다시 그리지 않고, 다 받은 뒤 한 번만 그림 (최대 30초 기다림)
+function Test-FetchRedraw([bool]$got) {
+    if ($got -and -not $script:FetchDirty) { $script:FetchDirty = Get-Date }
+    if (-not $script:FetchDirty) { return $false }
+    $busy = @($script:Fetch.Keys | Where-Object { [IO.Path]::GetFileName($_) -like 'ninja-*' }).Count
+    if (($busy -or ($script:NinjaStartAt -and ((Get-Date) - $script:NinjaStartAt).TotalSeconds -lt 2.5)) -and ((Get-Date) - $script:FetchDirty).TotalSeconds -lt 30) { return $false }
+    $script:FetchDirty = $null; $true
+}
 function Poll-Fetches {
     $got = $false
     foreach ($path in @($script:Fetch.Keys)) {
@@ -4108,6 +4116,8 @@ function Finish-PriceCheck($pc, $prices) {
             $nA = [int]$pc.NIds; $rk = @($l | Where-Object { $null -ne $_.Rank } | Sort-Object Rank); $es = @($rk | ForEach-Object { [double]$_.Ex } | Sort-Object); $rk = @(for ($z = 0; $z -lt $rk.Count; $z++) { [pscustomobject]@{ Rank = $rk[$z].Rank; Ex = $es[$z] } })
             $qv = { param($q) if ($nA -gt 20 -and $rk.Count -ge 6) { $tq = $q * ($nA - 1); if ($tq -le $rk[0].Rank) { return [double]$rk[0].Ex }; for ($z = 0; $z -lt $rk.Count - 1; $z++) { $u = $rk[$z]; $v = $rk[$z + 1]; if ($tq -ge $u.Rank -and $tq -le $v.Rank) { if ($v.Rank -eq $u.Rank) { return [double]$u.Ex }; return [double]$u.Ex + ($tq - $u.Rank) / ($v.Rank - $u.Rank) * ([double]$v.Ex - [double]$u.Ex) } }; return [double]$rk[$rk.Count - 1].Ex } else { return [double]$l[[int][Math]::Round(($l.Count - 1) * $q)].Ex } }
             $q1 = & $qv 0.1; $q2 = & $qv 0.25; $q5 = & $qv 0.5; $q7 = & $qv 0.75; $q9 = & $qv 0.9
+            # 같은 고유가 아주 많으면(200개 넘게) 싼 쪽 5번째~20번째 값이 실제로 팔리는 값 (그보다 비싼 건 안 팔리고 남았거나 타락 결과가 다름)
+            $res.Crowd = $false; if ($it.Rarity -eq 'unique' -and [int]$res.Total -ge 200 -and $nA -gt 20 -and $rk.Count -ge 6) { $res.Crowd = $true; $res.HiFrom = $q5; $q1 = & $qv (4 / ($nA - 1)); $q2 = $q1; $q5 = & $qv (19 / ($nA - 1)); if ($q7 -lt $q5) { $q7 = $q5 } }
             if ($q5 -gt 0) {
                 $res.Ex = $q5; $dv = Get-ExValue 'divine'; if ($dv -and $q5 -ge $dv) { $res.Cur = 'divine'; $res.Amt = [Math]::Round($q5 / $dv, 2) } else { $res.Cur = 'exalted'; $res.Amt = [Math]::Round($q5, $(if ($q5 -ge 10) { 1 } else { 2 })) }
                 $res.QLo = $q1; $res.QHi = $q9; $res.QL = $q2; $res.QH = $q7; $res.Mid = $true
@@ -4122,11 +4132,13 @@ function Finish-PriceCheck($pc, $prices) {
         if ($res.Mid) { $res.RLo = $null; $res.RHi = $null }
         if ($res.RLo) { $res.Why = "$what $('{0:N0}' -f $res.Total)개 중 싼 $($l.Count)개를 비교 · 앞 값은 빨리 팔릴 값(싼 쪽 1/4), 뒤 값은 보통 부르는 값(3/4 지점)" }
         if ($res.Mid) { $res.Why = "가운데 $((Format-ExText $res.Ex) -join ' ') · 비싸게 부른 매물은 $((Format-ExText $res.QHi) -join ' ')까지 · $what $('{0:N0}' -f $res.Total)개를 가격순으로 놓고 싼 쪽 10% 지점 ~ 가운데 값을 보통으로$(if ([int]$pc.NIds -lt $res.Total) { " (값 싼 쪽 $([int]$pc.NIds)개 안에서)" })" }
+        if ($res.Mid -and $res.Crowd) { $res.Why = "보통 = 싼 쪽 5번째~20번째 매물 값 · 같은 매물이 $('{0:N0}' -f $res.Total)개나 있어서 이 값이면 팔려요 · 그보다 비싼 매물은 $((Format-ExText $res.HiFrom) -join ' ') ~ $((Format-ExText $res.QHi) -join ' ') (타락 결과·소켓·퀄리티가 다르거나 안 팔리고 남은 매물)" }
         if ($res.Mid -and ($res.Bait -or $res.Old)) { $res.Why += " · 미끼(너무 싼 것) $([int]$res.Bait)개, 3일 넘은 매물 $([int]$res.Old)개는 뺌" }
         if ($res.Total -lt 5) { $res.Note = '매물이 적어서 실제와 많이 다를 수 있어요' }
         if ($res.Mid) {
             $spr = 99.0; if ($res.QLo -gt 0) { $spr = $res.QHi / $res.QLo }
             $res.Conf = '보통'; if ($l.Count -ge 10 -and $res.Total -ge 10 -and $spr -le 4) { $res.Conf = '높음' } elseif ($l.Count -lt 6 -or $res.Total -lt 6 -or $spr -gt 10) { $res.Conf = '낮음' }
+            if ($res.Crowd) { $res.Conf = '보통'; if ($l.Count -ge 10 -and $res.QLo -gt 0 -and $res.Ex / $res.QLo -le 3) { $res.Conf = '높음' } }
             if ($res.Conf -eq '낮음') { $res.Note = (@('비슷한 매물이 적거나 값이 제각각이라 참고만 하세요', $res.Note) | Where-Object { $_ }) -join ' · ' }
             if ($res.Total -ge 500 -and $it.Rarity -in 'rare', 'magic') { if ($res.Conf -eq '높음') { $res.Conf = '보통' }; $res.Note = (@('비슷한 매물이 아주 많아서 이 아이템만의 좋은 옵션은 덜 반영됐을 수 있어요. 좋은 옵션이 더 붙어 있으면 이 값보다 비쌀 수 있어요', $res.Note) | Where-Object { $_ }) -join ' · ' }
         }
@@ -4966,6 +4978,41 @@ function Render-Craft($it) {
     if (@($fm.Unknown).Count) { $o += '<div class="sub">표에 없는 옵션은 접두/접미를 몰라서 빈 자리 수가 실제보다 많게 보일 수 있어요.</div>' }
     if ($hidP + $hidS) { $o += '<div class="pwhy y">아직 드러내지 않은 <b>숨은 심연 옵션</b>이 있어요. 그 자리는 이미 찼으니 빈 자리에서 뺐어요. 액트 2 <b>영혼의 우물</b>에서 먼저 드러내고 F2로 다시 보세요.</div>' }
 
+    # 추천 순서 (희귀 · 빈 칸 있음): 뼈로 숨은 옵션을 먼저 걸고(영혼의 우물에서 선택지 중 고름) → 남은 칸은 엑잘
+    # 걸 쪽 = 심연 옵션 목록에 꼭 필요한(목표) 옵션이 있는 쪽 > 값 오르는 심연 옵션이 많은 쪽.
+    # 그쪽에 꼭 붙여야 할 일반 옵션이 있는데 빈 칸이 1개뿐이면 뼈로 막지 않음. 쓸 만한 게 없으면 뼈는 건너뜀.
+    if ($it.Rarity -eq 'rare' -and ($openP + $openS) -gt 0 -and -not ($hidP + $hidS) -and @($pool.Des).Count) {
+        $bn = 'preserved-rib'; if ($cat -like 'weapon.*' -or $cat -eq 'armour.quiver') { $bn = 'preserved-jawbone' } elseif ($cat -like 'accessory.*') { $bn = 'preserved-collarbone' }
+        $dPick = @{}; $sg = 0
+        foreach ($g in 1, 2) {
+            $op = $openP; if ($g -eq 2) { $op = $openS }; if ($op -le 0) { continue }
+            $dz = @($pool.Des | Where-Object { $_.G -eq $g -and -not $have.ContainsKey($_.Fam) } | ForEach-Object { [pscustomobject]@{ E = $_; Want = [bool](Test-CraftWant $_ $wants); Rule = [double](Get-CraftRule $_.Text) } } | Where-Object { $_.Want -or $_.Rule -ge 0.4 })
+            $needN = @($pool.Ents | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and $_.W -gt 0 -and -not $have.ContainsKey($_.Fam) -and (Test-CraftWant $_ $wants) }).Count
+            if ($op -eq 1 -and $needN -and -not @($dz | Where-Object { $_.Want }).Count) { continue }
+            if ($dz.Count) { $dPick[$g] = $dz }
+        }
+        foreach ($g in 1, 2) { if ($dPick.ContainsKey($g) -and @($dPick[$g] | Where-Object { $_.Want }).Count) { $sg = $g; break } }
+        if (-not $sg) { $bn0 = 0; foreach ($g in 1, 2) { if ($dPick.ContainsKey($g) -and @($dPick[$g]).Count -gt $bn0) { $bn0 = @($dPick[$g]).Count; $sg = $g } } }
+        $o += '<div class="zh" style="margin-top:12px">추천 순서 <span class="sub">(빈 칸이 있을 때 · 뼈 먼저, 엑잘은 나중에)</span></div><ol class="pmods" style="padding-left:20px">'
+        if ($sg) {
+            $names = @($dPick[$sg] | Sort-Object { if ($_.Want) { 0 } else { 1 } }, { -$_.Rule } | Select-Object -First 4 | ForEach-Object { $(if ($_.Want) { '<b class="good">' + (Esc ($_.E.Text -replace "`n", ' / ')) + '</b>' } else { Esc ($_.E.Text -replace "`n", ' / ') }) })
+            $both = ($openP -gt 0 -and $openS -gt 0); $om = @{ 1 = '좌측 강령술의 징조'; 2 = '우측 강령술의 징조' }[$sg]
+            $o += "<li><b>$(Esc $CraftCur[$bn])</b>$(if ($both) { ' + <b>' + $om + '</b>' })로 <b>$($sideKo[$sg])</b> 칸에 숨은 옵션을 걸어요$(if (-not $both) { " (빈 칸이 $($sideKo[$sg])에만 있어서 징조 없이도 그쪽에 걸려요)" }). 그다음 <b>바로</b> 액트 2 <b>영혼의 우물</b>에서 드러내고, 나온 선택지 중에서 골라요.<br><span class=""sub"">$($sideKo[$sg]) 심연 옵션 중 쓸 만한 것: $($names -join ' · ')</span></li>"
+        } else {
+            $o += '<li>이 아이템의 빈 칸 쪽 심연 옵션 중에는 쓸 만한 게 없어요. <b>뼈는 건너뛰고</b> 엑잘티드 오브로 채워요.</li>'
+        }
+        $left = $openP + $openS - [int][bool]$sg
+        if ($left -gt 0) { $o += "<li>$(if ($sg) { '<b>드러낸 다음에</b> ' })남은 빈 칸 $($left)개는 엑잘티드 오브로 채워요 (낮은 등급을 피하려면 상위 엑잘티드 오브). <b>남은 칸을 다 채울 거면 찬미의 징조는 필요 없어요.</b> 접두 칸엔 결국 접두 옵션이, 접미 칸엔 접미 옵션이 들어가서 확률이 같아요. 징조는 한쪽 칸을 일부러 비워 둘 때만 써요.$(if ($sg) { '<br><span class="sub">드러낸 다음에 바르는 이유: 심연 옵션 결과를 보고 엑잘을 더 쓸지 정할 수 있고, 같은 종류 옵션이 엑잘로 먼저 붙어 우물 선택지가 줄어드는 것도 막아요.</span>' })</li>" }
+        $o += "<li>결과가 나쁘면 카오스 오브 · 말소의 징조 · 완벽한 에센스로 고쳐요 (아래).$(if ($sg) { ' 이것도 <b>꼭 드러낸 다음에</b> 쓰세요. 드러내기 전에 쓰면 숨은 옵션이 지워져서 뼈값을 잃을 수 있어요.' })</li>"
+        $o += '</ol>'
+    }
+    elseif ($hidP + $hidS) {
+        $o += '<div class="zh" style="margin-top:12px">추천 순서 <span class="sub">(숨은 옵션이 있을 때)</span></div><ol class="pmods" style="padding-left:20px">'
+        $o += '<li><b>먼저</b> 액트 2 <b>영혼의 우물</b>에서 숨은 옵션을 드러내고 선택지 중에서 골라요.</li>'
+        $o += '<li>그다음 F2로 이 아이템을 다시 보면 남은 칸에 무엇을 붙일지 나와요. 엑잘티드 오브는 그때 발라요.</li>'
+        $o += '</ol><div class="impmsg bad">드러내기 전에 <b>카오스 오브 · 말소의 징조 · 완벽한 에센스</b>를 쓰면 숨은 옵션이 지워질 수 있어요 (뼈값을 잃어요). 엑잘티드 오브도 드러낸 다음에 바르는 게 안전해요.</div>'
+    }
+
     # 자리마다 붙을 수 있는 옵션 (아이템 레벨 이하, 이미 있는 옵션 종류 제외)
     $poolOf = { param($g, $minLv) @($pool.Ents | Where-Object { $_.G -eq $g -and $_.Lv -le $il -and $_.Lv -ge $minLv -and $_.W -gt 0 -and -not $have.ContainsKey($_.Fam) }) }
     $isMagic = ($it.Rarity -eq 'magic')
@@ -4974,7 +5021,9 @@ function Render-Craft($it) {
     if ($isMagic) { $meth = @(@{ N = '제왕의 오브'; Min = 0; Id = 'regal' }) }
     $omen = @{ 1 = 'omen-of-sinistral-exaltation'; 2 = 'omen-of-dextral-exaltation' }
     # 징조는 반대쪽에도 빈 자리가 있을 때만 의미가 있음 (한쪽만 비면 엑잘은 무조건 그쪽에 붙음)
-    $useOmen = @{ 1 = (-not $isMagic -and $openS -gt 0); 2 = (-not $isMagic -and $openP -gt 0) }
+    # 표·비용은 엑잘만 기준 (빈 칸을 다 채우면 징조 없이도 각 칸 확률이 같음). 양쪽이 비었을 때만 아래에 징조 안내 한 줄
+    $bothOpen = @{ 1 = (-not $isMagic -and $openS -gt 0); 2 = (-not $isMagic -and $openP -gt 0) }
+    $useOmen = @{ 1 = $false; 2 = $false }
     $best = @{}
     foreach ($g in 1, 2) {
         $open = $openP; if ($g -eq 2) { $open = $openS }
@@ -5016,9 +5065,9 @@ function Render-Craft($it) {
         $o += '</ul>'
         if (-not $isMagic) {
             $og = 3 - $g
-            if ($useOmen[$g]) {
-                $totO = ((& $poolOf $og 0) | Measure-Object W -Sum).Sum; $pNo = $null; if ($tot[0] + $totO) { $pNo = [double]$tg.Top.W / ($tot[0] + $totO) }
-                $o += "<div class=""pwhy"">왜 징조를 쓰나: 빈 자리가 <b>접두·접미 양쪽에</b> 있어서, 엑잘티드 오브만 바르면 $($sideKo[$og])에 붙을 수도 있어요. 징조는 확률을 직접 올리는 게 아니라 <b>붙는 자리를 $($sideKo[$g])로 정해 줘요</b>.$(if ($null -ne $pNo -and $tg.Top.Lv -le $il) { " 징조 없이 엑잘티드 오브만 쓰면 최고 등급 확률이 약 <b>$(Format-Pct $pNo)</b>로 떨어져요." })</div>"
+            if ($bothOpen[$g]) {
+                $oc = Get-CraftCost @($omen[$g])
+                $o += "<div class=""sub"">표의 확률은 엑잘이 $($sideKo[$g]) 칸에 붙을 때 기준이에요. 빈 칸을 다 채울 거면 징조 없이 엑잘만 쓰면 돼요. $($sideKo[$og]) 칸을 일부러 비워 두고 $($sideKo[$g])만 채우고 싶을 때만 <b>$(Esc $CraftCur[$omen[$g]])</b>$(if ($null -ne $oc) { ' (1개 ' + (Format-CraftEx $oc) + ')' })를 같이 쓰세요.</div>"
             } else {
                 $o += "<div class=""pwhy"">$($sideKo[$og]) 자리는 꽉 찼어요. 그래서 엑잘티드 오브만 발라도 <b>무조건 $($sideKo[$g])에 붙어요</b>. 징조는 필요 없어요.</div>"
             }
@@ -5061,7 +5110,9 @@ function Render-Craft($it) {
         $nonF = @($found | Where-Object { -not $_.Frac })
         if ($weak.Count -and $nonF.Count) {
             $low = @($nonF | Sort-Object { $_.E.Lv })[0]
-            $o += '<div class="zh" style="margin-top:12px">쓸모없는 옵션 바꾸기</div><ul class="pmods">'
+            $o += '<div class="zh" style="margin-top:12px">쓸모없는 옵션 바꾸기</div>'
+            if ($hidP + $hidS) { $o += '<div class="impmsg bad">숨은 심연 옵션을 <b>드러낸 다음에</b> 하세요. 지금 쓰면 숨은 옵션이 지워질 수 있어요.</div>' }
+            $o += '<ul class="pmods">'
             if ($weak -contains $low -and @($nonF | Where-Object { $_.E.Lv -eq $low.E.Lv }).Count -eq 1) {
                 # 지운 뒤: 그 자리 + 원래 빈 자리 중 아무 곳에 새 옵션 하나
                 $h2 = @{}; foreach ($k in $have.Keys) { if ($k -ne $low.E.Fam) { $h2[$k] = 1 } }
@@ -5072,7 +5123,7 @@ function Render-Craft($it) {
             }
             foreach ($g in 1, 2) {
                 $wg = @($weak | Where-Object { $_.E.G -eq $g }); if (-not $wg.Count) { continue }
-                $ng = @($nonF | Where-Object { $_.E.G -eq $g }).Count
+                $ng = @($nonF | Where-Object { $_.E.G -eq $g }).Count + $(if ($g -eq 1) { $hidP } else { $hidS })
                 $er = @{ 1 = 'omen-of-sinistral-erasure'; 2 = 'omen-of-dextral-erasure' }[$g]
                 $o += "<li><b>$($CraftCur[$er]) + 카오스 오브</b> (1번 $(Format-CraftEx (Get-CraftCost @($er, 'chaos')))): $($sideKo[$g]) $($ng)개 중 하나가 무작위로 지워져요. 쓸모없는 $(Esc ((@($wg | ForEach-Object { $_.Text })) -join ', '))가 지워질 확률 $(Format-Pct ([double]$wg.Count / [Math]::Max(1, $ng))).</li>"
             }
@@ -5080,7 +5131,9 @@ function Render-Craft($it) {
         }
     }
 
-    $o += Render-CraftEssence $it $pool $found $wants $il $openP $openS
+    $ess = Render-CraftEssence $it $pool $found $wants $il $openP $openS
+    if (($hidP + $hidS) -and $ess) { $o += '<div class="impmsg bad" style="margin-top:12px">아래 완벽한 에센스도 숨은 심연 옵션을 <b>드러낸 다음에</b> 쓰세요. 옵션 하나를 지우는데, 숨은 옵션이 지워질 수 있어요.</div>' }
+    $o += $ess
     if ($it.Rarity -eq 'normal') {
         $es = @(); $esN = @{}; foreach ($w in $wants) { $hit = @($pool.Ess | Where-Object { $w.A -contains $_.Key -and $_.Lv -le $il -and $_.Name -notmatch '^완벽한|합금$' } | Sort-Object Lv -Descending | Select-Object -First 1); if ($hit.Count -and -not $esN.ContainsKey($hit[0].Name)) { $esN[$hit[0].Name] = 1; $es += "$(($hit[0].Text) -replace '\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)', '#') → $($hit[0].Name)" } }
         if ($es.Count) { $o += "<div class=""sub"" style=""margin-top:10px"">에센스는 <b>마법</b> 아이템에만 써요. 흰색 기본템은 먼저 진화의 오브로 마법으로 만든 다음 에센스를 쓰세요. 목표 옵션이 확정되는 에센스: $(Esc ($es -join ' · '))</div>" }
@@ -6718,13 +6771,15 @@ $form.Controls.Add($wb)
 
 # 다시 그릴 때 각 칸의 스크롤 위치 유지
 $script:Scroll = @{}
-function Update-View {
+function Update-View([switch]$Auto) {
     try { foreach ($id in 'main', 'c0', 'cm', 'c1', 'c2', 'c3', 'cp') { $el = $wb.Document.GetElementById($id); if ($el) { $script:Scroll[$id] = $el.ScrollTop } } } catch {}
     # 시세 칸: 새 아이템을 확인했거나 제작법을 새로 열었을 때만 맨 위로 (시세 갱신 중 다시 그릴 땐 보던 위치 유지)
     if (-not [object]::ReferenceEquals($script:PC, $script:ScrollPC) -or -not [object]::ReferenceEquals($script:CraftIt, $script:ScrollCI)) { $script:ScrollPC = $script:PC; $script:ScrollCI = $script:CraftIt; $script:Scroll['cp'] = 0; if ($script:Cfg.Tab -eq 'price') { $script:Scroll['main'] = 0 } }
     # 질문 입력 중이던 글자와 커서 위치 보존
     try { if ($wb.Document -and $wb.Document.GetElementById('q')) { $d = [string]$wb.Document.InvokeScript('getDraft'); if ($d) { $script:QFocus = ($d[0] -eq '1'); $script:Draft = $d.Substring(1) } } } catch {}
-    $wb.DocumentText = Render-Page
+    $html = Render-Page
+    if ($Auto -and $html -ceq $script:LastHtml) { return }   # 바뀐 게 없으면 다시 그리지 않음 (깜빡임 방지)
+    $script:LastHtml = $html; $wb.DocumentText = $html
 }
 $wb.Add_DocumentCompleted({
     if ($script:FocusImp) { $script:FocusImp = $false; try { $wb.Document.GetElementById('imp').Focus() } catch {} }
@@ -6944,8 +6999,8 @@ $timer.Add_Tick({
         try { if (Poll-Dict) { $changed = $true } } catch {}
         if ($changed -and $oldLv -ne "$($script:Char.Name)|$($script:Char.Level)" -and $script:ManualLevel -gt 0) { $script:ManualLevel = 0 }
         [void](Get-Ninja)
-        if (Poll-Fetches) { $changed = $true }
-        if ($changed) { Update-View }
+        if (Test-FetchRedraw (Poll-Fetches)) { $changed = $true }
+        if ($changed) { Update-View -Auto }
         Update-Overlay
     } catch {}
 })
