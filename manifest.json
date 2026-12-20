@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.60",
-    "date":  "2026-12-20 11:10",
+    "version":  "1.0.61",
+    "date":  "2026-12-20 12:53",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -35,8 +35,8 @@
                   },
                   {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "5b967716548361727ee4fed9e79d6610bcb91d4c555c1c5cc8c3fa709b5fdd00",
-                      "size":  706061
+                      "sha256":  "55f7b482012d48bb5956b434f0b548f98b42600476e56299ece6d6ba39d6d580",
+                      "size":  711057
                   },
                   {
                       "p":  "app/update.ps1",
@@ -90,8 +90,8 @@
                   },
                   {
                       "p":  "app/엔드게임안내.txt",
-                      "sha256":  "ebd5dab54a98e7d2beb33936cb2219f3786fddb89d81211ec24225b15484d999",
-                      "size":  17070
+                      "sha256":  "09d5ac763517dff9913e0f38237b599eb551bca1f168859900368d7b556bd1f8",
+                      "size":  17406
                   },
                   {
                       "p":  "app/영구보상.txt",
@@ -115,7 +115,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "1f8b43eeb30870187e3cc5cae921ad0b9e39ed88d742cfcd831da59b90759452",
+                      "sha256":  "d8fa1936baa746caee7ebccd488ef5eee7899ff26543c8fdc8c7cc40468e3cf8",
                       "size":  20
                   }
               ]

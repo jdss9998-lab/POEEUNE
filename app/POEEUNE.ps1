@@ -269,7 +269,7 @@ $reGainKo = '\] : ([^\s\(\)\[\]]+) 님이 \[.*(?:획득했습니다|잃었습니
 if (-not ('P2Log' -as [type])) { Add-Type -TypeDefinition @"
 using System; using System.IO; using System.Text; using System.Collections.Generic;
 public static class P2Log {
-    static readonly string[] Keys = { " 님이 ", "획득했습니다", "Generating level", "is now level", " the area", "has been slain", "] 연무 속의 왕: ", "] 히네코라: " };
+    static readonly string[] Keys = { " 님이 ", "획득했습니다", "Generating level", "is now level", " the area", "has been slain", "] 연무 속의 왕: ", "] 히네코라: ", "] 테크로드: ", "늑대 지오너: ", "마석학자 도리아니: ", "그걸 작동시켜", "이 탑을 작동해라", "다음 단계로 넘어가라", "이제... 물러서라", "첫 번째 칙령은", "나는 여기 남겠다", "YellowExceptionalNotable" };
     static readonly byte[] G = Encoding.ASCII.GetBytes("Generating level"), L = Encoding.ASCII.GetBytes("is now level"), A = Encoding.ASCII.GetBytes("the area"), S = Encoding.ASCII.GetBytes("has been slain");
     static bool At(byte[] b, int i, int end, byte[] k) { if (i + k.Length > end) return false; for (int j = 1; j < k.Length; j++) if (b[i + j] != k[j]) return false; return true; }
     public static bool Hit(string l) { foreach (string k in Keys) if (l.IndexOf(k, StringComparison.Ordinal) >= 0) return true; return false; }
@@ -404,7 +404,37 @@ function Resolve-Gains {
     $chg
 }
 
+# 엔드게임 단계: 깨거나 잡은 뒤에만 나오는 대사 (지역, 대사, 끝난 단계). 가부장·가모장은 아무 기록도 안 남아서, 둘의 재료를 기원의 탑에 넣는 순간 확정됨
+$EndTalk = @(
+    @('^MapUniqueReactor_02$', '] 테크로드: 쿨레막이 이제', 'gate'),
+    @('^MapUberBoss_Monolith$', '] 도리아니: 나는 여기 남겠다', 'mono'),
+    @('^MapUniqueReactor_01$', '] 도리아니: 진행해라. 그걸 작동시켜', 'gw'),
+    @('^MapUniqueReactor_03$', '] 도리아니: 다 왔다. 이 탑을 작동해라', 'ge'),
+    @('^MapUberBoss_Monolith$', '] 도리아니: 좋다. 다음 단계로 넘어가라', 'mono,gw,cw,ge,ce'),
+    @('^MapUberBoss_Monolith$', '] 테크로드: 이 힘은 한때', 'mono,gw,cw,ge,ce,ash'),
+    @('^MapUberBoss_Divinity$', '] 도리아니: 좋다. 이제... 물러서라', 'hm,hf'),
+    @('^MapUberBoss_Divinity$', '] 도리아니: 중재자! 첫 번째 칙령은', 'hm,hf,divine')
+)
+# 석실 보스는 죽을 때 하는 말이 없음 → 싸우다가 안 죽고 나왔으면 잡은 것 (지역, 보스 말, 끝난 단계)
+$EndFights = @(@('^MapUberBoss_IronCitadel_Quest$', '늑대 지오너: ', 'gw,cw'), @('^MapUberBoss_StoneCitadel_Quest$', '마석학자 도리아니: ', 'ge,ce'))
+$script:EndEv = New-Object Collections.ArrayList; $script:EndFight = $null
+function Add-EndEv($v, [string]$ids) { [void]$script:EndEv.Add([pscustomobject]@{ Visit = $v; Ids = @($ids -split ',' | ForEach-Object { "end_$_" }) }) }
+function Note-End([string]$line) {
+    if (-not $script:Visits.Count -or $line.Length -lt 20) { return }
+    $v = $script:Visits[$script:Visits.Count - 1]
+    if ($line.IndexOf('Generating level') -ge 0) {
+        $ft = $script:EndFight; $script:EndFight = $null
+        if ($ft) { try { if (([datetime]::ParseExact($line.Substring(0, 19), 'yyyy/MM/dd HH:mm:ss', $null) - $ft.Time).TotalSeconds -ge 15) { Add-EndEv $ft.Visit $ft.Ids } } catch {} }
+        return
+    }
+    if ($line.IndexOf('allocated passive skill id: YellowExceptionalNotable') -ge 0) { Add-EndEv $v 'atlas'; return }
+    if ($v.Id -notmatch '^Map(UberBoss|UniqueReactor)_') { return }
+    if ($script:EndFight -and ($line -match $reDieKo -or $line -match $reDieEn) -and (Test-MyChar $Matches[2].Trim())) { $script:EndFight = $null; return }
+    foreach ($r in $EndTalk) { if ($v.Id -match $r[0] -and $line.IndexOf($r[1]) -ge 0) { Add-EndEv $v $r[2]; return } }
+    foreach ($r in $EndFights) { if ($v.Id -match $r[0] -and $line.IndexOf($r[1]) -ge 0) { try { $script:EndFight = @{ Visit = $v; Ids = $r[2]; Time = [datetime]::ParseExact($line.Substring(0, 19), 'yyyy/MM/dd HH:mm:ss', $null) } } catch {}; return } }
+}
 function Process-Line([string]$line) {
+    try { Note-End $line } catch {}
     if (($line.IndexOf('] 연무 속의 왕: ') -ge 0 -or $line.IndexOf('] 히네코라: ') -ge 0) -and (Note-Talk $line)) { return $true }
     if ($line.IndexOf('획득했습니다') -ge 0 -and (Note-Reward $line)) { if ($script:Live -and $line -match $reGainKo) { Note-Gain $Matches[1].Trim() }; return $true }
     if ($line -match $reArea) {
@@ -463,7 +493,7 @@ function Read-LogChunk([long]$from) {
 }
 
 function Initialize-Log {
-    $script:Visits.Clear(); $script:Gains.Clear(); $script:LevelLog.Clear(); $script:Area = $null; $script:Leftover = ''; $script:Live = $false
+    $script:Visits.Clear(); $script:Gains.Clear(); $script:EndEv.Clear(); $script:EndFight = $null; $script:LevelLog.Clear(); $script:Area = $null; $script:Leftover = ''; $script:Live = $false
     if (-not $script:Cfg.LogPath -or -not (Test-Path $script:Cfg.LogPath)) { return }
     $script:Chars = @{}; $script:Others = @{}; $script:GameCfgChars = Read-GameCfgChars; Scan-Chars
     $len = (Get-Item $script:Cfg.LogPath).Length
@@ -2298,30 +2328,43 @@ function Test-EndArea {
 }
 # 지금 게임 위 안내 창이 쓰는 설정 이름: 엔드게임이면 E가 붙은 것
 function Get-OvK([string]$n) { if (Test-EndArea) { "E$n" } else { $n } }
-# 뒤 단계 장소에 들어갔으면 앞 단계는 끝난 것 → 저절로 체크 (한 번만, 직접 지운 체크는 존중)
+# 지금 캐릭터가 (새로 키우기 시작한 뒤로) 들어간 지역
+function Get-EndVisits { $rs = Get-RunStart; $from = [datetime]::MinValue; if ($rs -ge 0) { $from = $script:Visits[$rs].Time }; @($script:Visits | Where-Object { $_.Time -ge $from -and (Test-Mine $_) }) }
+function Test-EndVisited($st) { foreach ($a in $st.Areas) { if (@($script:EndIds | Where-Object { $_ -like $a }).Count) { return $true } }; $false }
+# 순서 상관없이 갈 수 있는 곳: 왼쪽에 들어갔어도 오른쪽은 끝났다고 볼 수 없음
+$EndNot = @{ end_ge = @('end_gw', 'end_cw'); end_ce = @('end_gw', 'end_cw'); end_hf = @('end_hm'); end_divine = @('end_hm', 'end_hf') }
+$script:EndIds = @()
+# 깬 뒤 나오는 대사가 있거나, 뒤 단계 장소에 들어갔으면 → 저절로 체크 (한 번만, 직접 지운 체크는 존중)
 function Update-EndSeen {
     if (-not $script:Cfg.Char) { return $false }
-    $n = $script:Visits.Count; $k = "$($script:Cfg.Char)|$n"; if ($n) { $k += "|$($script:Visits[$n - 1].Time.Ticks)" }
+    $n = $script:Visits.Count; $k = "$($script:Cfg.Char)|$n|$($script:EndEv.Count)"; if ($n) { $k += "|$($script:Visits[$n - 1].Time.Ticks)" }
     if ($k -eq $script:EndSeenKey) { return $false }; $script:EndSeenKey = $k
-    $ids = @($script:Visits | Where-Object { Test-Mine $_ } | ForEach-Object { $_.Id } | Select-Object -Unique); $chg = $false; $pl = Get-EndPlan
-    foreach ($side in $false, $true) {
-        $ss = @($pl.Steps | Where-Object { $_.Side -eq $side }); $far = -1
-        for ($i = 0; $i -lt $ss.Count; $i++) { foreach ($a in $ss[$i].Areas) { if (@($ids | Where-Object { $_ -like $a }).Count) { $far = $i; break } } }
-        for ($i = 0; $i -lt $far; $i++) {
-            $q = "$($script:Cfg.Char)|$($ss[$i].Id)"; if ($script:Cfg.AutoSeen.ContainsKey($q)) { continue }
-            $script:Cfg.AutoSeen[$q] = 1; $chg = $true; if (-not (Test-EndDone $ss[$i])) { $script:Cfg.Checks = @($script:Cfg.Checks) + $ss[$i].Id }
-        }
+    $chg = $false; $pl = Get-EndPlan; $vs = @(Get-EndVisits); $script:EndIds = @($vs | ForEach-Object { $_.Id } | Select-Object -Unique); $got = @{}
+    foreach ($o in @(@('end_vault', @('end_gw', 'end_cw', 'end_ge', 'end_ce')), @('end_halls', @('end_hm', 'end_hf')))) {   # 1.0.60에서 한 줄이던 것
+        if ($script:Cfg.Checks -contains $o[0]) { $script:Cfg.Checks = @(@($script:Cfg.Checks | Where-Object { $_ -ne $o[0] }) + $o[1] | Select-Object -Unique); $chg = $true }
     }
-    if ($chg) { Save-Cfg }
+    foreach ($e in $script:EndEv) { if ($vs -contains $e.Visit) { foreach ($x in $e.Ids) { $got[$x] = 1 } } }
+    foreach ($side in $false, $true) {
+        $ss = @($pl.Steps | Where-Object { $_.Side -eq $side })
+        for ($i = 1; $i -lt $ss.Count; $i++) { if (Test-EndVisited $ss[$i]) { $not = @($EndNot[$ss[$i].Id]); for ($m = 0; $m -lt $i; $m++) { if ($not -notcontains $ss[$m].Id) { $got[$ss[$m].Id] = 1 } } } }
+    }
+    foreach ($st in $pl.Steps) {
+        if (-not $got[$st.Id]) { continue }
+        $q = "$($script:Cfg.Char)|$($st.Id)"; if ($script:Cfg.AutoSeen.ContainsKey($q)) { continue }
+        $script:Cfg.AutoSeen[$q] = 1; $chg = $true; if (-not (Test-EndDone $st)) { $script:Cfg.Checks = @($script:Cfg.Checks) + $st.Id }
+    }
+    if ($chg -and -not $Test) { Save-Cfg }
     $chg
 }
+# 들어간 적은 있는데 깼는지 기록으로 알 수 없을 때
+function Test-EndMaybe($st) { [bool]($st.Areas.Count -and (Test-EndVisited $st) -and -not ($script:Area -and @($st.Areas | Where-Object { $script:Area.Id -like $_ }).Count)) }
 # 게임 위 창 줄: $Full이면 다음 할 일과 기억할 것까지 (마을·은신처), 아니면 지금 할 것만 (지도 안)
 function Add-EndStepRows($rows, [bool]$Full) {
     $pl = Get-EndPlan; $main = @($pl.Steps | Where-Object { -not $_.Side }); $side = @($pl.Steps | Where-Object { $_.Side })
     if (-not $main.Count) { return }
     $left = @($main | Where-Object { -not (Test-EndDone $_) }); $sl = @($side | Where-Object { -not (Test-EndDone $_) })
     if ($left.Count) {
-        $c = $left[0]; [void]$rows.Add(@('head', "지금 할 것 · $($c.Phase)")); [void]$rows.Add(@('text', "{@green.▶} $($c.T)")); if ($c.D) { [void]$rows.Add(@('dim', "    $($c.D)")) }
+        $c = $left[0]; [void]$rows.Add(@('head', "지금 할 것 · $($c.Phase)")); [void]$rows.Add(@('text', "{@green.▶} $($c.T)")); if ($c.D) { [void]$rows.Add(@('dim', "    $($c.D)")) }; if (Test-EndMaybe $c) { [void]$rows.Add(@('dim', '    들어간 적 있어요. 이미 깼으면 POEEUNE에서 체크')) }
         if ($Full -and $left.Count -gt 1) { [void]$rows.Add(@('head', '그다음')); $n = 0; foreach ($x in @($left | Select-Object -Skip 1 -First 3)) { $n++; [void]$rows.Add(@('text', "$n. $($x.T)")) } }
     } else { [void]$rows.Add(@('head', '요새 퀘스트를 다 끝냈어요')); [void]$rows.Add(@('text', '15등급 지도를 돌며 아틀라스 패시브 {@yellow.75포인트}를 채워요')) }
     if (-not $Full) { return }
@@ -2342,12 +2385,12 @@ function Render-EndPlan {
     $b = if ($script:Cfg.EOverlay) { "<a class=""btn imp on"" href=""javascript:go('app://eov/toggle')"">게임 위 엔드게임 창 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://eov/toggle')"">게임 위 엔드게임 창 꺼짐 · 누르면 켜기</a>" }
     $po = ''; foreach ($pp in @(if ($script:Cfg.EOvXY) { , @('free', '직접 옮긴 위치') }) + @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.EOvPos -eq $pp[0]) { $sel = ' selected' }; $po += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
     $h = "<div class=""ovrow"">$b<select onchange=""go('app://eov/pos:'+this.value)"">$po</select><span class=""sub"">너비</span><a class=""btn"" href=""javascript:go('app://eov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://eov/size:+')"">+</a></div>"
-    $h += "<div class=""sub"" style=""line-height:1.6;margin:6px 0"">피난처 · 은신처 · 지도에서 떠요. 액트 안내 창과 켜기/끄기 · 위치를 따로 기억해요. 게임 안에서는 <b>$(KL 'map')</b>로 켜고 꺼요.<br>다 한 줄을 누르면 체크돼요. 뒤 단계 장소에 들어가면 앞 단계는 저절로 체크돼요.</div>"
+    $h += "<div class=""sub"" style=""line-height:1.6;margin:6px 0"">피난처 · 은신처 · 지도에서 떠요. 액트 안내 창과 켜기/끄기 · 위치를 따로 기억해요. 게임 안에서는 <b>$(KL 'map')</b>로 켜고 꺼요.<br>관문과 보스는 깨면 저절로 체크돼요. 가부장·가모장은 게임 기록에 안 남아서, 기원의 탑에 재료를 넣을 때 체크돼요. 다 한 줄을 직접 눌러도 돼요.</div>"
     $ph = ''; $cur = @{}; foreach ($sd in $false, $true) { $f = @($pl.Steps | Where-Object { $_.Side -eq $sd -and -not (Test-EndDone $_) }); if ($f.Count) { $cur[$f[0].Id] = 1 } }
     foreach ($st in $pl.Steps) {
         if ($st.Phase -ne $ph) { $ph = $st.Phase; $h += "<div class=""egh"">$(Esc $ph)</div>" }
         $cl = 'ege'; $mk = '☐'; if (Test-EndDone $st) { $cl += ' done'; $mk = '☑' } elseif ($cur[$st.Id]) { $cl += ' now' }
-        $nw = ''; if ($cur[$st.Id]) { $nw = ' <span class="n">지금</span>' }; $ds = ''; if ($st.D) { $ds = "<div class=""sub"">$(Fmt-End $st.D)</div>" }
+        $nw = ''; if ($cur[$st.Id]) { $nw = ' <span class="n">지금</span>' }; $ds = ''; if ($st.D) { $ds = "<div class=""sub"">$(Fmt-End $st.D)</div>" }; if (-not (Test-EndDone $st) -and (Test-EndMaybe $st)) { $ds += '<div class="sub">들어간 적 있어요. 이미 깼으면 눌러서 체크하세요</div>' }
         $h += "<a class=""$cl"" href=""javascript:go('app://check/$($st.Id)')""><span class=""k"">$mk</span>$(Fmt-End $st.T)$nw$ds</a>"
     }
     $m = @($pl.Steps | Where-Object { -not $_.Side }); Card '엔드게임 순서 체크' "$(@($m | Where-Object { Test-EndDone $_ }).Count)/$($m.Count)" $h
@@ -6897,7 +6940,7 @@ if ($Test) {
     if ($env:PANEL_ENDTEST) {   # 엔드게임 창 시험: '지역;방문,방문' 을 | 로 여러 개
         $env:PANEL_OVTEST = '1'; $n = 0; $c0 = @($script:Cfg.Checks)
         foreach ($case in ($env:PANEL_ENDTEST -split '\|')) {
-            $n++; $ar, $vs = $case -split ';'; $script:Cfg.Checks = $c0; $script:Cfg.AutoSeen = @{}; $script:EndSeenKey = ''; $script:EndReachKey = ''; $script:Visits.Clear(); foreach ($v in @($vs -split ',' | Where-Object { $_ })) { [void]$script:Visits.Add([pscustomobject]@{ Id = $v; Level = 65; Time = (Get-Date); Char = $null; Maybe = $null }) }
+            $n++; $ar, $vs = $case -split ';'; $script:Cfg.Checks = $c0; $script:Cfg.AutoSeen = @{}; $script:EndSeenKey = ''; $script:EndReachKey = ''; $script:EndEv.Clear(); $script:EndFight = $null; $script:Visits.Clear(); foreach ($v in @($vs -split ',' | Where-Object { $_ })) { [void]$script:Visits.Add([pscustomobject]@{ Id = $v; Level = 65; Time = (Get-Date); Char = $null; Maybe = $null }) }
             $script:Area = Get-AreaInfo $ar; $script:AreaLevel = $(if ($ar -match '^G\d') { 20 } else { 79 }); $ch = Update-EndSeen; $r = Get-OvRows (Get-ZoneView); $b = Draw-RowsBitmap $r ([int]$script:Cfg[(Get-OvK 'OvSize')]) 918; $b.Save((Join-Path $TestOut "overlay_end$n.png"))
             "end $n area=$ar endArea=$(Test-EndArea) key=$(Get-OvK 'Overlay') auto=$ch checks=$(@($script:Cfg.Checks | Where-Object { $_ -like 'end_*' }) -join ',') $($b.Width)x$($b.Height) | $($r[0][1])"; $b.Dispose()
         }

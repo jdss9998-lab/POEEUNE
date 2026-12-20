@@ -15,11 +15,15 @@
 = 경로석 6~10등급 · 목표 레벨 80
 * gate | {@yellow.고대 관문} 깨고 성벽 안으로 | | MapUniqueReactor_02
 * mono | {@yellow.불타는 거석}에 들러 도리아니와 대화 | | MapUberBoss_Monolith
-* vault | {@yellow.서쪽·동쪽 관문}과 {@yellow.수수께끼 석실} | 지오너 백작와 도리아니를 잡아 위기 조각 2개 얻기 | MapUniqueReactor_01, MapUniqueReactor_03, MapUberBoss_IronCitadel_Quest, MapUberBoss_StoneCitadel_Quest
+* gw | {@yellow.서쪽 관문} 깨기 | 끝에서 탑을 작동해요 | MapUniqueReactor_01
+* cw | {@yellow.서쪽 수수께끼 석실}에서 {@red.지오너 백작} 잡기 | 고대 위기 조각을 얻어요 | MapUberBoss_IronCitadel_Quest
+* ge | {@yellow.동쪽 관문} 깨기 | 끝에서 탑을 작동해요 | MapUniqueReactor_03
+* ce | {@yellow.동쪽 수수께끼 석실}에서 {@red.도리아니} 잡기 | 풍화된 위기 조각을 얻어요 | MapUberBoss_StoneCitadel_Quest
 * ash | 불타는 거석에서 {@red.재의 중재자} 잡기 | 조각 2개를 넣어요. 초보자 1차 목표
 * atlas | 아틀라스 패시브 {@purple.특출난 자들의 환경} 찍기 | 서판을 희귀로 만들 수 있어요
 = 경로석 11~15등급 · 목표 레벨 90
-* halls | {@yellow.가부장의 전당}과 {@yellow.가모장의 전당} | 기원 전기불꽃과 기원 요람 얻기. 죽으면 바로 끝이에요 | MapMothersoul_*
+* hm | {@yellow.가부장의 전당} 보스 잡기 | 기원 전기불꽃을 얻어요. 죽으면 바로 끝이에요 | MapMothersoul_Male*
+* hf | {@yellow.가모장의 전당} 보스 잡기 | 기원 요람을 얻어요. 죽으면 바로 끝이에요 | MapMothersoul_Female*
 * divine | {@yellow.기원의 탑}에서 {@red.신성의 중재자} 잡기 | 1층 반응로에서 기원 핵을 만들어 꼭대기에 넣어요 | MapUberBoss_Divinity
 == 바릭 퀘스트 (따로 진행)
 * b1 | 피난처 동쪽(3시) {@yellow.최후의 보루}로 가기 | 5막 바릭 전투 4개를 다 해야 열려요 | Conquerors_Castle_Unclaimed
