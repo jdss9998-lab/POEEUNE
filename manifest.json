@@ -1,7 +1,7 @@
 {
     "name":  "POEEUNE",
-    "version":  "1.0.58",
-    "date":  "2026-12-19 15:42",
+    "version":  "1.0.59",
+    "date":  "2026-12-20 10:09",
     "files":  [
                   {
                       "p":  "app/build-compare.ps1",
@@ -29,9 +29,14 @@
                       "size":  2572
                   },
                   {
+                      "p":  "app/p2model.cs",
+                      "sha256":  "9c46e77c77a8bfa9dc3ddb3c02f923857c3d6482f198459e68e427bd256abd52",
+                      "size":  5601
+                  },
+                  {
                       "p":  "app/POEEUNE.ps1",
-                      "sha256":  "58357a25448cc149d9660950eade79ab2a5811253e178dd721a0984cef9b643e",
-                      "size":  688770
+                      "sha256":  "9bf972ae72a49a55915199bface7332c244fb001d18c1f96907683324b6c485a",
+                      "size":  694543
                   },
                   {
                       "p":  "app/update.ps1",
@@ -57,6 +62,11 @@
                       "p":  "app/빌드자료.zip",
                       "sha256":  "8adf19c49a446414e5b26626124ba9d3af8051e4f5a6852a057a5194aea379be",
                       "size":  4004196
+                  },
+                  {
+                      "p":  "app/시세모델.txt",
+                      "sha256":  "3552e9059f3f5bdfd2dbb0e45577afb2c7b9ddc6cce826d3a6da1d687b1c8718",
+                      "size":  947377
                   },
                   {
                       "p":  "app/시세옵션가중치.json",
@@ -105,7 +115,7 @@
                   },
                   {
                       "p":  "app/version.json",
-                      "sha256":  "07c1b66cf32521cbb154abbf044f6e79e171c0e6fda9b05d9d112148caadd3a7",
+                      "sha256":  "53a1508fff853a6703be8715b249427fcb6fa2d00518fa4420caff176c909b43",
                       "size":  20
                   }
               ]
