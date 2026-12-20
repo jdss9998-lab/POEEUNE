@@ -1467,7 +1467,7 @@ a{color:#f0c27e;text-decoration:none;cursor:pointer}
 .hud .ctl{margin-left:auto;margin-right:0;text-align:right}
 .btn{display:inline-block;padding:5px 11px;margin:0 0 4px 4px;border:1px solid #40372d;border-radius:6px;background:#221e19;color:#d9cfbf;font-size:13px}
 .hud .ctl .brand{font-size:20px;font-weight:bold;color:#e8a04a;letter-spacing:2px;margin:0 0 8px 0}.hud .ctl .brand span{font-size:13px;color:#968a78;letter-spacing:0;font-weight:normal}.hud .ctl .brand span i{font-style:normal;font-size:11px;color:#7a7063}
-.egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
+.ege{display:block;padding:6px 10px 6px 34px;margin:3px 0;border-radius:6px;font-size:15px;line-height:1.55;color:#d9cfbf;text-decoration:none;position:relative}.ege .k{position:absolute;left:9px}.ege:hover{background:#221d17}.ege.now{background:#2b2213;border-left:3px solid #f0a84e}.ege.now .n{color:#f0a84e;font-size:13px;font-weight:bold}.ege.done{opacity:.5}.egh{font-size:16px;font-weight:bold;color:#f0c27e;margin:14px 0 4px}.egl{font-size:15px;line-height:1.75;color:#d9cfbf}.egl b,.egw b{color:#fff}.egw{font-size:15px;line-height:1.7;color:#ffc2b0;background:#33140f;border:1px solid #7f2d24;border-radius:6px;padding:6px 10px;margin:8px 0}table.egt{border-collapse:collapse;margin:6px 0 4px;font-size:14px}table.egt th,table.egt td{border:1px solid #40372d;padding:4px 10px;text-align:left;color:#d9cfbf}table.egt th{color:#968a78;font-weight:normal}
 .mico{vertical-align:middle;margin:0 10px 0 0;border-radius:50%;border:2px solid #6b5733}
 .mbar{display:flex;align-items:center;flex-wrap:wrap;margin:10px 0 0;padding:8px 12px;background:#1a1712;border:1px solid #6b5733;border-radius:10px;font-size:14px;color:#d9cfbf}.mbar>span{margin-right:10px}.mbar b{color:#f0c27e}.mbar .btn{margin-left:4px}.mb{display:inline-block;padding:3px 12px 3px 4px;margin:2px 6px 2px 0;border:1px solid #4c4236;border-radius:18px;color:#d9cfbf;text-decoration:none;font-size:14px}.mb:hover{border-color:#a08a64;color:#fff}.mb.on{background:#3d2f15;border-color:#f0c27e;color:#fff;font-weight:bold}.mb .mico{margin:0 6px 0 0;border-width:1px}.mscan{flex-basis:100%;margin-top:6px;color:#7ee0a0;font-size:14px}.mpend{flex-basis:100%;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #3a3229}.mpend img{width:40px;height:40px;border-radius:50%;margin-right:10px;border:2px solid #f0c27e}.mpend>span{margin-right:10px;color:#ffd27a}.dot.ws{background:transparent;border:2px solid #7ee0a0}.atr{font-size:13px;color:#d9cfbf;line-height:1.6}.atr b{color:#fff}
 .atn{border-top:1px solid #2c2620;padding:7px 0}.atn .atl{font-size:14px;color:#cfc4b2;line-height:1.6;margin-top:2px}.atn.ks b{color:#ff9f6b}.atn.nt b{color:#f0c27e}.akt{font-size:12px;color:#968a78;border:1px solid #40372d;border-radius:4px;padding:0 5px}.atc{font-size:13px;color:#cfc4b2;margin:4px 0 0 12px;line-height:1.6}.wsn{font-size:12px;color:#1d1a16;background:#7ee0a0;border-radius:4px;padding:0 5px}
@@ -1956,10 +1956,11 @@ function Render-End {
     if (-not (Test-Path -LiteralPath $EndFile)) { return '<div class="col"><div class="hero"><b>엔드게임안내.txt 파일이 없어요</b>프로그램 폴더에 엔드게임안내.txt가 있어야 해요.</div></div>' }
     $lines = @([IO.File]::ReadAllLines($EndFile, [Text.Encoding]::UTF8)) + @('[끝]')
     $cols = New-Object Collections.ArrayList; $col = New-Object Text.StringBuilder; $b = New-Object Text.StringBuilder
-    $title = $null; $right = ''; $inTbl = $false
+    $title = $null; $right = ''; $inTbl = $false; $inOv = $false
     foreach ($raw in $lines) {
         $l = $raw.TrimEnd()
         if ($l -match '^#\s') { continue }
+        if ($l -eq '[오버레이]') { $inOv = $true }; if ($inOv) { if ($l -eq '[오버레이끝]') { $inOv = $false }; continue }
         $isRow = $l -match '^\|'
         if ($inTbl -and -not $isRow) { [void]$b.Append('</table>'); $inTbl = $false }
         if ($l -match '^## (.+)$' -or $l -eq '[열]' -or $l -eq '[끝]') {
@@ -1985,7 +1986,7 @@ function Render-End {
         [void]$b.Append("<div class=""egl"">$(Fmt-End $l)</div>")
     }
     $btn = '<div style="margin:0 0 10px"><a class="btn" href="javascript:go(''app://atlas'')">아틀라스 패시브 트리 보기 (그림)</a></div>'
-    $h = ''; $i = 0; foreach ($c in $cols) { if ($i -eq 0) { $c = $btn + $c }; $h += "<div class=""col"" id=""c$i"">$c</div>"; $i++ }
+    $h = ''; $i = 0; foreach ($c in $cols) { if ($i -eq 0) { $c = $btn + (Render-EndPlan) + $c }; $h += "<div class=""col"" id=""c$i"">$c</div>"; $i++ }
     $h
 }
 
@@ -2252,8 +2253,104 @@ function Get-EndOvRows {
         else { [void]$rows.Add(@('warn', "$(Key-Label (Get-Key 'scan')) 한 번 누르면 이 지도 기믹을 읽어요")); [void]$rows.Add(@('dim', '게임 오른쪽 위 지도 콘텐츠 아이콘을 읽어서 여기 알려 줘요')) }
     }
     if ((Test-ScanMsg) -and -not ($scanned -and $script:ScanMsg -like '지도 콘텐츠*')) { [void]$rows.Add(@('warn', $script:ScanMsg)) }
+    if (Test-EndArea) { Add-EndStepRows $rows $false }
     [void]$rows.Add(@('dim', '자세한 설명은 POEEUNE [엔드게임] 탭'))
     , $rows
+}
+# ---------------------------------------------------------------- 엔드게임 순서 (엔드게임안내.txt의 [오버레이] 칸) → 게임 위 엔드게임 창 + 엔드게임 탭 체크 목록
+# 액트 안내 창과 켜기/끄기 · 위치 · 너비를 따로 기억함 (설정 이름 앞에 E)
+$script:EndPlan = $null; $script:EndPlanAt = $null; $script:EndSeenKey = ''; $script:EndReachKey = ''; $script:EndReach = $false
+function Get-EndPlan {
+    $t = $null; if (Test-Path -LiteralPath $EndFile) { $t = (Get-Item -LiteralPath $EndFile).LastWriteTime.Ticks }
+    if ($script:EndPlan -and $script:EndPlanAt -eq $t) { return $script:EndPlan }
+    $steps = @(); $tips = @(); $ph = ''; $side = $false; $in = $false
+    if ($t) {
+        foreach ($raw in [IO.File]::ReadAllLines($EndFile, [Text.Encoding]::UTF8)) {
+            $l = $raw.Trim()
+            if ($l -eq '[오버레이]') { $in = $true; continue }; if ($l -eq '[오버레이끝]') { break }
+            if (-not $in) { continue }
+            if ($l -match '^=(=?)\s*(.+)$') { $side = [bool]$Matches[1]; $ph = $Matches[2]; continue }
+            if ($l -match '^~\s*(.+)$') { $tips += $Matches[1]; continue }
+            if ($l -match '^\*\s*(.+)$') {
+                $c = @($Matches[1] -split '\s*\|\s*'); if ($c.Count -lt 2) { continue }
+                $steps += [pscustomobject]@{ Id = "end_$($c[0])"; Phase = $ph; Side = $side; T = $c[1]; D = $(if ($c.Count -gt 2) { $c[2] } else { '' }); Areas = @($(if ($c.Count -gt 3) { $c[3] -split '[,\s]+' | Where-Object { $_ } })) }
+            }
+        }
+    }
+    $script:EndPlanAt = $t; $script:EndPlan = [pscustomobject]@{ Steps = $steps; Tips = $tips }
+    $script:EndPlan
+}
+function Test-EndDone($st) { $script:Cfg.Checks -contains $st.Id }
+# 이 캐릭터가 엔드게임에 들어간 적이 있는지 (은신처는 액트 중에도 가므로 구분)
+function Test-EndReached {
+    $k = "$($script:Cfg.Char)|$($script:Visits.Count)|$($script:Cfg.Checks.Count)"
+    if ($k -ne $script:EndReachKey) {
+        $script:EndReachKey = $k
+        $script:EndReach = [bool](@($script:Cfg.Checks | Where-Object { $_ -like 'end_*' }).Count -or @($script:Visits | Where-Object { $_.Id -match '^(Map[A-Z]|G_Endgame)' -and (Test-Mine $_) }).Count)
+    }
+    $script:EndReach
+}
+function Test-EndArea {
+    if (-not $script:Area) { return $false }; $id = [string]$script:Area.Id
+    if ($id -match '^(Map|G_Endgame)') { return $true }
+    if ($id -match '(?i)hideout') { return (Test-EndReached) }
+    ($script:AreaLevel -ge 65 -and $id -notmatch '^(C_)?G\d')
+}
+# 지금 게임 위 안내 창이 쓰는 설정 이름: 엔드게임이면 E가 붙은 것
+function Get-OvK([string]$n) { if (Test-EndArea) { "E$n" } else { $n } }
+# 뒤 단계 장소에 들어갔으면 앞 단계는 끝난 것 → 저절로 체크 (한 번만, 직접 지운 체크는 존중)
+function Update-EndSeen {
+    if (-not $script:Cfg.Char) { return $false }
+    $n = $script:Visits.Count; $k = "$($script:Cfg.Char)|$n"; if ($n) { $k += "|$($script:Visits[$n - 1].Time.Ticks)" }
+    if ($k -eq $script:EndSeenKey) { return $false }; $script:EndSeenKey = $k
+    $ids = @($script:Visits | Where-Object { Test-Mine $_ } | ForEach-Object { $_.Id } | Select-Object -Unique); $chg = $false; $pl = Get-EndPlan
+    foreach ($side in $false, $true) {
+        $ss = @($pl.Steps | Where-Object { $_.Side -eq $side }); $far = -1
+        for ($i = 0; $i -lt $ss.Count; $i++) { foreach ($a in $ss[$i].Areas) { if (@($ids | Where-Object { $_ -like $a }).Count) { $far = $i; break } } }
+        for ($i = 0; $i -lt $far; $i++) {
+            $q = "$($script:Cfg.Char)|$($ss[$i].Id)"; if ($script:Cfg.AutoSeen.ContainsKey($q)) { continue }
+            $script:Cfg.AutoSeen[$q] = 1; $chg = $true; if (-not (Test-EndDone $ss[$i])) { $script:Cfg.Checks = @($script:Cfg.Checks) + $ss[$i].Id }
+        }
+    }
+    if ($chg) { Save-Cfg }
+    $chg
+}
+# 게임 위 창 줄: $Full이면 다음 할 일과 기억할 것까지 (마을·은신처), 아니면 지금 할 것만 (지도 안)
+function Add-EndStepRows($rows, [bool]$Full) {
+    $pl = Get-EndPlan; $main = @($pl.Steps | Where-Object { -not $_.Side }); $side = @($pl.Steps | Where-Object { $_.Side })
+    if (-not $main.Count) { return }
+    $left = @($main | Where-Object { -not (Test-EndDone $_) }); $sl = @($side | Where-Object { -not (Test-EndDone $_) })
+    if ($left.Count) {
+        $c = $left[0]; [void]$rows.Add(@('head', "지금 할 것 · $($c.Phase)")); [void]$rows.Add(@('text', "{@green.▶} $($c.T)")); if ($c.D) { [void]$rows.Add(@('dim', "    $($c.D)")) }
+        if ($Full -and $left.Count -gt 1) { [void]$rows.Add(@('head', '그다음')); $n = 0; foreach ($x in @($left | Select-Object -Skip 1 -First 3)) { $n++; [void]$rows.Add(@('text', "$n. $($x.T)")) } }
+    } else { [void]$rows.Add(@('head', '요새 퀘스트를 다 끝냈어요')); [void]$rows.Add(@('text', '15등급 지도를 돌며 아틀라스 패시브 {@yellow.75포인트}를 채워요')) }
+    if (-not $Full) { return }
+    if ($sl.Count) { [void]$rows.Add(@('head', "$($sl[0].Phase)")); [void]$rows.Add(@('text', "{@green.▶} $($sl[0].T)")); if ($sl[0].D) { [void]$rows.Add(@('dim', "    $($sl[0].D)")) } }
+    if ($pl.Tips.Count) { [void]$rows.Add(@('head', '기억할 것')); foreach ($t in $pl.Tips) { [void]$rows.Add(@('text', "· $t")) } }
+}
+function Get-EndStepRows {
+    $rows = New-Object Collections.ArrayList; $main = @((Get-EndPlan).Steps | Where-Object { -not $_.Side })
+    [void]$rows.Add(@('title', "엔드게임 순서 · $(@($main | Where-Object { Test-EndDone $_ }).Count)/$($main.Count)"))
+    Add-EndStepRows $rows $true
+    if (Test-ScanMsg) { [void]$rows.Add(@('warn', $script:ScanMsg)) }
+    [void]$rows.Add(@('dim', '다 한 것은 POEEUNE [엔드게임 가이드] 탭에서 체크'))
+    , $rows
+}
+# 엔드게임 탭 맨 위: 게임 위 창 설정 + 체크 목록
+function Render-EndPlan {
+    $pl = Get-EndPlan; if (-not $pl.Steps.Count) { return '' }
+    $b = if ($script:Cfg.EOverlay) { "<a class=""btn imp on"" href=""javascript:go('app://eov/toggle')"">게임 위 엔드게임 창 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://eov/toggle')"">게임 위 엔드게임 창 꺼짐 · 누르면 켜기</a>" }
+    $po = ''; foreach ($pp in @(if ($script:Cfg.EOvXY) { , @('free', '직접 옮긴 위치') }) + @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.EOvPos -eq $pp[0]) { $sel = ' selected' }; $po += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
+    $h = "<div class=""ovrow"">$b<select onchange=""go('app://eov/pos:'+this.value)"">$po</select><span class=""sub"">너비</span><a class=""btn"" href=""javascript:go('app://eov/size:-')"">−</a><a class=""btn"" href=""javascript:go('app://eov/size:+')"">+</a></div>"
+    $h += "<div class=""sub"" style=""line-height:1.6;margin:6px 0"">피난처 · 은신처 · 지도에서 떠요. 액트 안내 창과 켜기/끄기 · 위치를 따로 기억해요. 게임 안에서는 <b>$(KL 'map')</b>로 켜고 꺼요.<br>다 한 줄을 누르면 체크돼요. 뒤 단계 장소에 들어가면 앞 단계는 저절로 체크돼요.</div>"
+    $ph = ''; $cur = @{}; foreach ($sd in $false, $true) { $f = @($pl.Steps | Where-Object { $_.Side -eq $sd -and -not (Test-EndDone $_) }); if ($f.Count) { $cur[$f[0].Id] = 1 } }
+    foreach ($st in $pl.Steps) {
+        if ($st.Phase -ne $ph) { $ph = $st.Phase; $h += "<div class=""egh"">$(Esc $ph)</div>" }
+        $cl = 'ege'; $mk = '☐'; if (Test-EndDone $st) { $cl += ' done'; $mk = '☑' } elseif ($cur[$st.Id]) { $cl += ' now' }
+        $nw = ''; if ($cur[$st.Id]) { $nw = ' <span class="n">지금</span>' }; $ds = ''; if ($st.D) { $ds = "<div class=""sub"">$(Fmt-End $st.D)</div>" }
+        $h += "<a class=""$cl"" href=""javascript:go('app://check/$($st.Id)')""><span class=""k"">$mk</span>$(Fmt-End $st.T)$nw$ds</a>"
+    }
+    $m = @($pl.Steps | Where-Object { -not $_.Side }); Card '엔드게임 순서 체크' "$(@($m | Where-Object { Test-EndDone $_ }).Count)/$($m.Count)" $h
 }
 function Measure-MechRow($g, $r, [int]$iw, $fB, $fH) {
     if ($r[0] -eq 'icons') { return 64 }
@@ -2482,6 +2579,8 @@ if (-not $script:Cfg.BOvPos) { $script:Cfg.BOvPos = 'auto' }
 if (-not $script:Cfg.BOvSize) { $script:Cfg.BOvSize = 400 }
 if (-not $script:Cfg.OvSize) { $script:Cfg.OvSize = 420 }
 if (-not $script:Cfg.OvAlpha) { $script:Cfg.OvAlpha = 0.85 }
+# 엔드게임 창: 액트 안내 창과 따로 (처음엔 켜짐, 위치·너비는 액트 창 것을 물려받음)
+if ($null -eq $script:Cfg.EOverlay) { $script:Cfg.EOverlay = $true }; if (-not $script:Cfg.EOvPos) { $script:Cfg.EOvPos = $script:Cfg.OvPos; $script:Cfg.EOvXY = $script:Cfg.OvXY }; if (-not $script:Cfg.EOvSize) { $script:Cfg.EOvSize = $script:Cfg.OvSize }
 $script:Cfg.Remove('OvText'); if ($null -eq $script:Cfg.OvTodo) { $script:Cfg.OvTodo = $false }
 if ($null -eq $script:Cfg.PriceOn) { $script:Cfg.PriceOn = $true }
 if ($null -eq $script:Cfg.PricePopup) { $script:Cfg.PricePopup = $true }
@@ -2935,7 +3034,7 @@ function Render-ZoneGuide {
     else { $mapHtml = '<div class="empty">지도를 받는 중이에요…</div>' }
     # 게임 위 안내
     $on = [bool]$script:Cfg.Overlay
-    $ovBtn = if ($on) { "<a class=""btn imp on"" href=""javascript:go('app://ov/toggle')"">게임 위 안내 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://ov/toggle')"">게임 위 안내 꺼짐 · 누르면 켜기</a>" }
+    $ovBtn = if ($on) { "<a class=""btn imp on"" href=""javascript:go('app://ov/toggle')"">게임 위 액트 안내 켜짐 · 누르면 끄기</a>" } else { "<a class=""btn"" href=""javascript:go('app://ov/toggle')"">게임 위 액트 안내 꺼짐 · 누르면 켜기</a>" }
     $posOpts = ''; foreach ($pp in @(if ($script:Cfg.OvXY) { , @('free', '직접 옮긴 위치') }) + @(@('tl', '왼쪽 위'), @('ml', '왼쪽 가운데'), @('tr', '오른쪽 위 (미니맵 아래)'), @('mr', '오른쪽 가운데'))) { $sel = ''; if ($script:Cfg.OvPos -eq $pp[0]) { $sel = ' selected' }; $posOpts += "<option value=""$($pp[0])""$sel>$($pp[1])</option>" }
     $mvC = 'btn'; $mvT = '위치 옮기기'; if ($script:MoveMode) { $mvC = 'btn imp on'; $mvT = '옮기는 중 · 누르면 고정' }; $mvBtn = "<a class=""$mvC"" href=""javascript:go('app://ov/move')"">$mvT</a><span class=""keyhint""><b>$(KL 'move')</b></span>"
     $txtBtn = if ($script:Cfg.OvTodo) { '할 일 숨기기' } else { '할 일도 보이기' }
@@ -3127,6 +3226,7 @@ function Get-ZoneTips($zv) {
 # 게임 위 안내 창에 쓸 글: 꼭 챙길 보상 · 길 찾기 · 있으면 챙기기
 function Get-OvRows($zv) {
     $rows = New-Object Collections.ArrayList
+    if (Test-EndArea) { if (Test-EndMap) { return , (Get-EndOvRows) } else { return , (Get-EndStepRows) } }   # 엔드게임: 피난처·은신처는 순서, 지도는 지도 정보 + 지금 할 것
     if ($script:Area -and $script:Area.Id -match '(?i)hideout' -and ($zv.MapId -eq $script:Area.Id -or -not $zv.Ch)) { return , (Get-HideoutOvRows) }   # 은신처
     if ($script:Area -and $zv.MapId -eq $script:Area.Id -and $script:Area.Id -match '^(Map|Conquerors_)' -and $script:Area.Id -notmatch '(?i)hideout') { return , (Get-EndOvRows) }   # 엔드게임 지도: 지도 정보 + 기믹 그림
     if ($zv.MapId -match '^G(\d+)_town$') {   # 마을: 이번 막의 꼭 챙길 보상 목록
@@ -3277,14 +3377,14 @@ function Draw-RowsBitmap($rows, [int]$W, [int]$maxH) {
 $script:MoveMode = $false; $script:MoveUntil = Get-Date; $script:OvDrops = 0; $script:BOvDrops = 0
 function Set-MoveMode([bool]$on) {
     if (-not $script:Ov) { return }
-    if ($on) { $script:OvHidden = $false; if (-not $script:Cfg.Overlay -and -not $script:Cfg.BOverlay) { $script:Cfg.Overlay = $true }; $script:MoveUntil = (Get-Date).AddSeconds(30) }
+    if ($on) { $script:OvHidden = $false; $ok = Get-OvK 'Overlay'; if (-not $script:Cfg[$ok] -and -not $script:Cfg.BOverlay) { $script:Cfg[$ok] = $true }; $script:MoveUntil = (Get-Date).AddSeconds(30) }
     $script:MoveMode = $on; Update-Overlay -Force
     foreach ($o in $script:Ov, $script:BOv) { if ($o) { $o.SetMovable($on) } }
 }
 function Step-Move {
     if (-not $script:MoveMode) { return }
     $b = (Get-GameScreen).Bounds; $hit = $false
-    foreach ($w in @(@($script:Ov, 'OvPos', 'OvXY', 'OvDrops'), @($script:BOv, 'BOvPos', 'BOvXY', 'BOvDrops'))) {
+    foreach ($w in @(@($script:Ov, (Get-OvK 'OvPos'), (Get-OvK 'OvXY'), 'OvDrops'), @($script:BOv, 'BOvPos', 'BOvXY', 'BOvDrops'))) {
         $o = $w[0]; if (-not $o) { continue }
         if ($o.Dragging) { $script:MoveUntil = (Get-Date).AddSeconds(30) }
         $seen = Get-Variable -Scope Script -Name $w[3] -ValueOnly
@@ -3340,18 +3440,18 @@ function Update-Overlay([switch]$Force) {
     if (-not $script:Ov) { return }
     Update-BuildOverlay -Force:$Force
     try {
-        $want = [bool]$script:Cfg.Overlay -and -not $script:OvHidden
+        $kP = Get-OvK 'OvPos'; $kXY = Get-OvK 'OvXY'; $isEnd = $kP -ne 'OvPos'; $want = [bool]$script:Cfg[(Get-OvK 'Overlay')] -and -not $script:OvHidden
         $gs = $null; if ($want) { $gs = Get-GameScreen; if (-not $gs) { $want = $false } }
-        $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId) { $want = $false } }
+        $zv = $null; if ($want) { $zv = Get-ZoneView; if (-not $zv.MapId -and -not $isEnd) { $want = $false } }
         if (-not $want) { if ($script:Ov.Visible) { $script:Ov.Hide() }; $script:OvKey = ''; return }
-        $W = [int]$script:Cfg.OvSize; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
-        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$(Test-ScanMsg)|$($script:ScanMsgAt)|$($script:ScanDone)|$($script:ScanPending.Count)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$($script:Cfg.OvPos)|$($script:Cfg.OvXY)|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
+        $W = [int]$script:Cfg[(Get-OvK 'OvSize')]; $chI = -1; if ($zv.Ch) { $chI = $zv.Ch.Idx }
+        $key = "$($script:Cfg.Char)|$($script:Area.Id)|$($zv.MapId)|$chI|$($script:MechSeen -join '+')|$($script:AreaLevel)|$(Test-OvToast)|$(Test-ScanMsg)|$($script:ScanMsgAt)|$($script:ScanDone)|$($script:ScanPending.Count)|$($script:Cfg.Checks -join ",")|$($script:GameOn)|$W|$($script:Cfg.OvAlpha)|$isEnd|$($script:EndPlanAt)|$($script:Cfg[$kP])|$($script:Cfg[$kXY])|$($script:MoveMode)|$($script:Cfg.OvTodo)|$($gs.Bounds)"
         if (-not $Force -and $key -eq $script:OvKey -and $script:Ov.Visible) { return }
         $rows = Get-OvRows $zv; if (-not $rows.Count -and -not $script:MoveMode -and (Test-OvToast)) { [void]$rows.Add(@('title', '게임 위 안내 켜짐')); [void]$rows.Add(@('dim', '이 지역은 보여 줄 안내가 없어요. 캠페인 지역 · 은신처 · 지도에 들어가면 나와요')) }; if (-not $rows.Count -and $script:MoveMode) { [void]$rows.Add(@('title', '게임 위 안내 창')); [void]$rows.Add(@('dim', '보상과 길 찾기 팁이 여기에 나와요')) }
         if (-not $rows.Count) { if ($script:Ov.Visible) { $script:Ov.Hide() }; return }
         $a = $gs.Bounds; $m = 16; if ($script:Ov.Dragging) { return }; $bmp = Add-MoveFrame (Draw-RowsBitmap $rows $W ([int]($a.Height * 0.8)))
-        switch ($script:Cfg.OvPos) {
-            'free' { $x, $y = Get-FreeXY $script:Cfg.OvXY $a $bmp }
+        switch ($script:Cfg[$kP]) {
+            'free' { $x, $y = Get-FreeXY $script:Cfg[$kXY] $a $bmp }
             'ml' { $x = $a.Left + $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
             'tr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int]($a.Height * 0.30) }
             'mr' { $x = $a.Right - $bmp.Width - $m; $y = $a.Top + [int](($a.Height - $bmp.Height) / 2) }
@@ -4304,7 +4404,7 @@ function Render-Loot {
 # ---- 단축키 (설정에서 바꿀 수 있음)
 $KeyDefs = [ordered]@{
     price = @{ Id = 8;  Name = '시세 확인';                 Def = 'F2' }
-    map   = @{ Id = 9;  Name = '게임 위 안내 (보상·길 찾기) 켜기/끄기';     Def = 'F3' }
+    map   = @{ Id = 9;  Name = '게임 위 안내 켜기/끄기 (액트·엔드게임 따로 기억)';     Def = 'F3' }
     move  = @{ Id = 5;  Name = '게임 위 창 위치 옮기기 (다시 누르면 고정)'; Def = 'F7' }
     build = @{ Id = 6;  Name = '게임 위 빌드 가이드 켜기/끄기'; Def = 'F6' }
     pop   = @{ Id = 12; Name = '게임 위 시세 창 켜기/끄기';  Def = 'Ctrl+Shift+P' }
@@ -4436,14 +4536,14 @@ function Poll-OvKeys {
     if ($h[5] -ne $script:OvKeyHits[5]) { $script:OvKeyHits[5] = $h[5]; Set-MoveMode (-not $script:MoveMode); Update-View }
     Step-Move
     if ($h[6] -ne $script:OvKeyHits[4]) { $script:OvKeyHits[4] = $h[6]; $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false; Save-Cfg; Update-Overlay -Force; Update-View }
-    if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $script:Cfg.Overlay = -not $script:Cfg.Overlay; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg.Overlay) { '안내 켜짐' } else { '' }); $script:OvToastAt = Get-Date; Save-Cfg; Update-Overlay -Force; Update-View }
+    if ($h[9] -ne $script:OvKeyHits[0]) { $script:OvKeyHits[0] = $h[9]; $ok = Get-OvK 'Overlay'; $script:Cfg[$ok] = -not $script:Cfg[$ok]; $script:OvHidden = $false; $script:OvToast = $(if ($script:Cfg[$ok]) { '안내 켜짐' } else { '' }); $script:OvToastAt = Get-Date; Save-Cfg; Update-Overlay -Force; Update-View }
     if ($h[12] -ne $script:OvKeyHits[3]) { $script:OvKeyHits[3] = $h[12]; $script:Cfg.PricePopup = -not $script:Cfg.PricePopup; if (-not $script:Cfg.PricePopup -and $script:PcOv) { $script:PcOv.Hide() } elseif ($script:PC) { Show-PricePopup }; Save-Cfg; Update-View }
     $d = 0
     if ($h[10] -ne $script:OvKeyHits[1]) { $script:OvKeyHits[1] = $h[10]; $d = 0.1 }
     if ($h[11] -ne $script:OvKeyHits[2]) { $script:OvKeyHits[2] = $h[11]; $d = -0.1 }
     if ($d) {
         $script:Cfg.OvAlpha = [Math]::Round([Math]::Max(0.2, [Math]::Min(1.0, [double]$script:Cfg.OvAlpha + $d)), 1)
-        if (-not $script:Cfg.Overlay -and -not $script:Cfg.BOverlay) { $script:Cfg.Overlay = $true }; $script:OvHidden = $false
+        $ok = Get-OvK 'Overlay'; if (-not $script:Cfg[$ok] -and -not $script:Cfg.BOverlay) { $script:Cfg[$ok] = $true }; $script:OvHidden = $false
         Save-Cfg; Update-Overlay -Force; Update-View
         if ($script:PcOv -and $script:PcOv.Visible -and $script:PC) { Show-PricePopup }
     }
@@ -6794,6 +6894,15 @@ if ($Test) {
         }
         return
     }
+    if ($env:PANEL_ENDTEST) {   # 엔드게임 창 시험: '지역;방문,방문' 을 | 로 여러 개
+        $env:PANEL_OVTEST = '1'; $n = 0; $c0 = @($script:Cfg.Checks)
+        foreach ($case in ($env:PANEL_ENDTEST -split '\|')) {
+            $n++; $ar, $vs = $case -split ';'; $script:Cfg.Checks = $c0; $script:Cfg.AutoSeen = @{}; $script:EndSeenKey = ''; $script:EndReachKey = ''; $script:Visits.Clear(); foreach ($v in @($vs -split ',' | Where-Object { $_ })) { [void]$script:Visits.Add([pscustomobject]@{ Id = $v; Level = 65; Time = (Get-Date); Char = $null; Maybe = $null }) }
+            $script:Area = Get-AreaInfo $ar; $script:AreaLevel = $(if ($ar -match '^G\d') { 20 } else { 79 }); $ch = Update-EndSeen; $r = Get-OvRows (Get-ZoneView); $b = Draw-RowsBitmap $r ([int]$script:Cfg[(Get-OvK 'OvSize')]) 918; $b.Save((Join-Path $TestOut "overlay_end$n.png"))
+            "end $n area=$ar endArea=$(Test-EndArea) key=$(Get-OvK 'Overlay') auto=$ch checks=$(@($script:Cfg.Checks | Where-Object { $_ -like 'end_*' }) -join ',') $($b.Width)x$($b.Height) | $($r[0][1])"; $b.Dispose()
+        }
+        $script:Cfg.Tab = 'end'; [IO.File]::WriteAllText((Join-Path $TestOut 'panel_end.html'), (Render-Page), [Text.Encoding]::UTF8); $env:PANEL_OVTEST = $null; return
+    }
     if ($env:PANEL_BOVTEST) { $env:PANEL_OVTEST = '1'; $bb = Draw-BuildBitmap ([int]$script:Cfg.BOvSize) 918; $bb.Save((Join-Path $TestOut 'overlay_build.png')); "build overlay $($bb.Width)x$($bb.Height)"; $bb.Dispose(); $env:PANEL_OVTEST = $null }
     $tabs = @('act', 'build', 'tree', 'chat', 'settings', 'loot'); if ($TestMyPob) { $tabs += 'cmp' }
     foreach ($tab in $tabs) {
@@ -6992,6 +7101,12 @@ $cmdTimer.Add_Tick({
                 }
                 'helper' { Start-Helper }
                 'mv'     { $vs = Get-VarState (Get-ZoneView).MapId; if ($vs -and $vs.Here) { if ($arg -eq 'auto') { Set-VarPick $vs '' } elseif ($arg -like 'pick:*' -and $vs.Leaves -contains $arg.Substring(5)) { Set-VarPick $vs $arg.Substring(5) } } }
+                'eov'    {
+                    if ($arg -eq 'toggle') { $script:Cfg.EOverlay = -not $script:Cfg.EOverlay; $script:OvHidden = $false }
+                    elseif ($arg -like 'pos:*') { $script:Cfg.EOvPos = $arg.Substring(4) }
+                    elseif ($arg -eq 'size:+') { $script:Cfg.EOvSize = [Math]::Min(900, [int]$script:Cfg.EOvSize + 60) }
+                    elseif ($arg -eq 'size:-') { $script:Cfg.EOvSize = [Math]::Max(240, [int]$script:Cfg.EOvSize - 60) }
+                }
                 'bov'    {
                     if ($arg -eq 'toggle') { $script:Cfg.BOverlay = -not $script:Cfg.BOverlay; $script:OvHidden = $false }
                     elseif ($arg -like 'pos:*') { $script:Cfg.BOvPos = $arg.Substring(4) }
@@ -7075,6 +7190,7 @@ $timer.Add_Tick({
         $oldLv = "$($script:Char.Name)|$($script:Char.Level)"
         $changed = Poll-Log
         try { if (Poll-Dict) { $changed = $true } } catch {}
+        try { if (Update-EndSeen) { $changed = $true } } catch {}
         if ($changed -and $oldLv -ne "$($script:Char.Name)|$($script:Char.Level)" -and $script:ManualLevel -gt 0) { $script:ManualLevel = 0 }
         [void](Get-Ninja)
         if (Test-FetchRedraw (Poll-Fetches)) { $changed = $true }

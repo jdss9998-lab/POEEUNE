@@ -3,6 +3,34 @@
 # 글자 색: {@yellow.노랑} {@red.빨강} {@green.초록} {@purple.보라} {@blue.파랑} · **굵게**
 # 2026-12-19 새로 씀 (유튜브 5개 + 글 비교). 고친 내용의 출처는 맨 아래 src: 줄에 적어 주세요.
 
+# [오버레이] = 게임 위 엔드게임 창과 체크 목록. "= 묶음" · "== 따로 하는 묶음" · "* 이름표 | 할 일 | 설명 | 장소 번호" · "~ 기억할 것". 이름표는 체크 저장에 쓰니 바꾸지 마세요
+[오버레이]
+= 들어가기 전
+* res | 저항 {@yellow.75%} 맞추기 | 화염·냉기·번개. 모자라면 룬: 사막=화염 · 빙하=냉기 · 폭풍=번개
+* perm | 1~6막 영구 보상 확인 | 패시브 22점 · 정신력 100 · 원소 저항 각 10%
+* stone | {@yellow.도리아니}에게 첫 {@purple.경로석} 받기 | 지구라트 피난처
+= 경로석 1~5등급 · 목표 레벨 70
+* tower | 바로 앞 {@yellow.선도자 탑} 깨기 | | MapUniqueInitialTower, MapPrecursorTower*
+* nexus | {@yellow.타락한 연결부} 깨기 | 시작 지점 오른쪽 아래 빨간 표시. 1등급 경로석으로도 돼요
+= 경로석 6~10등급 · 목표 레벨 80
+* gate | {@yellow.고대 관문} 깨고 성벽 안으로 | | MapUniqueReactor_02
+* mono | {@yellow.불타는 거석}에 들러 도리아니와 대화 | | MapUberBoss_Monolith
+* vault | {@yellow.서쪽·동쪽 관문}과 {@yellow.수수께끼 석실} | 지오너 백작와 도리아니를 잡아 위기 조각 2개 얻기 | MapUniqueReactor_01, MapUniqueReactor_03, MapUberBoss_IronCitadel_Quest, MapUberBoss_StoneCitadel_Quest
+* ash | 불타는 거석에서 {@red.재의 중재자} 잡기 | 조각 2개를 넣어요. 초보자 1차 목표
+* atlas | 아틀라스 패시브 {@purple.특출난 자들의 환경} 찍기 | 서판을 희귀로 만들 수 있어요
+= 경로석 11~15등급 · 목표 레벨 90
+* halls | {@yellow.가부장의 전당}과 {@yellow.가모장의 전당} | 기원 전기불꽃과 기원 요람 얻기. 죽으면 바로 끝이에요 | MapMothersoul_*
+* divine | {@yellow.기원의 탑}에서 {@red.신성의 중재자} 잡기 | 1층 반응로에서 기원 핵을 만들어 꼭대기에 넣어요 | MapUberBoss_Divinity
+== 바릭 퀘스트 (따로 진행)
+* b1 | 피난처 동쪽(3시) {@yellow.최후의 보루}로 가기 | 5막 바릭 전투 4개를 다 해야 열려요 | Conquerors_Castle_Unclaimed
+* b2 | {@yellow.포위당한 마을} 이기고 세력 고르기 | 세력은 취향대로 골라도 돼요 | Conquerors_Village_Offense_Endgame_Story
+* b3 | 성 3개 깨기 | 순서 상관없어요. 갇힌 사람을 풀어 주면 지휘관이 돼요 | Conquerors_Castle_Maraketh, Conquerors_Castle_Ezomyte, Conquerors_Castle_Karui
+* b4 | {@yellow.얼어붙은 호수} → {@yellow.혈귀의 성역} 보스 {@red.세비라} | 끝내면 성마다 아이템 희귀도 +1% | Conquerors_Castle_Vampire*
+~ 경로석 등급보다 {@yellow.레벨이 먼저}예요
+~ 기믹은 {@green.심연}(편함)이나 {@green.탐험}(돈벌이) 하나만
+~ 서판은 싼 {@purple.탐험 서판}부터 쓰고, 비싼 건 팔아요
+[오버레이끝]
+
 [열]
 ## 한눈에 보기 | 바쁘면 여기만
 - **아틀라스 패시브**: {@yellow.재의 중재자}를 잡고 {@purple.특출난 자들의 환경}(서판을 희귀로 만드는 칸)까지가 1차 목표예요. 전체는 75포인트예요.
